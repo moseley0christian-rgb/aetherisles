@@ -219,7 +219,7 @@ The simulation that carries those ages must be deterministic and headless-testab
 
 Phase order follows `docs/ROADMAP.md`. Phase 1 is the `sim/` extraction. Phase 2 writes specs and the backlog from this file. Phase 6 starts only when the owner explicitly calls the engine transition.
 
-**Phase 3 (six-player multiplayer) versus Phase 5 (feature build-out) is `[OWNER DECISION]` after Phase 0.** The table names the phase that owns the work. It does not decide which of those two runs first.
+**Phase 5 runs before Phase 3.** The owner recorded that on issue `#10`: new gameplay and visuals (`#16`–`#21`) come before 6-player multiplayer (`#13`–`#14`). The table still names the phase that owns each row.
 
 Path values mean:
 

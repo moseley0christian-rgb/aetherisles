@@ -40,7 +40,7 @@ python3 -m http.server 8080
 
 Open `http://localhost:8080/`. The public prototype is [https://moseley0christian-rgb.github.io/aetherisles/](https://moseley0christian-rgb.github.io/aetherisles/).
 
-Headless simulation tests run in Node: `npm test`, which is `node --test test/sim/*.test.js`. `.github/workflows/sim.yml` runs that on pull requests and on pushes to `main`. It does not install Three.js and does not fetch unpkg. `node src/main.js` still fails immediately because Node cannot resolve the bare specifier `three`.
+Headless simulation tests run in Node: `npm test`, which is `node --test test/sim/*.test.js`. `.github/workflows/sim.yml` runs that on pull requests and on pushes to `main`. It does not install Three.js and does not fetch unpkg. The same workflow's `browser` job runs `npm run test:browser`, which serves the repo root and opens the page in headless Chrome. `npm test` does not boot the page. `node src/main.js` still fails immediately because Node cannot resolve the bare specifier `three`.
 
 ## Never touch
 

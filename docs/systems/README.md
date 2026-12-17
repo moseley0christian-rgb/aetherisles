@@ -16,11 +16,10 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 
 Phase 2 step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)). It adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), shrine completion, and replay of the same seed and command stream. That pull request does not retune `sim/`.
 
-Two edge cases those runs recorded are now rules, in [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23), open for review and not merged. `spawnTimer` holds at `0` while the roster is on the current birth cap. A possessed citizen with `skyIsle >= 0` samples the bobbing surface `y` every step, including while standing still. [Citizens](citizens.md), [World](world.md), and [Simulation](simulation.md) describe both. No other balance number changes.
+Two edge cases those runs recorded are rules on `main`, merged in [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23) at `45ca30b`. `spawnTimer` holds at `0` while the roster is on the current birth cap. A possessed citizen with `skyIsle >= 0` samples the bobbing surface `y` every step, including while standing still. [Citizens](citizens.md), [World](world.md), and [Simulation](simulation.md) describe both. No other balance number changes.
 
-Still open in Phase 2:
+Phase 2's backlog is issues `#10`–`#22`. A stable band for population, economy, climate, or war is still `[OWNER DECISION]`. The tests use the caps already in `sim/`. There is no army and no battle, so war has no threshold to lock.
 
-- A stable band for population, economy, climate, or war. The tests use the caps already in `sim/`. A tighter band is `[OWNER DECISION]`. There is no army and no battle, so war has no threshold to lock.
-- The GitHub issues backlog drawn from these specs and `docs/feature-inventory.md`.
+Ages, powers, names, callings, sites, and sky-isle definitions now load from `data/`. [Simulation](simulation.md) records that move. The numbers are unchanged.
 
-Phase 3 (six-player server) and Phase 5 (feature build-out) are named in each spec only as the boundary of today’s rules. Which of those two phases runs first is an `[OWNER DECISION]` (`docs/ROADMAP.md`).
+Phase 3 (six-player server, `#13`–`#14`) and Phase 5 (feature build-out, `#16`–`#21`) are named in each spec only as the boundary of today’s rules. The owner decided on `#10` that Phase 5 runs before Phase 3 (`docs/ROADMAP.md`).

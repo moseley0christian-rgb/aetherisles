@@ -1,3 +1,7 @@
+import bloomCands from '../data/blooms.json' with { type: 'json' };
+import districtTable from '../data/districts.json' with { type: 'json' };
+import fieldCands from '../data/fields.json' with { type: 'json' };
+import siteTable from '../data/sites.json' with { type: 'json' };
 import { WORLD_SEED } from './constants.js';
 import { mulberry32 } from './rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from './river.js';
@@ -8,15 +12,8 @@ const TAU = Math.PI * 2;
 /** World-tree altar. Prototype observation. */
 export const ALTAR = { x: -10.2, z: -3.6 };
 
-/** Landmark sites shared by roads, jobs, and obstacles. */
-export const SITE_LIST = [
-  { key: 'workshop', x: -32, z: 26, r: 3.3, name: 'Artisan Workshop' },
-  { key: 'market', x: -36, z: -27, r: 4.0, name: 'Lantern Market' },
-  { key: 'mine', x: 53, z: -12, r: 4.2, name: 'Crystal Mine' },
-  { key: 'lookout', x: 16, z: -56, r: 3.2, name: 'Stargazer Lookout' },
-  { key: 'harbor', x: 33, z: 40, r: 3.2, name: 'River Harbor' },
-  { key: 'skyport', x: 0, z: -70, r: 3.4, name: 'Skyport' },
-];
+/** Landmark sites shared by roads, jobs, and obstacles. Loaded from `data/sites.json`. */
+export const SITE_LIST = siteTable;
 
 /**
  * @typedef {Object} BuildingRecord
@@ -120,7 +117,6 @@ export function createLayout(seed = WORLD_SEED) {
   };
 
   const fields = [];
-  const fieldCands = [[-25, 12, 0.3], [-29, 2, 1.2], [-21, 22, -0.4], [-40, 34, 0.9], [5, -27, 0.1], [-6, -32, 0.6], [17, -22, -0.5], [29, 15, 1.57], [-35, 10, 0.7], [11, -34, 0.2], [-48, 12, 0.4], [42, 8, 1.1], [-14, -45, 0.2], [56, 12, 0.5], [-40, 24, -0.6], [30, -34, 0.9], [62, -26, 0.3], [-18, 44, 1.0]];
   for (const [x, z, rot] of fieldCands) {
     if (fields.length >= 14) break;
     if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - 7) continue;
@@ -135,12 +131,7 @@ export function createLayout(seed = WORLD_SEED) {
   discardLowerIsle(rng);
   /** @type {BuildingRecord[]} */
   const buildings = [];
-  const districts = [
-    { cx: PLAZA.x, cz: PLAZA.z, rMin: 11.8, rMax: 36, count: 26 },
-    { cx: -43, cz: -33, rMin: 5.5, rMax: 23, count: 14 },
-    { cx: -36, cz: 42, rMin: 5.5, rMax: 23, count: 13 },
-    { cx: 50, cz: 34, rMin: 5.0, rMax: 20, count: 13 },
-  ];
+  const districts = districtTable.map((d) => ({ cx: d.cx, cz: d.cz, rMin: d.rMin, rMax: d.rMax, count: d.count }));
   for (const d of districts) {
     let made = 0;
     let localTries = 0;
@@ -216,7 +207,6 @@ export function createLayout(seed = WORLD_SEED) {
 
   /** @type {BloomRecord[]} */
   const blooms = [];
-  const bloomCands = [[9, 1], [-1, 14], [14, -4], [-17, 3], [1, -15], [19, 10], [-8, 19], [-22, -4], [-3, 26], [10, 29], [30, -2], [-30, 12], [44, -24], [-44, 4], [2, 48], [56, 22], [-16, -48], [22, -44], [-56, -8], [36, 54], [10, -58], [-50, 44]];
   for (const [cx, cz] of bloomCands) {
     if (blooms.length >= 18) break;
     let px = cx;

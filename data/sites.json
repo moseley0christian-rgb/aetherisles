@@ -1,0 +1,44 @@
+[
+  {
+    "key": "workshop",
+    "x": -32,
+    "z": 26,
+    "r": 3.3,
+    "name": "Artisan Workshop"
+  },
+  {
+    "key": "market",
+    "x": -36,
+    "z": -27,
+    "r": 4,
+    "name": "Lantern Market"
+  },
+  {
+    "key": "mine",
+    "x": 53,
+    "z": -12,
+    "r": 4.2,
+    "name": "Crystal Mine"
+  },
+  {
+    "key": "lookout",
+    "x": 16,
+    "z": -56,
+    "r": 3.2,
+    "name": "Stargazer Lookout"
+  },
+  {
+    "key": "harbor",
+    "x": 33,
+    "z": 40,
+    "r": 3.2,
+    "name": "River Harbor"
+  },
+  {
+    "key": "skyport",
+    "x": 0,
+    "z": -70,
+    "r": 3.4,
+    "name": "Skyport"
+  }
+]

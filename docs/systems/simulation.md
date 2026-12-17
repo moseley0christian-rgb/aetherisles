@@ -10,7 +10,7 @@
 - State round-trips through `JSON.parse(JSON.stringify(state))`. The citizen generator resumes from the integer `citizenRng`. Layout is not stored on the state. `createLayout()` rebuilds it from `WORLD_SEED` (`90210`).
 - `state.seed` is the citizen seed the boot recorded (`CITIZEN_SEED` = `7` unless the caller passes another). Steps draw from `citizenRng`, which starts equal to that seed and then advances. `state.worldSeed` records `90210`. The layout cache keys off the constant, so writing a different `worldSeed` onto the state does not move houses.
 - Unknown command types and non-finite coordinates are rejected. The state object is returned unchanged.
-- Content tables (ages, powers, roles, sites, island definitions) still live in the JS modules. Moving them to JSON is leftover Phase 1 work (audit stage 6), not a new rule.
+- Content tables (ages, powers, names, callings, leisure sentences, sites, field candidates, bloom candidates, house districts, boot constants, and island definitions) live in `data/`. `sim/` and the page load them with `import ... with { type: 'json' }`. The move does not retune them. `FIXED_DT` stays `1/60` in `sim/constants.js`.
 
 ## Boot state
 

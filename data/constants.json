@@ -1,0 +1,16 @@
+{
+  "dayLength": 170,
+  "carryMax": 12,
+  "worldSeed": 90210,
+  "citizenSeed": 7,
+  "skyGroveSeedBase": 1337,
+  "skyGroveSeedStride": 97,
+  "skyIsleCount": 4,
+  "initialEraIndex": 0,
+  "initialProgress": 0.08,
+  "initialFaith": 54,
+  "initialFood": 68,
+  "initialCarried": 0,
+  "initialTod": 0.405,
+  "initialDay": 1
+}

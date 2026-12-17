@@ -1,0 +1,57 @@
+[
+  {
+    "name": "Stone",
+    "sub": "Fire, shelter & foraging",
+    "need": 5.2
+  },
+  {
+    "name": "Neolithic",
+    "sub": "Farming & the first village",
+    "need": 6.4
+  },
+  {
+    "name": "Bronze",
+    "sub": "Metalwork & the sky opens",
+    "need": 7.8
+  },
+  {
+    "name": "Iron",
+    "sub": "Roads, coin & larger armies",
+    "need": 9.2
+  },
+  {
+    "name": "Classical",
+    "sub": "Philosophy & great wonders",
+    "need": 10.6
+  },
+  {
+    "name": "Medieval",
+    "sub": "Castles & cathedral spires",
+    "need": 12
+  },
+  {
+    "name": "Renaissance",
+    "sub": "Science & navigation",
+    "need": 13.6
+  },
+  {
+    "name": "Industrial",
+    "sub": "Steam, steel & smokestacks",
+    "need": 15.4
+  },
+  {
+    "name": "Sky Mastery",
+    "sub": "Lift crystals & sky galleons",
+    "need": 17.4
+  },
+  {
+    "name": "Modern",
+    "sub": "Electricity & flight",
+    "need": 19.6
+  },
+  {
+    "name": "Future",
+    "sub": "Arcologies & living stars",
+    "need": 24
+  }
+]

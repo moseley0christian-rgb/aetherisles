@@ -1,0 +1,50 @@
+[
+  {
+    "name": "Verdant Reach",
+    "x": 52,
+    "z": -34,
+    "y": 48,
+    "r": 23,
+    "accent": "#6ff7ff",
+    "rotSpeed": 0,
+    "phase": 0.3,
+    "topA": "#59c777",
+    "topB": "#a9e58a"
+  },
+  {
+    "name": "Mistveil Crag",
+    "x": -54,
+    "z": -28,
+    "y": 50,
+    "r": 20,
+    "accent": "#a79bff",
+    "rotSpeed": 0,
+    "phase": 1.7,
+    "topA": "#4fb7a8",
+    "topB": "#9ee4cf"
+  },
+  {
+    "name": "Emberdrift",
+    "x": -38,
+    "z": 58,
+    "y": 44,
+    "r": 18,
+    "accent": "#ffc36a",
+    "rotSpeed": 0,
+    "phase": 2.9,
+    "topA": "#71b965",
+    "topB": "#e2d27a"
+  },
+  {
+    "name": "Halo Arch",
+    "x": 46,
+    "z": 44,
+    "y": 56,
+    "r": 16,
+    "accent": "#ff93dd",
+    "rotSpeed": 0,
+    "phase": 4.1,
+    "topA": "#5bb8c9",
+    "topB": "#c6b3f0"
+  }
+]
