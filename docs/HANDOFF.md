@@ -18,7 +18,7 @@ Current state of the public Aether Isles repository. Update this file when statu
 | PR #7 | Merged at `0e8a569` (`0e8a56910af6ed1d8c62dbaefaac6850891be795`). Stage 2: citizens, powers, blooms, and sky poses in `sim/`. The page steps at `1/60`. |
 | Phase 1 | Stage 1 and Stage 2 are on `main`. JSON content tables (audit stage 6) and the Stage 0 browser goldens are still open. |
 | PR #8 | Merged at `c4f8540` (`c4f85406a8a0776bba792ffdaf6e3c9426e5439d`). Phase 2 step 1: system specs under `docs/systems/`. |
-| Phase 2 | In progress. Step 1 is on `main`. Step 2 is this pull request: headless world-health tests in `test/sim/`. The GitHub issues backlog is still open. |
+| Phase 2 | In progress. Step 1 is on `main`. Step 2 is [PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9): headless world-health tests in `test/sim/`. Open for review, not merged. The GitHub issues backlog is still open. |
 
 PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rules under `sim/` and changed `src/` so the page reads that state. `assets/` is untouched. Phase 2 step 1 was docs only. This step adds tests only.
 
@@ -32,11 +32,11 @@ PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rul
 - Stage 2, merged at `0e8a569`, moved citizens, the four powers, spirit blooms, and sky-isle poses into `sim/`. Rain and meteor impacts are sim timers. Bloom respawn draws on the citizen generator. The page drains a `1/60` accumulator and draws from the resulting state.
 - `npm test` runs `node --test test/sim/*.test.js`. `.github/workflows/sim.yml` runs that on pull requests and on pushes to `main`. The job does not install Three.js and does not fetch unpkg.
 - Phase 2 step 1, merged at `c4f8540`, writes `docs/systems/`: simulation, world, citizens, powers, and resources. The pages record current `sim/` behavior and mark later Phase 3 and Phase 5 work as open decisions. They do not set a new balance number.
-- Phase 2 step 2 adds `test/sim/world-health.js` and the quiet and active world-health tests. Each run is two simulated minutes (`7,200` steps at `1/60`). Quiet seeds are `7` and `11`. The active stream (powers, blooms, possession, sky release, pilgrimage) uses seeds `7` and `3`, and seed `7` is replayed. The checks are the caps and invariants already in `docs/systems/`. They do not set a stable-band threshold.
+- Phase 2 step 2, [PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9), adds `test/sim/world-health.js` and the quiet and active world-health tests. Each run is two simulated minutes (`7,200` steps at `1/60`). Quiet seeds are `7` and `11`. The active stream (powers, blooms, possession, sky release, pilgrimage) uses seeds `7` and `3`, and seed `7` is replayed. The checks are the caps and invariants already in `docs/systems/`. They do not set a stable-band threshold.
 
 ## What is next
 
-1. Owner reviews this pull request, the Phase 2 step 2 world-health tests. Do not merge it without that review. A merge to `main` publishes GitHub Pages.
+1. Owner reviews [PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9), the Phase 2 step 2 world-health tests. Do not merge it without that review. A merge to `main` publishes GitHub Pages.
 2. Remaining Phase 2: a structured GitHub issues backlog drawn from `docs/systems/` and `docs/feature-inventory.md`. Stable-band thresholds for population, economy, climate, and war are still `[OWNER DECISION]`. There is no war system in `sim/`.
 3. Still open from Phase 1, and not part of that backlog: JSON content tables (audit stage 6) and the Stage 0 browser goldens. The headless tests lock the moved rules. They are not a recording of the old page.
 4. Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision. See `docs/ROADMAP.md`.
