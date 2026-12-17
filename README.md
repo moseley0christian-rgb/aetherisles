@@ -34,7 +34,13 @@ python3 -m http.server 8080
 
 Open `http://localhost:8080/`.
 
-Headless simulation tests are not in the tree yet. They arrive in Phase 1 and run under Node. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Headless simulation tests:
+
+```sh
+npm test
+```
+
+That runs `node --test test/sim/*.test.js`. It does not install Three.js. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Repository layout
 
@@ -47,10 +53,12 @@ Headless simulation tests are not in the tree yet. They arrive in Phase 1 and ru
 | `src/fx.js` | Particles, weather, and camera shake. |
 | `src/style.css` | HUD, intro, and the narrow-screen layout. |
 | `shim/` | Local stand-in for input, the frame loop, and audio loading. |
+| `sim/` | Pure rules: seeded generator, terrain, clock, commands. No Three.js and no DOM. |
+| `test/sim/` | Headless `node --test` checks for `sim/`. |
 | `assets/` | Binary images and music. Leave these alone unless an owner-approved change needs a new file. |
 | `docs/` | Audit, feature inventory, roadmap, handoff, and decisions. |
 
-`sim/` does not exist yet. Phase 1 adds it as plain modules the page and Node can both run.
+Stage 1 of Phase 1 is in `sim/`. Citizen AI, powers, blooms, and sky-isle poses are still drawn from `src/`.
 
 ## Docs
 

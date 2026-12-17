@@ -8,7 +8,7 @@ This file is the working agreement for anyone changing the repository. The verif
 
 `sim/` must never import `three` (or any Three.js build) and must never touch the DOM: no `document`, no `window`, no `canvas`. The rendering layer reads simulation state and draws it.
 
-There is no `sim/` directory yet. Rules and drawing currently share `src/main.js`, `src/world.js`, `src/citizens.js`, and `src/fx.js`, and the sky-isle walk reads live Three.js transforms. Phase 1 adds `sim/` beside those files and moves one system at a time. Do not start that work by rewriting `src/main.js` in place.
+`sim/` is the pure rules module. Stage 1 holds the seeded generator, terrain queries, the copied constants, the serializable clock state, and command validation. Citizen AI, powers, blooms, and sky-isle poses still live in `src/main.js`, `src/world.js`, `src/citizens.js`, and `src/fx.js`, and the sky-isle walk still reads live Three.js transforms. Later Phase 1 stages move one system at a time. Do not do that by rewriting `src/main.js` in place.
 
 `shim/` is the in-repo stand-in for an external `aura-kit` package. The import map in `index.html` points `aura-kit` at `shim/kit.js` and `aura-kit/media.js` at `shim/media.js`. Simulation code does not call the shim.
 
@@ -18,13 +18,13 @@ Native ES modules and JSDoc. No bundler.
 
 GitHub Pages serves the repository root on `main` with no build, so the files the browser loads are the files in git. A `.ts` source file would not run there. `sim/` uses the same `.js` files in the browser and in Node: relative imports that end in `.js`, and JSON modules where content tables live. JSDoc `@typedef` annotations describe the state object and each command. TypeScript and Vite wait until a build exists. See `docs/decisions/0003-native-es-modules-and-jsdoc.md`.
 
-When Phase 1 adds `package.json`, it sets `"type": "module"`. It does not depend on Three.js. The page keeps loading Three.js `0.186.0` from the import map.
+`package.json` sets `"type": "module"`. It does not depend on Three.js. The page keeps loading Three.js `0.186.0` from the import map.
 
 ## Determinism
 
 Simulation code uses a seeded RNG only, and a fixed time step of `1/60` second (the step named in the architecture audit, matching the 60 Hz assumption already in the prototype). It does not read wall-clock time. `Date.now` and `performance.now` stay out of `sim/`. `Math.random` stays out of `sim/`.
 
-The current page is not there yet. `tick` still advances by the frame delta, and one bloom respawn timer uses `Math.random`. The render loop may keep using `requestAnimationFrame` to draw. It may only step the simulation by draining an accumulator at the fixed `dt`. Input code in the view may use `performance.now` to decide whether a gesture is a tap; that decision becomes a command, or no command.
+The live page is not on that accumulator yet. `tick` still passes the clamped frame delta into `stepClock` and into movement. `FIXED_DT` is `1/60`. One bloom respawn timer still uses `Math.random`. The render loop still uses `requestAnimationFrame` to draw. A later stage may only step the simulation by draining an accumulator at the fixed `dt`. Input code in the view may use `performance.now` to decide whether a gesture is a tap; that decision becomes a command, or no command. Awaken the World is the `{type:'begin'}` command. The other actions still call the existing view functions.
 
 ## Content and commands
 
@@ -40,7 +40,7 @@ python3 -m http.server 8080
 
 Open `http://localhost:8080/`. The public prototype is [https://moseley0christian-rgb.github.io/aetherisles/](https://moseley0christian-rgb.github.io/aetherisles/).
 
-Headless simulation tests run in Node. They are added in Phase 1 (`node --test` on `test/sim/*.test.js`, and `.github/workflows/sim.yml` once those tests exist). They are not in the tree today. `node src/main.js` fails immediately because Node cannot resolve the bare specifier `three`. Do not add the workflow in a docs-only change.
+Headless simulation tests run in Node: `npm test`, which is `node --test test/sim/*.test.js`. `.github/workflows/sim.yml` runs that on pull requests and on pushes to `main`. It does not install Three.js and does not fetch unpkg. `node src/main.js` still fails immediately because Node cannot resolve the bare specifier `three`.
 
 ## Never touch
 
