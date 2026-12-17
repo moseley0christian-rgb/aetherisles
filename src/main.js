@@ -4,10 +4,13 @@ import { createAudio } from 'aura-kit/media.js';
 import { createWorld } from './world.js';
 import { createCitizens } from './citizens.js';
 import { createFX } from './fx.js';
-import { CARRY_MAX, CITIZEN_SEED, ERAS, POWER_LIST, POWERS } from '../sim/constants.js';
+import { ERAS, FIXED_DT, POWER_LIST, POWERS } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
-import { applyProgress, stepClock } from '../sim/clock.js';
+import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
+import { METEOR_DELAY, gainProgress } from '../sim/powers.js';
+import { skyPoses } from '../sim/sky.js';
 import { createInitialState } from '../sim/state.js';
+import { stepSim } from '../sim/step.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -15,7 +18,6 @@ const AS = window.AuraSlice || (window.AuraSlice = { expose() {}, exposeAction()
 
 const touchDevice = (() => { try { return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 520; } catch (e) { return window.innerWidth < 520; } })();
 
-// ---------------------------------------------------------------- scene
 const kit = createScene({ container: $('app'), background: '#06171d', camera: 'perspective', controls: 'none', lights: false });
 const scene = kit.scene, camera = kit.camera, renderer = kit.renderer;
 if (kit.controls) kit.controls.enabled = false;
@@ -29,7 +31,7 @@ camera.near = 0.25; camera.far = 950;
 
 const world = createWorld({ scene, renderer, phone: touchDevice });
 world.refreshEra(0);
-const citizens = createCitizens({ world, scene, seed: CITIZEN_SEED });
+const citizens = createCitizens({ scene });
 const fx = createFX({ scene, camera, world, phone: touchDevice });
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
@@ -45,27 +47,19 @@ const input = createInput({
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
 
-// ---------------------------------------------------------------- state
-const boot = createInitialState();
-let state = boot.phase;
-let eraIndex = boot.eraIndex, progress = boot.progress, faith = boot.faith, food = boot.food, carried = boot.carried;
-let tod = boot.tod, day = boot.day;
-let skyOpen = boot.skyOpen;
-let skyShrines = boot.skyShrines.slice();
-let skyShrineCount = boot.skyShrineCount, pilgrimDone = boot.pilgrimDone;
-let eraMilestones = boot.eraMilestones.slice();
-let mode = boot.mode;
-let selected = null, possessed = null;
-let armedPower = boot.armedPower;
-const cooldowns = { bless: boot.cooldowns.bless, harvest: boot.cooldowns.harvest, meteor: boot.cooldowns.meteor, rain: boot.cooldowns.rain };
-let elapsed = boot.elapsed, introTime = 0, introLeave = 0;
+let sim = createInitialState();
+const commandQueue = [];
+let simAcc = 0;
+/** @type {object[]} */
+let pendingEdges = [];
+let introLeave = 0;
 let lastEvent = 'The world sleeps before its first dawn.';
-let meteorCasts = boot.meteorCasts, meteorImpacts = boot.meteorImpacts;
 let flashAmt = 0, toastTime = 0, bigTime = 0;
+let seenMode = sim.mode;
+let seenSelected = 0;
 let audioReady = false, musicLoaded = false, musicStarted = false, audio = null, music = null;
 const sfx = {};
 
-// ---------------------------------------------------------------- ui refs
 const ui = {
   hud: $('hud'), intro: $('intro'), introLeave: 0,
   eraName: $('era-name'), eraSub: $('era-sub'), eraFill: $('era-fill'), eraPct: $('era-pct'),
@@ -79,13 +73,20 @@ const ui = {
 };
 const powerEls = {};
 document.querySelectorAll('.power').forEach((el) => { powerEls[el.dataset.power] = { root: el, fill: el.querySelector('.pc i') }; });
-Object.keys(powerEls).forEach((name) => { powerEls[name].root.addEventListener('click', () => armPower(name)); });
+Object.keys(powerEls).forEach((name) => { powerEls[name].root.addEventListener('click', () => queue({ type: 'arm', power: name })); });
 function setText(el, v) { if (el && el.__t !== v) { el.__t = v; el.textContent = v; } }
+function queue(command) { commandQueue.push(command); }
+function citizenById(id) {
+  if (!id) return null;
+  for (const c of sim.citizens) if (c.id === id) return c;
+  return null;
+}
+function selectedCitizen() { return citizenById(sim.selectedId); }
+function possessedCitizen() { return citizenById(sim.possessedId); }
 
-// ---------------------------------------------------------------- camera
 const cam = {
-    god: { yaw: 0.55, pitch: 0.62, dist: 150, focus: new THREE.Vector3(4, 2, 4) },
-    close: { yaw: 0.55, pitch: 0.28, dist: 5.8 },
+  god: { yaw: 0.55, pitch: 0.62, dist: 150, focus: new THREE.Vector3(4, 2, 4) },
+  close: { yaw: 0.55, pitch: 0.28, dist: 5.8 },
   pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false, fov: 48, userZoomed: false,
 };
 const tmpFocus = new THREE.Vector3(), tmpPos = new THREE.Vector3(), tmpLook = new THREE.Vector3(), tmpNdc = new THREE.Vector2(), tmpV = new THREE.Vector3();
@@ -95,13 +96,13 @@ function layoutInfo() {
   return { w, h, aspect: w / Math.max(1, h), narrow: w / Math.max(1, h) < 0.82 };
 }
 let lastLayout = layoutInfo();
-  if (lastLayout.narrow) { cam.god.dist = 230; cam.god.pitch = 0.84; cam.god.focus.set(0, 2, 6); cam.close.dist = 4.8; }
+if (lastLayout.narrow) { cam.god.dist = 230; cam.god.pitch = 0.84; cam.god.focus.set(0, 2, 6); cam.close.dist = 4.8; }
 let wasNarrow = lastLayout.narrow;
 window.addEventListener('resize', () => {
   const L = layoutInfo();
   if (L.narrow !== wasNarrow) {
     wasNarrow = L.narrow;
-      if (!cam.userZoomed) { cam.god.dist = L.narrow ? 230 : 150; cam.god.pitch = L.narrow ? 0.84 : 0.62; cam.close.dist = L.narrow ? 4.8 : 5.8; }
+    if (!cam.userZoomed) { cam.god.dist = L.narrow ? 230 : 150; cam.god.pitch = L.narrow ? 0.84 : 0.62; cam.close.dist = L.narrow ? 4.8 : 5.8; }
   }
   lastLayout = L;
 });
@@ -110,16 +111,16 @@ function orbitOffset(yaw, pitch, dist, out) {
   out.set(Math.sin(yaw) * cp * dist, Math.sin(pitch) * dist, Math.cos(yaw) * cp * dist);
   return out;
 }
-function updateCamera(dt, snap = false) {
+function updateCamera(dt) {
   const L = lastLayout = layoutInfo();
   const narrow = L.narrow;
   let fovTarget = 48;
-  if (state === 'intro') {
-      tmpFocus.set(0, 10, -2);
-      orbitOffset(0.55 + introTime * 0.04, narrow ? 0.68 : 0.48, narrow ? 250 : 150, tmpPos).add(tmpFocus);
+  if (sim.phase === 'intro') {
+    tmpFocus.set(0, 10, -2);
+    orbitOffset(0.55 + sim.elapsed * 0.04, narrow ? 0.68 : 0.48, narrow ? 250 : 150, tmpPos).add(tmpFocus);
     tmpLook.copy(tmpFocus); fovTarget = narrow ? 62 : 48;
     cam.pos.copy(tmpPos); cam.look.copy(tmpLook);
-  } else if (mode === 'god') {
+  } else if (sim.mode === 'god') {
     const g = cam.god;
     tmpFocus.set(g.focus.x, world.groundHeight(g.focus.x, g.focus.z) + 1.6, g.focus.z);
     orbitOffset(g.yaw, g.pitch, g.dist, tmpPos).add(tmpFocus);
@@ -127,7 +128,7 @@ function updateCamera(dt, snap = false) {
     const k = 1 - Math.exp(-dt * 5.4);
     cam.pos.lerp(tmpPos, k); cam.look.lerp(tmpLook, k);
   } else {
-    const c = mode === 'possess' && possessed ? possessed : (selected && citizens.list.includes(selected) ? selected : null);
+    const c = sim.mode === 'possess' ? possessedCitizen() : selectedCitizen();
     if (c) {
       const cl = cam.close;
       tmpFocus.set(c.x, c.y + 1.28, c.z);
@@ -136,7 +137,8 @@ function updateCamera(dt, snap = false) {
       const k = 1 - Math.exp(-dt * 6.2);
       cam.pos.lerp(tmpPos, k); cam.look.lerp(tmpLook, k);
     } else {
-      mode = 'god';
+      sim.mode = 'god';
+      sim.selectedId = 0;
     }
   }
   cam.init = true;
@@ -148,15 +150,32 @@ function updateCamera(dt, snap = false) {
   camera.position.copy(cam.pos).add(sh);
   camera.lookAt(cam.look.x + sh.x * 0.35, cam.look.y + sh.y * 0.35, cam.look.z + sh.z * 0.35);
 }
+function noteCamera() {
+  const mode = sim.mode;
+  const sel = sim.selectedId;
+  if (mode === 'possess' && seenMode !== 'possess') {
+    if (seenMode === 'god') cam.close.yaw = cam.god.yaw;
+    cam.close.pitch = lastLayout.narrow ? 0.34 : 0.28;
+    cam.close.dist = lastLayout.narrow ? 4.8 : 5.4;
+  } else if (seenMode === 'possess' && mode === 'watch') {
+    cam.close.dist = lastLayout.narrow ? 5.4 : 6.2;
+    cam.close.pitch = lastLayout.narrow ? 0.36 : 0.32;
+  } else if (mode === 'watch' && (seenMode !== 'watch' || sel !== seenSelected)) {
+    cam.close.yaw = cam.god.yaw;
+    cam.close.pitch = lastLayout.narrow ? 0.34 : 0.3;
+    cam.close.dist = lastLayout.narrow ? 4.9 : 5.8;
+  }
+  seenMode = mode;
+  seenSelected = sel;
+}
 
-// ---------------------------------------------------------------- messaging
 function say(text, opts = {}) {
   lastEvent = text;
   setText(ui.chronText, text);
   ui.chronicle.classList.remove('pulse'); void ui.chronicle.offsetWidth; ui.chronicle.classList.add('pulse');
   if (opts.toast) showToast(text, opts.tone);
 }
-function showToast(text, tone = '') {
+function showToast(text) {
   setText(ui.toast, text); ui.toast.classList.add('show'); toastTime = 2.8;
 }
 function bigToast(title, sub, tone = 'gold', dur = 3.4, kicker = 'A new age') {
@@ -166,7 +185,6 @@ function bigToast(title, sub, tone = 'gold', dur = 3.4, kicker = 'A new age') {
 }
 function flash(hex, amt) { ui.flash.style.background = hex; flashAmt = Math.max(flashAmt, amt); ui.flash.style.opacity = flashAmt.toFixed(3); }
 
-// ---------------------------------------------------------------- audio
 try { audio = typeof createAudio === 'function' ? createAudio() : null; } catch (e) { audio = null; }
 async function loadAudioAssets() {
   if (!audio) return;
@@ -174,31 +192,61 @@ async function loadAudioAssets() {
   const files = { bless: 'assets/bless.mp3', meteor: 'assets/meteor.mp3', sky: 'assets/skyopen.mp3', gather: 'assets/gather.mp3' };
   for (const key of Object.keys(files)) { try { sfx[key] = await audio.load(files[key]); } catch (e) { /* optional */ } }
   audioReady = musicLoaded || Object.keys(sfx).length > 0;
-  if (state === 'playing') startMusic();
+  if (sim.phase === 'playing') startMusic();
 }
 function startMusic() { if (!music || musicStarted) return; musicStarted = true; try { music.play({ loop: true }); } catch (e) { /* needs a gesture */ } }
 function playSound(key) { const s = sfx[key]; if (!s) return; try { s.play(); } catch (e) { /* ignore */ } }
 
-// ---------------------------------------------------------------- ages, sky, progression
-function progressPct() { return clamp(progress / ERAS[eraIndex].need, 0, 1); }
+const FLASH = {
+  bless: ['#ffd98a', 0.24],
+  harvest: ['#c4ff9a', 0.16],
+  meteor: ['#ff9a5c', 0.55],
+  rain: ['#8fe6ff', 0.12],
+  sky: ['#a9f4ff', 0.22],
+  'sky-soft': ['#a9f4ff', 0.2],
+  shrine: ['#bfe9ff', 0.22],
+  offer: ['#ffe3ad', 0.2],
+};
+function playFx(ev) {
+  if (ev.kind === 'bless') fx.bless(ev.x, ev.z);
+  else if (ev.kind === 'harvest') fx.harvest(ev.x, ev.z);
+  else if (ev.kind === 'meteor') fx.count('meteor');
+  else if (ev.kind === 'meteor-impact') fx.impactVisual(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'rain') fx.count('rain');
+  else if (ev.kind === 'pickup' || ev.kind === 'talk') fx.pickup(ev.x, ev.y, ev.z);
+  else if (ev.kind === 'sky-return') {
+    fx.addRing(ev.x, ev.y + 0.4, ev.z, 0.6, 4.4, 0x8ff4ff, 0.8);
+    fx.burst(ev.x, ev.y + 1.2, ev.z, fx.PAL.sky, 24, { speed: 3.2, up: 3.0, life: 1.3, gravity: -0.4, spread: 0.8 });
+  } else if (ev.kind === 'sky-arrive') {
+    fx.addRing(ev.x, ev.y + 0.35, ev.z, 0.6, 5.0, 0x8ff4ff, 0.85);
+    fx.burst(ev.x, ev.y + 1.3, ev.z, fx.PAL.sky, 30, { speed: 3.6, up: 3.6, life: 1.4, gravity: -0.5, spread: 0.9 });
+  } else if (ev.kind === 'shrine-new') fx.celebrate(ev.x, ev.y, ev.z, ev.accent);
+  else if (ev.kind === 'shrine-old') {
+    fx.addRing(ev.x, ev.y + 0.5, ev.z, 0.5, 3.6, ev.accent, 0.75);
+    fx.burst(ev.x, ev.y + 1.4, ev.z, fx.PAL.sky, 18, { speed: 2.4, up: 2.4, life: 1.1, gravity: -0.4, spread: 0.4 });
+  } else if (ev.kind === 'offer') {
+    fx.bless(ev.altarX, ev.altarZ);
+    fx.addRing(ev.x, ev.y + 0.4, ev.z, 0.5, 3.0, 0xffd98a, 0.7);
+  } else if (ev.kind === 'altar-wait') fx.addRing(ev.x, ev.y + 0.3, ev.z, 0.7, 3.4, 0x8ff4ff, 0.75);
+  else if (ev.kind === 'skyport-asleep') fx.addRing(ev.x, ev.y + 0.5, ev.z, 0.6, 4.0, 0x8ff4ff, 0.7);
+}
 function openSky() {
-  skyOpen = true; world.setSkyOpen(true);
+  world.setSkyOpen(true);
   fx.skyReveal(world.islandWorldPositions());
-  if (mode === 'god') {
+  if (sim.mode === 'god') {
     const narrow = lastLayout.narrow;
-      cam.god.focus.set(0, 8, narrow ? 4 : 0);
+    cam.god.focus.set(0, 8, narrow ? 4 : 0);
     cam.god.yaw = 0;
-      cam.god.pitch = narrow ? 0.84 : 0.64;
-      cam.god.dist = narrow ? 340 : 190;
+    cam.god.pitch = narrow ? 0.84 : 0.64;
+    cam.god.dist = narrow ? 340 : 190;
     cam.userZoomed = false;
   }
   playSound('sky'); flash('#a9f4ff', 0.36);
-    bigToast('The Sky Opens', 'Four floating isles descend — the northern Skyport awakens', 'sky', 4.6, 'Bronze Age');
-    say('The sky opens — step into a life and walk to the Skyport to visit four new sky isles');
+  bigToast('The Sky Opens', 'Four floating isles descend — the northern Skyport awakens', 'sky', 4.6, 'Bronze Age');
+  say('The sky opens — step into a life and walk to the Skyport to visit four new sky isles');
 }
 function applyEraEvent(ev) {
   world.refreshEra(ev.eraIndex);
-  citizens.onEra(ev.eraIndex);
   if (ev.openedSky) { openSky(); return; }
   const far = ev.eraIndex === ERAS.length - 1;
   bigToast(ev.name + ' Age', ev.sub, 'gold', 3.6, far ? 'The far horizon' : 'A new age dawns');
@@ -210,61 +258,37 @@ function applyMilestoneEvent(ev) {
   else if (ev.index === 1) say('Halfway through the ' + ev.eraName + ' Age — the people grow restless for more');
   else if (ev.index === 2) say('The ' + ev.eraName + ' Age nears its zenith — ' + ev.nextEraName + ' lies close');
 }
-function applyClockEvent(ev) {
+function beginView() {
+  ui.intro.classList.add('is-leaving');
+  introLeave = 0.75;
+  ui.hud.classList.remove('is-hidden');
+  cam.god.yaw = 0.55;
+  cam.god.pitch = lastLayout.narrow ? 0.84 : 0.62;
+  cam.god.dist = lastLayout.narrow ? 230 : 150;
+  cam.god.focus.set(lastLayout.narrow ? 0 : 4, 2, lastLayout.narrow ? 6 : 4);
+  startMusic();
+}
+function applyViewEvent(ev) {
+  if (!ev) return;
   if (ev.type === 'era') applyEraEvent(ev);
   else if (ev.type === 'milestone') applyMilestoneEvent(ev);
+  else if (ev.type === 'chronicle') say(ev.text, ev.toast ? { toast: true } : {});
+  else if (ev.type === 'toast') showToast(ev.text);
+  else if (ev.type === 'big') bigToast(ev.title, ev.sub, ev.tone || 'gold', ev.dur, ev.kicker);
+  else if (ev.type === 'flash') { const pair = FLASH[ev.kind]; if (pair) flash(pair[0], pair[1]); }
+  else if (ev.type === 'sound') playSound(ev.name);
+  else if (ev.type === 'fx') playFx(ev);
+  else if (ev.type === 'birth') {
+    showToast(ev.name + ' is born into the ' + ev.eraName + ' Age');
+    say(ev.name + ' joins the isle as a ' + ev.role);
+  } else if (ev.type === 'began') beginView();
 }
-function gainProgress(amount) {
-  const applied = applyProgress({ progress, eraIndex, skyOpen, eraMilestones }, amount);
-  progress = applied.progress;
-  eraIndex = applied.eraIndex;
-  skyOpen = applied.skyOpen;
-  eraMilestones = applied.eraMilestones;
-  for (const ev of applied.events) applyEraEvent(ev);
-}
-function readSimState() {
-  return {
-    phase: state,
-    elapsed,
-    eraIndex,
-    progress,
-    faith,
-    food,
-    carried,
-    tod,
-    day,
-    skyOpen,
-    skyShrines: skyShrines.slice(),
-    skyShrineCount,
-    pilgrimDone,
-    eraMilestones: eraMilestones.slice(),
-    cooldowns: { bless: cooldowns.bless, harvest: cooldowns.harvest, meteor: cooldowns.meteor, rain: cooldowns.rain },
-    mode,
-    armedPower,
-    meteorCasts,
-    meteorImpacts,
-    seed: CITIZEN_SEED,
-    worldSeed: boot.worldSeed,
-  };
-}
-function writeClock(next) {
-  elapsed = next.elapsed;
-  tod = next.tod;
-  day = next.day;
-  eraIndex = next.eraIndex;
-  progress = next.progress;
-  food = next.food;
-  faith = next.faith;
-  skyOpen = next.skyOpen;
-  eraMilestones = next.eraMilestones;
-  for (const name of POWER_LIST) cooldowns[name] = next.cooldowns[name];
-}
+function progressPct() { return clamp(sim.progress / ERAS[sim.eraIndex].need, 0, 1); }
 
-// ---------------------------------------------------------------- selection & possession
 function pickCitizen(lx, ly, w, h) {
-  const radius = mode === 'god' ? (touchDevice ? 46 : 26) : (touchDevice ? 54 : 34);
+  const radius = sim.mode === 'god' ? (touchDevice ? 46 : 26) : (touchDevice ? 54 : 34);
   let best = null, bestD = radius;
-  for (const c of citizens.list) {
+  for (const c of sim.citizens) {
     tmpV.set(c.x, c.y + 1.0, c.z).project(camera);
     if (tmpV.z < -1 || tmpV.z > 1) continue;
     const sx = (tmpV.x * 0.5 + 0.5) * w, sy = (-tmpV.y * 0.5 + 0.5) * h;
@@ -282,234 +306,38 @@ function groundPointAt(lx, ly, w, h) {
   if (t < 0.1) return null;
   return { x: o.x + d.x * t, z: o.z + d.z * t };
 }
-function selectCitizen(c) {
-  if (!c || !citizens.list.includes(c)) return;
-  if (mode === 'possess') return;
-  selected = c; mode = 'watch'; possessed = null;
-  cam.close.yaw = cam.god.yaw; cam.close.pitch = lastLayout.narrow ? 0.34 : 0.3; cam.close.dist = lastLayout.narrow ? 4.9 : 5.8;
-  say('Watching ' + c.name + ' · ' + c.role + ' — press Assume to step into their life');
+function cycleCommand() {
+  if (sim.phase !== 'playing') return null;
+  if (sim.mode === 'possess') { showToast('Return to watching first — press Assume again'); return null; }
+  const list = sim.citizens;
+  if (!list.length) return null;
+  const idx = list.findIndex((c) => c.id === sim.selectedId);
+  return { type: 'pick', citizenId: list[(idx + 1) % list.length].id };
 }
-function cycleCitizen() {
-  if (state !== 'playing') return;
-  if (mode === 'possess') { showToast('Return to watching first — press Assume again'); return; }
-  const list = citizens.list; if (!list.length) return;
-  const idx = selected ? list.indexOf(selected) : -1;
-  selectCitizen(list[(idx + 1) % list.length]);
-}
-function forcePossess(c) {
-  if (!c || !citizens.list.includes(c)) return false;
-  if (mode === 'possess' && possessed === c) return true;
-  if (mode === 'possess' && possessed) citizens.setPlayer(possessed, false);
-  const fromGod = mode === 'god';
-  selected = c; possessed = c; mode = 'possess';
-  citizens.setPlayer(c, true);
-  if (fromGod) cam.close.yaw = cam.god.yaw;
-  cam.close.pitch = lastLayout.narrow ? 0.34 : 0.28; cam.close.dist = lastLayout.narrow ? 4.8 : 5.4;
-  armedPower = null;
-  say('You are ' + c.name + ' — ' + c.role + '. The life is yours to live.', { toast: true });
-  return true;
-}
-function releasePossession() {
-  const c = possessed; if (!c) return;
-  citizens.setPlayer(c, false);
-  possessed = null; mode = 'watch'; selected = c;
-  cam.close.dist = lastLayout.narrow ? 5.4 : 6.2; cam.close.pitch = lastLayout.narrow ? 0.36 : 0.32;
-  say(c.name + ' returns to their own path', { toast: true });
-}
-function assumeSelected() {
-  if (state !== 'playing') return;
-  if (mode === 'possess' && possessed) { releasePossession(); return; }
-  let c = selected && citizens.list.includes(selected) ? selected : null;
-  if (!c) {
+function assumeCommand() {
+  if (sim.phase !== 'playing') return null;
+  if (sim.mode === 'possess' && sim.possessedId) return { type: 'release' };
+  let id = sim.selectedId;
+  if (!citizenById(id)) {
     let bd = 1e9;
-    for (const k of citizens.list) {
+    let best = null;
+    for (const k of sim.citizens) {
       const d = Math.hypot(k.x - cam.god.focus.x, k.z - cam.god.focus.z);
-      if (d < bd) { bd = d; c = k; }
+      if (d < bd) { bd = d; best = k; }
     }
+    id = best ? best.id : 0;
   }
-  forcePossess(c);
+  if (!id) return null;
+  return { type: 'possess', citizenId: id };
 }
 
-// ---------------------------------------------------------------- god powers & interaction
-function armPower(name) {
-  if (state !== 'playing' || !POWERS[name]) return;
-  if (armedPower === name) { armedPower = null; say(POWERS[name].label + ' set aside'); showToast(POWERS[name].label + ' set aside'); }
-  else { armedPower = name; say(POWERS[name].hint); showToast(POWERS[name].hint); }
-}
-function castPower(power, x, z) {
-  if (state !== 'playing' || !POWERS[power]) return false;
-  const lim = world.radiusAt(Math.atan2(z, x)) - 1.2;
-  if (Math.hypot(x, z) > lim) { showToast('The target lies beyond the isle\'s edge'); return false; }
-  if (cooldowns[power] > 0.02) { showToast(POWERS[power].label + ' is gathering strength…'); return false; }
-  cooldowns[power] = POWERS[power].cd;
-  if (power === 'bless') {
-    fx.bless(x, z); playSound('bless');
-      const n = citizens.applyArea(x, z, 14, { mood: 24 });
-      faith = clamp(faith + 8, 0, 100); flash('#ffd98a', 0.24);
-    say('A golden blessing washes over the land — ' + n + ' souls feel their spirit lift');
-    showToast('Blessing — spirits, faith and the age advance');
-      gainProgress(0.26);
-  } else if (power === 'harvest') {
-    fx.harvest(x, z); playSound('gather');
-      food = clamp(food + 38, 0, 120); faith = clamp(faith + 2, 0, 100); flash('#c4ff9a', 0.16);
-    say('Bountiful harvest — the granaries overflow');
-    showToast('Harvest — food store rises');
-      gainProgress(0.10);
-  } else if (power === 'meteor') {
-    meteorCasts++;
-    fx.meteor(x, z, (mx, mz, r) => {
-      meteorImpacts++;
-      const killed = citizens.strikeAt(mx, mz, r);
-      faith = clamp(faith - 7, 0, 100); food = clamp(food - 8, 0, 120);
-      if (possessed && killed.includes(possessed)) { citizens.setPlayer(possessed, false); possessed = null; selected = null; mode = 'god'; }
-      else if (selected && killed.includes(selected)) { selected = null; if (mode === 'watch') mode = 'god'; }
-      armedPower = null;
-      flash('#ff9a5c', 0.55); playSound('meteor');
-      if (killed.length) say('A star falls — ' + killed.length + ' lost, among them ' + killed[0].name + '. The mortals will remember.');
-      else say('A star falls and scorches the land — the mortals tremble');
-      showToast(killed.length ? 'Meteor strike — ' + killed.length + ' lives lost' : 'Meteor strike — the earth is scorched', 'fire');
-    });
-    say('A star is falling…');
-    showToast('Meteor — brace the world');
-  } else if (power === 'rain') {
-    fx.rain(15); flash('#8fe6ff', 0.12); playSound('gather');
-    faith = clamp(faith + 3, 0, 100);
-    say('Gentle rain sweeps across the isle — the fields drink deep');
-    showToast('Rain — harvests and spirits rise for a while');
-      gainProgress(0.12);
-  }
-  return true;
-}
-  function travelSky(toIsle) {
-    const c = possessed; if (!c) return;
-    if (toIsle < 0) {
-      c.skyIsle = -1;
-      const sp = world.sites.skyport;
-      const q = world.clampToIsland(sp.x + 0.6, sp.z + 6.4, 3.0);
-      const r = world.resolveObstacles(q.x, q.z, 0.55);
-      c.x = r.x; c.z = r.z; c.y = world.groundHeight(c.x, c.z);
-      c.lastX = c.x; c.lastZ = c.z; c.tx = c.x; c.tz = c.z;
-      fx.addRing(c.x, c.y + 0.4, c.z, 0.6, 4.4, 0x8ff4ff, 0.8);
-      fx.burst(c.x, c.y + 1.2, c.z, fx.PAL.sky, 24, { speed: 3.2, up: 3.0, life: 1.3, gravity: -0.4, spread: 0.8 });
-      playSound('sky'); flash('#a9f4ff', 0.22);
-      say(c.name + ' steps out of the skyway at the Skyport, back on the main isle');
-      showToast('Returned to the main isle');
-      return;
-    }
-    const isle = Math.max(0, Math.min(world.islands.length - 1, toIsle));
-    const def = world.islands[isle].userData.def;
-    const pad = world.skyPadWorld(isle), ctr = world.skyLocalToWorld(isle, 0, 0);
-    let dx = ctr.x - pad.x, dz = ctr.z - pad.z; const dl = Math.hypot(dx, dz) || 1;
-    dx /= dl; dz /= dl;
-    const ax = pad.x + dx * def.r * 0.3, az = pad.z + dz * def.r * 0.3;
-    const q = world.skyClampToIsland(isle, ax, az, 2.4);
-    c.skyIsle = isle;
-    c.x = q.x; c.z = q.z; c.y = world.skySurfaceAt(isle, c.x, c.z);
-    c.lastX = c.x; c.lastZ = c.z; c.tx = c.x; c.tz = c.z;
-    fx.addRing(c.x, c.y + 0.35, c.z, 0.6, 5.0, 0x8ff4ff, 0.85);
-    fx.burst(c.x, c.y + 1.3, c.z, fx.PAL.sky, 30, { speed: 3.6, up: 3.6, life: 1.4, gravity: -0.5, spread: 0.9 });
-    playSound('sky'); flash('#a9f4ff', 0.2);
-    say(c.name + ' arrives on ' + def.name + ' — wake its shrine, then seek the glowing skyway pad');
-    showToast('Skyway — ' + def.name);
-  }
-  function visitShrine(i) {
-    const c = possessed; if (!c) return;
-    const sh = world.skyShrineWorld(i), def = world.islands[i].userData.def;
-    if (!skyShrines[i]) {
-      skyShrines[i] = true; skyShrineCount++;
-      faith = clamp(faith + 10, 0, 100); food = clamp(food + 10, 0, 120); c.mood = clamp(c.mood + 18, 5, 100);
-      fx.celebrate(sh.x, sh.y, sh.z, def.accent);
-      playSound('bless'); flash('#bfe9ff', 0.22);
-      say(c.name + ' awakens the ' + def.name + ' shrine — sky pilgrims ' + skyShrineCount + ' / ' + world.islands.length);
-      bigToast('Shrine of ' + def.name, 'Sky pilgrimage ' + skyShrineCount + ' / ' + world.islands.length + ' awoken', 'sky', 3.4, 'A skyway wonder');
-      gainProgress(0.85);
-      if (skyShrineCount >= world.islands.length && !pilgrimDone) {
-        pilgrimDone = true; faith = clamp(faith + 15, 0, 100); gainProgress(2.4);
-        bigToast('Sky Pilgrim', 'All four sky shrines sing as one', 'gold', 4.4, 'A wonder of two worlds');
-        say('All four sky shrines are awake — their light spills down onto the main isle');
-      }
-      return;
-    }
-    fx.addRing(sh.x, sh.y + 0.5, sh.z, 0.5, 3.6, def.accent, 0.75);
-    fx.burst(sh.x, sh.y + 1.4, sh.z, fx.PAL.sky, 18, { speed: 2.4, up: 2.4, life: 1.1, gravity: -0.4, spread: 0.4 });
-    c.mood = clamp(c.mood + 4, 5, 100);
-    say('The ' + def.name + ' shrine hums in quiet blessing');
-    showToast('This shrine already shines');
-  }
-  function interact() {
-    if (state !== 'playing') return;
-    if (mode !== 'possess' || !possessed) { showToast('Assume a life first — then gather blooms, wake sky shrines and ride the skyway'); say('Assume a life to act in the world'); return; }
-    const c = possessed;
-    if (c.skyIsle >= 0) {
-      const i = c.skyIsle, def = world.islands[i].userData.def;
-      const sh = world.skyShrineWorld(i);
-      if (Math.hypot(c.x - sh.x, c.z - sh.z) <= 4.4) { visitShrine(i); return; }
-      const pad = world.skyPadWorld(i);
-      if (Math.hypot(c.x - pad.x, c.z - pad.z) <= 4.2) {
-        const next = (i + 1) % world.islands.length;
-        travelSky(next);
-        return;
-      }
-      say(c.name + ' explores ' + def.name + ' — seek the shrine crystal, or the glowing skyway pad');
-      showToast('Find the shrine crystal or the skyway pad');
-      return;
-    }
-    const bi = citizens.nearestBloom(c.x, c.z, 3.1);
-    if (bi >= 0) {
-      world.setBloomActive(bi, false); world.blooms[bi].timer = 34 + Math.random() * 14;
-      carried = Math.min(CARRY_MAX, carried + 1); c.mood = clamp(c.mood + 5, 5, 100);
-      fx.pickup(c.x, c.y + 1.25, c.z); playSound('gather');
-      say(c.name + ' gathers a spirit bloom (' + carried + ' carried) — bring it to the World Tree altar');
-      showToast('Spirit bloom gathered · ' + carried + ' carried');
-      return;
-    }
-    const da = Math.hypot(c.x - world.altar.x, c.z - world.altar.z);
-    if (da <= 3.8) {
-      const ay = world.groundHeight(world.altar.x, world.altar.z);
-      if (carried > 0) {
-        carried--; faith = clamp(faith + 8, 0, 100); c.mood = clamp(c.mood + 12, 5, 100);
-        fx.bless(world.altar.x, world.altar.z); fx.addRing(c.x, c.y + 0.4, c.z, 0.5, 3.0, 0xffd98a, 0.7);
-        playSound('bless'); flash('#ffe3ad', 0.2);
-        say(c.name + ' offers a spirit bloom at the World Tree — knowledge and faith swell');
-        showToast('Offering accepted — the age advances');
-        gainProgress(0.50);
-      } else {
-        fx.addRing(world.altar.x, ay + 0.3, world.altar.z, 0.7, 3.4, 0x8ff4ff, 0.75);
-        say('The altar hums softly, waiting for a spirit bloom');
-        showToast('The altar waits for a spirit bloom — find a glowing bloom nearby');
-      }
-      return;
-    }
-    const sp = world.sites.skyport;
-    if (Math.hypot(c.x - sp.x, c.z - sp.z) <= 5.2) {
-      if (!skyOpen) {
-        fx.addRing(sp.x, c.y + 0.5, sp.z, 0.6, 4.0, 0x8ff4ff, 0.7);
-        say('The Skyport pillars are silent — the floating isles sleep far above the clouds');
-        showToast('The skyway awakens when the Bronze Age begins');
-        return;
-      }
-      travelSky(0);
-      return;
-    }
-    const other = citizens.talk(c);
-    if (other) {
-      fx.pickup((c.x + other.x) * 0.5, c.y + 1.3, (c.z + other.z) * 0.5); playSound('gather');
-      say(c.name + ' shares words with ' + other.name + ' — both spirits lift');
-      showToast(other.name + ' smiles back');
-      return;
-    }
-    say('Nothing within reach — seek a spirit bloom, the World Tree altar or the northern Skyport');
-    showToast('Find a spirit bloom, the altar, or the Skyport in the north');
-  }
-
-// ---------------------------------------------------------------- tap / drag / wheel / pinch
 const pointers = new Map();
 let dragInfo = null;
 const pinch = { d0: 0, cam0: 0 };
 function ptDist() { const a = Array.from(pointers.values()); return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
 function orbitBy(dx, dy) {
-  if (state !== 'playing') return;
-  if (mode === 'god') {
+  if (sim.phase !== 'playing') return;
+  if (sim.mode === 'god') {
     cam.god.yaw -= dx * 0.0052;
     cam.god.pitch = clamp(cam.god.pitch + dy * 0.0036, 0.34, 1.36);
   } else {
@@ -518,44 +346,37 @@ function orbitBy(dx, dy) {
   }
 }
 function handleTap(lx, ly, w, h, button) {
-  if (state !== 'playing') return;
+  if (sim.phase !== 'playing') return;
   if (button === 2) {
-    if (armedPower) { armPower(armedPower); return; }
-    if (mode !== 'god') {
-      if (mode === 'possess' && possessed) { citizens.setPlayer(possessed, false); possessed = null; }
-      mode = 'god'; selected = null; say('The god\'s gaze returns to the whole isle');
-    }
+    if (sim.armedPower) queue({ type: 'arm', power: sim.armedPower });
+    else queue({ type: 'tap', x: 0, z: 0, button: 2 });
     return;
   }
-  if (armedPower) {
+  if (sim.armedPower) {
     const gp = groundPointAt(lx, ly, w, h);
-    if (gp) castPower(armedPower, gp.x, gp.z);
+    if (gp) queue({ type: 'cast', power: sim.armedPower, x: gp.x, z: gp.z });
     return;
   }
   const hit = pickCitizen(lx, ly, w, h);
-  if (hit) { selectCitizen(hit); return; }
+  if (hit) { queue({ type: 'pick', citizenId: hit.id }); return; }
   const gp = groundPointAt(lx, ly, w, h);
-  if (!gp) return;
-  if (mode === 'possess') return;
+  if (!gp || sim.mode === 'possess') return;
   const q = world.clampToIsland(gp.x, gp.z, 7);
-  if (mode === 'watch') {
-    mode = 'god'; selected = null;
+  if (sim.mode === 'watch') {
+    queue({ type: 'tap', x: q.x, z: q.z });
     cam.god.focus.set(q.x, 2, q.z);
-      if (cam.god.dist < 70) cam.god.dist = lastLayout.narrow ? 200 : 130;
-    say('The god\'s gaze widens to the whole isle');
-  } else if (mode === 'god') {
-    cam.god.focus.set(q.x, 2, q.z);
-  }
+    if (cam.god.dist < 70) cam.god.dist = lastLayout.narrow ? 200 : 130;
+  } else cam.god.focus.set(q.x, 2, q.z);
 }
 canvas.addEventListener('pointerdown', (e) => {
-  if (state !== 'playing') return;
+  if (sim.phase !== 'playing') return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   if (pointers.size === 1) {
     dragInfo = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, button: e.button };
   } else if (pointers.size === 2) {
     dragInfo = null;
-    pinch.d0 = ptDist(); pinch.cam0 = mode === 'god' ? cam.god.dist : cam.close.dist;
+    pinch.d0 = ptDist(); pinch.cam0 = sim.mode === 'god' ? cam.god.dist : cam.close.dist;
   }
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -563,8 +384,8 @@ canvas.addEventListener('pointermove', (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2 && pinch.d0 > 0) {
     const ratio = pinch.d0 / Math.max(20, ptDist());
-      if (mode === 'god') { cam.god.dist = clamp(pinch.cam0 * ratio, 34, 360); cam.userZoomed = true; }
-      else { cam.close.dist = clamp(pinch.cam0 * ratio, 2.8, 14); }
+    if (sim.mode === 'god') { cam.god.dist = clamp(pinch.cam0 * ratio, 34, 360); cam.userZoomed = true; }
+    else { cam.close.dist = clamp(pinch.cam0 * ratio, 2.8, 14); }
     return;
   }
   if (!dragInfo || dragInfo.id !== e.pointerId) return;
@@ -588,46 +409,49 @@ function endPointer(e) {
 canvas.addEventListener('pointerup', endPointer);
 canvas.addEventListener('pointercancel', endPointer);
 canvas.addEventListener('wheel', (e) => {
-  if (state !== 'playing') return;
+  if (sim.phase !== 'playing') return;
   e.preventDefault();
   const k = 1 + clamp(e.deltaY, -180, 180) * 0.0011;
-    if (mode === 'god') { cam.god.dist = clamp(cam.god.dist * k, 34, 360); cam.userZoomed = true; }
-    else { cam.close.dist = clamp(cam.close.dist * k, 2.8, 14); }
+  if (sim.mode === 'god') { cam.god.dist = clamp(cam.god.dist * k, 34, 360); cam.userZoomed = true; }
+  else { cam.close.dist = clamp(cam.close.dist * k, 2.8, 14); }
 }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-// ---------------------------------------------------------------- per-frame input actions
-function handleActions(dt) {
-  if (input.pressed('cycle')) cycleCitizen();
-  if (input.pressed('possess')) assumeSelected();
-  if (input.pressed('interact')) interact();
-  if (input.pressed('bless')) armPower('bless');
-  if (input.pressed('harvest')) armPower('harvest');
-  if (input.pressed('meteor')) armPower('meteor');
-  if (input.pressed('rain')) armPower('rain');
+function readFrameCommands(frameDt) {
+  /** @type {object[]} */
+  const edges = commandQueue.splice(0, commandQueue.length);
+  if (sim.phase !== 'playing') return { edges, move: null };
+  if (input.pressed('cycle')) { const cmd = cycleCommand(); if (cmd) edges.push(cmd); }
+  if (input.pressed('possess')) { const cmd = assumeCommand(); if (cmd) edges.push(cmd); }
+  if (input.pressed('interact')) edges.push({ type: 'interact' });
+  if (input.pressed('bless')) edges.push({ type: 'arm', power: 'bless' });
+  if (input.pressed('harvest')) edges.push({ type: 'arm', power: 'harvest' });
+  if (input.pressed('meteor')) edges.push({ type: 'arm', power: 'meteor' });
+  if (input.pressed('rain')) edges.push({ type: 'arm', power: 'rain' });
   const mx = input.axis('moveX') || 0, my = input.axis('moveY') || 0;
-  if (Math.abs(mx) + Math.abs(my) < 0.02) return;
-  if (mode === 'possess' && possessed) {
+  if (Math.abs(mx) + Math.abs(my) < 0.02) return { edges, move: null };
+  if (sim.mode === 'possess' && sim.possessedId) {
     const yaw = cam.close.yaw;
     const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
-      citizens.movePlayer(possessed, rxD * mx + fxD * my, rzD * mx + fzD * my, dt, 8.4);
-  } else if (mode === 'god') {
+    return { edges, move: { type: 'move', dx: rxD * mx + fxD * my, dy: rzD * mx + fzD * my } };
+  }
+  if (sim.mode === 'god') {
     const yaw = cam.god.yaw;
     const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
-      const sp = 16 + cam.god.dist * 0.2;
-    cam.god.focus.x += (rxD * mx + fxD * my) * sp * dt;
-    cam.god.focus.z += (rzD * mx + fzD * my) * sp * dt;
-      if (skyOpen) {
-        const fx0 = cam.god.focus.x, fz0 = cam.god.focus.z, rr = Math.hypot(fx0, fz0);
-        if (rr > 112) { cam.god.focus.x = (fx0 / rr) * 112; cam.god.focus.z = (fz0 / rr) * 112; }
-      } else {
-        const q = world.clampToIsland(cam.god.focus.x, cam.god.focus.z, 5);
-        cam.god.focus.x = q.x; cam.god.focus.z = q.z;
-      }
+    const sp = 16 + cam.god.dist * 0.2;
+    cam.god.focus.x += (rxD * mx + fxD * my) * sp * frameDt;
+    cam.god.focus.z += (rzD * mx + fzD * my) * sp * frameDt;
+    if (sim.skyOpen) {
+      const fx0 = cam.god.focus.x, fz0 = cam.god.focus.z, rr = Math.hypot(fx0, fz0);
+      if (rr > 112) { cam.god.focus.x = (fx0 / rr) * 112; cam.god.focus.z = (fz0 / rr) * 112; }
+    } else {
+      const q = world.clampToIsland(cam.god.focus.x, cam.god.focus.z, 5);
+      cam.god.focus.x = q.x; cam.god.focus.z = q.z;
+    }
   }
+  return { edges, move: null };
 }
 
-// ---------------------------------------------------------------- hud & overlays
 function clockInfo(t) {
   const h = (((t * 24) % 24) + 24) % 24;
   if (h < 5) return { phase: 'night', name: 'Deep Night' };
@@ -639,45 +463,45 @@ function clockInfo(t) {
   return { phase: 'night', name: 'Night' };
 }
 function updateHud() {
-  const era = ERAS[eraIndex];
+  const era = ERAS[sim.eraIndex];
   setText(ui.eraName, era.name); setText(ui.eraSub, era.sub);
   const pct = progressPct() * 100, pctStr = Math.round(pct) + '%';
   if (ui.eraFill.__p !== pctStr) { ui.eraFill.__p = pctStr; ui.eraFill.style.width = pct.toFixed(1) + '%'; setText(ui.eraPct, pctStr); }
-  setText(ui.pop, String(citizens.list.length)); setText(ui.food, String(Math.round(food))); setText(ui.faith, String(Math.round(faith)));
-  const ci = clockInfo(tod);
+  setText(ui.pop, String(sim.citizens.length)); setText(ui.food, String(Math.round(sim.food))); setText(ui.faith, String(Math.round(sim.faith)));
+  const ci = clockInfo(sim.tod);
   setText(ui.clockText, ci.name);
   if (ui.clockChip.__phase !== ci.phase) { ui.clockChip.__phase = ci.phase; ui.clockChip.dataset.phase = ci.phase; }
-  setText(ui.dayText, 'Day ' + day);
-    if (ui.skyPill.__open !== skyOpen) { ui.skyPill.__open = skyOpen; ui.skyPill.classList.toggle('open', skyOpen); }
-    setText(ui.skyText, skyOpen ? 'Sky Open · ' + skyShrineCount + '/' + world.islands.length : 'Sky Dormant');
-  const c = selected && citizens.list.includes(selected) ? selected : null;
+  setText(ui.dayText, 'Day ' + sim.day);
+  if (ui.skyPill.__open !== sim.skyOpen) { ui.skyPill.__open = sim.skyOpen; ui.skyPill.classList.toggle('open', sim.skyOpen); }
+  setText(ui.skyText, sim.skyOpen ? 'Sky Open · ' + sim.skyShrineCount + '/' + world.islands.length : 'Sky Dormant');
+  const c = selectedCitizen();
   if (ui.card.__show !== !!c) { ui.card.__show = !!c; ui.card.classList.toggle('show', !!c); }
   if (c) {
-    const mine = mode === 'possess' && possessed === c;
+    const mine = sim.mode === 'possess' && sim.possessedId === c.id;
     if (ui.card.__poss !== mine) { ui.card.__poss = mine; ui.card.classList.toggle('possessed', mine); }
     setText(ui.cardName, c.name); setText(ui.cardRole, c.role + ' · Age ' + c.age);
-      let statusText;
-      if (mine) {
-        if (c.skyIsle >= 0) {
-          const i = c.skyIsle, def = world.islands[i].userData.def;
-          const sh = world.skyShrineWorld(i), pad = world.skyPadWorld(i);
-          const dSh = Math.hypot(c.x - sh.x, c.z - sh.z), dPad = Math.hypot(c.x - pad.x, c.z - pad.z);
-          if (dSh <= 4.4) statusText = skyShrines[i] ? 'Beside the shining ' + def.name + ' shrine' : 'At the ' + def.name + ' shrine — Interact to awaken it';
-          else if (dPad <= 4.2) statusText = 'On the skyway pad — Interact to travel to ' + world.islands[(i + 1) % world.islands.length].userData.def.name;
-          else statusText = 'Exploring ' + def.name + ' · shrine ' + Math.round(dSh) + 'm · pad ' + Math.round(dPad) + 'm';
-        } else {
-          const sp = world.sites.skyport, dSp = Math.hypot(c.x - sp.x, c.z - sp.z);
-          if (carried > 0) statusText = 'Carrying ' + carried + ' spirit bloom' + (carried > 1 ? 's' : '') + ' — offer them at the altar';
-          else if (dSp <= 5.2) statusText = skyOpen ? 'At the Skyport — Interact to ascend the skyway' : 'At the sleeping Skyport — it awakens in the Bronze Age';
-          else statusText = 'Living your life — you hold the reins';
-        }
-      } else statusText = c.status;
-      setText(ui.cardStatus, statusText);
+    let statusText;
+    if (mine) {
+      if (c.skyIsle >= 0) {
+        const i = c.skyIsle, def = world.islands[i].userData.def;
+        const sh = world.skyShrineWorld(i), pad = world.skyPadWorld(i);
+        const dSh = Math.hypot(c.x - sh.x, c.z - sh.z), dPad = Math.hypot(c.x - pad.x, c.z - pad.z);
+        if (dSh <= 4.4) statusText = sim.skyShrines[i] ? 'Beside the shining ' + def.name + ' shrine' : 'At the ' + def.name + ' shrine — Interact to awaken it';
+        else if (dPad <= 4.2) statusText = 'On the skyway pad — Interact to travel to ' + world.islands[(i + 1) % world.islands.length].userData.def.name;
+        else statusText = 'Exploring ' + def.name + ' · shrine ' + Math.round(dSh) + 'm · pad ' + Math.round(dPad) + 'm';
+      } else {
+        const sp = world.sites.skyport, dSp = Math.hypot(c.x - sp.x, c.z - sp.z);
+        if (sim.carried > 0) statusText = 'Carrying ' + sim.carried + ' spirit bloom' + (sim.carried > 1 ? 's' : '') + ' — offer them at the altar';
+        else if (dSp <= 5.2) statusText = sim.skyOpen ? 'At the Skyport — Interact to ascend the skyway' : 'At the sleeping Skyport — it awakens in the Bronze Age';
+        else statusText = 'Living your life — you hold the reins';
+      }
+    } else statusText = c.status;
+    setText(ui.cardStatus, statusText);
     const mood = Math.round(c.mood); ui.cardMoodFill.style.width = mood + '%'; setText(ui.cardMoodText, String(mood));
     const hint = mine
-        ? (c.skyIsle >= 0
-          ? '<b>Move</b> with WASD or the stick<br><b>Interact</b> at the shrine crystal and the glowing skyway pad<br><b>Assume</b> again to return to watching'
-          : '<b>Move</b> with WASD or the stick<br><b>Gather / Interact</b> at blooms, the altar and the northern Skyport<br><b>Assume</b> again to return to watching')
+      ? (c.skyIsle >= 0
+        ? '<b>Move</b> with WASD or the stick<br><b>Interact</b> at the shrine crystal and the glowing skyway pad<br><b>Assume</b> again to return to watching'
+        : '<b>Move</b> with WASD or the stick<br><b>Gather / Interact</b> at blooms, the altar and the northern Skyport<br><b>Assume</b> again to return to watching')
       : '<b>Assume</b> to step into ' + c.name + '\u2019s life<br><b>Next</b> meets another citizen · tap the ground to return';
     if (ui.cardHint.__h !== hint) { ui.cardHint.__h = hint; ui.cardHint.innerHTML = hint; }
     const bodyCss = '#' + citizens.colors.BODY_COLORS[c.bodyIdx].getHexString();
@@ -690,18 +514,18 @@ function updateHud() {
       ui.orb.style.boxShadow = '0 0 18px ' + glowCss + ', inset 0 -7px 10px rgba(0,0,0,.32)';
     }
   }
-  const armed = !!armedPower;
+  const armed = !!sim.armedPower;
   if (ui.armed.__a !== armed) { ui.armed.__a = armed; ui.armed.classList.toggle('show', armed); }
   if (armed) {
-    const p = POWERS[armedPower], cd = cooldowns[armedPower];
-    if (ui.armed.dataset.power !== armedPower) ui.armed.dataset.power = armedPower;
+    const p = POWERS[sim.armedPower], cd = sim.cooldowns[sim.armedPower];
+    if (ui.armed.dataset.power !== sim.armedPower) ui.armed.dataset.power = sim.armedPower;
     setText(ui.armedText, (cd > 0.05 ? p.label + ' recharging — tap the world' : p.label + ' armed — tap the world'));
   }
   for (const name of POWER_LIST) {
     const el = powerEls[name]; if (!el) continue;
-    const cd = cooldowns[name], frac = cd > 0 ? 1 - cd / POWERS[name].cd : 1;
+    const cd = sim.cooldowns[name], frac = cd > 0 ? 1 - cd / POWERS[name].cd : 1;
     el.fill.style.transform = 'scaleX(' + clamp(frac, 0, 1).toFixed(3) + ')';
-    const armedNow = armedPower === name;
+    const armedNow = sim.armedPower === name;
     if (el.root.__armed !== armedNow) { el.root.__armed = armedNow; el.root.classList.toggle('armed', armedNow); }
     const cooling = cd > 0.05;
     if (el.root.__cool !== cooling) { el.root.__cool = cooling; el.root.classList.toggle('cooling', cooling); }
@@ -715,192 +539,180 @@ function tickOverlays(dt) {
   if (introLeave > 0) { introLeave -= dt; if (introLeave <= 0) ui.intro.style.display = 'none'; }
 }
 
-// ---------------------------------------------------------------- begin
-function begin() {
-  if (state !== 'intro') return;
-  const begun = applyCommand(readSimState(), { type: 'begin' });
-  if (!begun.applied) return;
-  state = begun.state.phase;
-  elapsed = begun.state.elapsed;
-  tod = begun.state.tod;
-  day = begun.state.day;
-  introTime = 0;
-  ui.intro.classList.add('is-leaving');
-  introLeave = 0.75;
-  ui.hud.classList.remove('is-hidden');
-    cam.god.yaw = 0.55; cam.god.pitch = lastLayout.narrow ? 0.84 : 0.62; cam.god.dist = lastLayout.narrow ? 230 : 150;
-    cam.god.focus.set(lastLayout.narrow ? 0 : 4, 2, lastLayout.narrow ? 6 : 4);
-  startMusic();
-    bigToast('A Living World', 'Watch it grow. Shape its fate.', 'gold', 3.6, 'Your mortals are waking');
-    say('The world awakens — mortals take up their callings, and the floating isles sleep above the clouds');
-}
-$('begin').addEventListener('click', begin);
-window.addEventListener('keydown', (e) => { if (state === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); begin(); } });
-
-// ---------------------------------------------------------------- frame loop
-function tick(rawDt) {
-  const dt = clamp(rawDt || 0.016, 0.0001, 0.25);
-  if (state === 'intro') {
-    elapsed = stepClock(readSimState(), dt, { population: citizens.list.length, raining: false }).state.elapsed;
-    introTime += dt;
-    updateCamera(dt, true);
-    world.update(dt, elapsed, { tod, camera });
-    citizens.update(dt, elapsed, { tod, selected: null, canGrow: false });
-    fx.update(dt, elapsed, { night: world.env.night, golden: world.env.golden, focus: { x: 0, z: 0 }, camera });
-    updateHud(); tickOverlays(dt);
-    return;
-  }
-  const stepped = stepClock(readSimState(), dt, { population: citizens.list.length, raining: fx.rainTime > 0 });
-  writeClock(stepped.state);
-  for (const ev of stepped.events) applyClockEvent(ev);
-  for (const b of world.blooms) {
-    if (!b.active) { b.timer -= dt; if (b.timer <= 0) { world.setBloomActive(b.id, true); fx.pickup(b.x, b.y + 1.2, b.z); } }
-  }
-  if (selected && !citizens.list.includes(selected)) { selected = null; if (mode === 'watch') mode = 'god'; }
-  if (possessed && !citizens.list.includes(possessed)) { possessed = null; selected = null; mode = 'god'; armedPower = null; }
-  handleActions(dt);
-  updateCamera(dt);
-  world.update(dt, elapsed, { tod, camera });
-  citizens.update(dt, elapsed, {
-    tod, selected, canGrow: food > 18,
-    onBirth: (c) => { showToast(c.name + ' is born into the ' + ERAS[eraIndex].name + ' Age'); say(c.name + ' joins the isle as a ' + c.role); },
+function presentWorld(frameDt) {
+  const focus = sim.mode === 'god' ? cam.god.focus : (possessedCitizen() || selectedCitizen() || cam.god.focus);
+  world.update(frameDt, sim.elapsed, {
+    tod: sim.tod,
+    camera,
+    skyOpen: sim.skyOpen,
+    skyBlend: sim.skyBlend,
+    skyPoses: skyPoses(sim.skyBlend, sim.elapsed),
+    blooms: sim.blooms,
   });
-  fx.update(dt, elapsed, { night: world.env.night, golden: world.env.golden, focus: mode === 'god' ? cam.god.focus : (possessed || selected || cam.god.focus), camera });
-  updateHud(); tickOverlays(dt);
+  citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
+  fx.presentMeteors(sim.pendingMeteors.map((m) => ({ x: m.x, z: m.z, u: 1 - m.remaining / METEOR_DELAY })));
+  fx.update(frameDt, sim.elapsed, {
+    night: world.env.night,
+    golden: world.env.golden,
+    focus,
+    camera,
+    rainTime: sim.rainTime,
+  });
+}
+
+function tick(rawDt) {
+  const frameDt = clamp(rawDt || 0.016, 0.0001, 0.25);
+  const frame = readFrameCommands(frameDt);
+  pendingEdges.push(...frame.edges);
+  simAcc = Math.min(0.25, simAcc + frameDt);
+  let first = true;
+  while (simAcc >= FIXED_DT) {
+    const cmds = [];
+    if (first) { cmds.push(...pendingEdges); pendingEdges = []; }
+    if (frame.move) cmds.push(frame.move);
+    const stepped = stepSim(sim, cmds, FIXED_DT);
+    sim = stepped.state;
+    for (const ev of stepped.events) applyViewEvent(ev);
+    simAcc -= FIXED_DT;
+    first = false;
+  }
+  noteCamera();
+  updateCamera(frameDt);
+  presentWorld(frameDt);
+  updateHud();
+  tickOverlays(frameDt);
 }
 kit.onFrame(tick);
 
-// ---------------------------------------------------------------- test hooks & getters
-function currentCitizen() { return possessed || selected; }
+function currentCitizen() { return possessedCitizen() || selectedCitizen(); }
 function playerPosCopy() {
   const c = currentCitizen();
   if (c) return { x: c.x, y: c.y, z: c.z };
   return { x: cam.god.focus.x, y: world.groundHeight(cam.god.focus.x, cam.god.focus.z), z: cam.god.focus.z };
 }
-function placeNear(c, x, z, dist) {
-    c.skyIsle = -1;
-  const candidates = [];
-  for (let k = 0; k < 12; k++) {
-    const a = (k / 12) * Math.PI * 2;
-    for (const d of [dist, dist + 0.5, dist - 0.4]) {
-      const q = world.clampToIsland(x + Math.cos(a) * d, z + Math.sin(a) * d, 3.0);
-      const r = world.resolveObstacles(q.x, q.z, 0.44);
-      const dd = Math.hypot(r.x - x, r.z - z);
-      if (dd > 1.15 && dd < 3.1) candidates.push({ x: r.x, z: r.z, dd });
-    }
-  }
-  let pick = candidates[0];
-  if (!pick) { const q = world.clampToIsland(x + dist, z, 3.0); pick = world.resolveObstacles(q.x, q.z, 0.44); }
-  c.x = pick.x; c.z = pick.z; c.y = world.groundHeight(c.x, c.z); c.lastX = c.x; c.lastZ = c.z; c.tx = c.x; c.tz = c.z;
+function ensurePossessed() {
+  let id = sim.possessedId || sim.selectedId || (sim.citizens[0] && sim.citizens[0].id);
+  if (sim.possessedId) return true;
+  if (!id) return false;
+  const applied = applyCommand(sim, { type: 'possess', citizenId: id });
+  sim = applied.state;
+  for (const ev of applied.events) applyViewEvent(ev);
+  noteCamera();
+  return !!sim.possessedId;
 }
-AS.expose('state', () => state);
-AS.expose('mode', () => mode);
-AS.expose('selected', () => (selected ? selected.name : ''));
-AS.expose('selectedId', () => (selected ? selected.id : 0));
-AS.expose('possessed', () => (possessed ? possessed.name : ''));
-AS.expose('citizenCount', () => citizens.list.length);
-AS.expose('population', () => citizens.list.length);
-AS.expose('eraIndex', () => eraIndex);
-AS.expose('eraName', () => ERAS[eraIndex].name);
-AS.expose('eraSub', () => ERAS[eraIndex].sub);
-AS.expose('progress', () => progress);
+function begin() { if (sim.phase === 'intro') queue({ type: 'begin' }); }
+$('begin').addEventListener('click', begin);
+window.addEventListener('keydown', (e) => { if (sim.phase === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); begin(); } });
+
+AS.expose('state', () => sim.phase);
+AS.expose('mode', () => sim.mode);
+AS.expose('selected', () => { const c = selectedCitizen(); return c ? c.name : ''; });
+AS.expose('selectedId', () => sim.selectedId || 0);
+AS.expose('possessed', () => { const c = possessedCitizen(); return c ? c.name : ''; });
+AS.expose('citizenCount', () => sim.citizens.length);
+AS.expose('population', () => sim.citizens.length);
+AS.expose('eraIndex', () => sim.eraIndex);
+AS.expose('eraName', () => ERAS[sim.eraIndex].name);
+AS.expose('eraSub', () => ERAS[sim.eraIndex].sub);
+AS.expose('progress', () => sim.progress);
 AS.expose('progressPct', () => progressPct());
-AS.expose('skyOpen', () => skyOpen);
-AS.expose('skyBlend', () => world.skyBlend);
-  AS.expose('skyShrineCount', () => skyShrineCount);
-  AS.expose('skyShrines', () => skyShrines.slice());
-  AS.expose('pilgrimDone', () => pilgrimDone);
-  AS.expose('possessedSky', () => (possessed ? possessed.skyIsle : (selected ? selected.skyIsle : -1)));
-  AS.expose('selectedRole', () => (currentCitizen() ? currentCitizen().role : ''));
-AS.expose('food', () => food);
-AS.expose('faith', () => faith);
-AS.expose('carried', () => carried);
-AS.expose('armedPower', () => armedPower || '');
-AS.expose('bloomsActive', () => world.blooms.filter((b) => b.active).length);
+AS.expose('skyOpen', () => sim.skyOpen);
+AS.expose('skyBlend', () => sim.skyBlend);
+AS.expose('skyShrineCount', () => sim.skyShrineCount);
+AS.expose('skyShrines', () => sim.skyShrines.slice());
+AS.expose('pilgrimDone', () => sim.pilgrimDone);
+AS.expose('possessedSky', () => { const c = currentCitizen(); return c ? c.skyIsle : -1; });
+AS.expose('selectedRole', () => { const c = currentCitizen(); return c ? c.role : ''; });
+AS.expose('food', () => sim.food);
+AS.expose('faith', () => sim.faith);
+AS.expose('carried', () => sim.carried);
+AS.expose('armedPower', () => sim.armedPower || '');
+AS.expose('bloomsActive', () => sim.blooms.filter((b) => b.active).length);
 AS.expose('playerPos', () => playerPosCopy());
 AS.expose('citizenPos', () => playerPosCopy());
 AS.expose('lastEvent', () => lastEvent);
-AS.expose('day', () => day);
-AS.expose('clock', () => clockInfo(tod).name);
-AS.expose('tod', () => tod);
+AS.expose('day', () => sim.day);
+AS.expose('clock', () => clockInfo(sim.tod).name);
+AS.expose('tod', () => sim.tod);
 AS.expose('view', () => { const r = canvas.getBoundingClientRect(); return { w: window.innerWidth, h: window.innerHeight, left: r.left, top: r.top, cw: r.width, ch: r.height }; });
 AS.expose('audioReady', () => audioReady);
 AS.expose('musicLoaded', () => musicLoaded);
 AS.expose('isPhone', () => touchDevice);
-AS.expose('meteorCasts', () => meteorCasts);
-AS.expose('meteorImpacts', () => meteorImpacts);
+AS.expose('meteorCasts', () => sim.meteorCasts);
+AS.expose('meteorImpacts', () => sim.meteorImpacts);
 AS.expose('blessCasts', () => fx.counts.bless);
 AS.expose('harvestCasts', () => fx.counts.harvest);
 AS.expose('rainCasts', () => fx.counts.rain);
 AS.expose('pickupCasts', () => fx.counts.pickup);
 AS.expose('particlesAlive', () => fx.particlesAlive);
 AS.expose('activeRings', () => fx.activeRings);
-AS.expose('rainTime', () => fx.rainTime);
+AS.expose('rainTime', () => sim.rainTime);
 AS.expose('islandCount', () => world.islands.length);
 AS.expose('drawCalls', () => (renderer.info ? renderer.info.render.calls : 0));
 AS.expose('triangles', () => (renderer.info ? renderer.info.render.triangles : 0));
-AS.exposeAction('nextCitizen', () => cycleCitizen());
-AS.exposeAction('assume', () => assumeSelected());
+AS.exposeAction('nextCitizen', () => { const cmd = cycleCommand(); if (cmd) queue(cmd); });
+AS.exposeAction('assume', () => { const cmd = assumeCommand(); if (cmd) queue(cmd); });
 AS.exposeAction('nudgePlayer', (dx, dy, secs = 0.6) => {
-  if (mode !== 'possess' || !possessed) return false;
+  if (sim.mode !== 'possess' || !sim.possessedId) return false;
   const yaw = cam.close.yaw;
   const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
   const steps = Math.max(1, Math.ceil(secs * 60));
-    for (let i = 0; i < steps; i++) citizens.movePlayer(possessed, rxD * dx + fxD * dy, rzD * dx + fzD * dy, secs / steps, 8.4);
+  const dirX = rxD * dx + fxD * dy, dirZ = rzD * dx + fzD * dy;
+  for (let i = 0; i < steps; i++) sim = applyCommand(sim, { type: 'move', dx: dirX, dy: dirZ }).state;
   return true;
 });
-AS.exposeAction('armPower', (name) => armPower(name));
-AS.exposeAction('interact', () => interact());
-AS.exposeAction('addProgress', (amt) => gainProgress(Number(amt) || 0));
-AS.exposeAction('setTod', (v) => { tod = clamp(Number(v) || 0, 0, 0.999); return tod; });
+AS.exposeAction('armPower', (name) => queue({ type: 'arm', power: name }));
+AS.exposeAction('interact', () => queue({ type: 'interact' }));
+AS.exposeAction('addProgress', (amt) => {
+  const events = [];
+  gainProgress(sim, Number(amt) || 0, events);
+  for (const ev of events) applyViewEvent(ev);
+});
+AS.exposeAction('setTod', (v) => { sim.tod = clamp(Number(v) || 0, 0, 0.999); return sim.tod; });
 AS.exposeAction('gotoBloom', () => {
-  let c = possessed;
-  if (!c) { c = selected || citizens.list[0]; if (!forcePossess(c)) return false; }
-  const b = world.blooms.find((x) => x.active);
+  if (!ensurePossessed()) return false;
+  const b = sim.blooms.find((x) => x.active);
   if (!b) return false;
-  placeNear(c, b.x, b.z, 1.6);
+  sim = placeNear(sim, sim.possessedId, b.x, b.z, 1.6);
+  const c = possessedCitizen();
   return { x: c.x, z: c.z, bloom: b.id };
 });
 AS.exposeAction('gotoAltar', () => {
-  let c = possessed;
-  if (!c) { c = selected || citizens.list[0]; if (!forcePossess(c)) return false; }
-  placeNear(c, world.altar.x, world.altar.z, 2.7);
+  if (!ensurePossessed()) return false;
+  sim = placeNear(sim, sim.possessedId, world.altar.x, world.altar.z, 2.7);
+  const c = possessedCitizen();
   return { x: c.x, z: c.z, dist: Math.hypot(c.x - world.altar.x, c.z - world.altar.z) };
 });
-  AS.exposeAction('gotoSkyport', () => {
-    let c = possessed;
-    if (!c) { c = selected || citizens.list[0]; if (!forcePossess(c)) return false; }
-    c.skyIsle = -1;
-    const sp = world.sites.skyport;
-    const q = world.clampToIsland(sp.x, sp.z + 4.6, 3.0);
-    const r = world.resolveObstacles(q.x, q.z, 0.55);
-    c.x = r.x; c.z = r.z; c.y = world.groundHeight(c.x, c.z); c.lastX = c.x; c.lastZ = c.z; c.tx = c.x; c.tz = c.z;
-    return { x: c.x, z: c.z, dist: Math.hypot(c.x - sp.x, c.z - sp.z) };
-  });
-  AS.exposeAction('travelSky', (to) => { const n = Number(to); travelSky(n < 0 ? -1 : (Number.isFinite(n) ? n : 0)); return possessed ? possessed.skyIsle : -1; });
-  AS.exposeAction('gotoShrine', (i = 0) => {
-    let c = possessed;
-    if (!c) { c = selected || citizens.list[0]; if (!forcePossess(c)) return false; }
-    if (!skyOpen) return { error: 'sky closed' };
-    const idx = Math.max(0, Math.min(world.islands.length - 1, Number(i) || 0));
-    if (c.skyIsle !== idx) travelSky(idx);
-    const sh = world.skyShrineWorld(idx), ctr = world.skyLocalToWorld(idx, 0, 0);
-    let dx = ctr.x - sh.x, dz = ctr.z - sh.z; const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
-    const q = world.skyClampToIsland(idx, sh.x + dx * 2.8, sh.z + dz * 2.8, 2.0);
-    c.x = q.x; c.z = q.z; c.y = world.skySurfaceAt(idx, c.x, c.z); c.lastX = c.x; c.lastZ = c.z; c.tx = c.x; c.tz = c.z;
-    return { x: c.x, y: c.y, z: c.z, isle: idx, dist: Math.hypot(c.x - sh.x, c.z - sh.z) };
-  });
-  AS.exposeAction('gotoPad', (i = 0) => {
-    let c = possessed;
-    if (!c) { c = selected || citizens.list[0]; if (!forcePossess(c)) return false; }
-    if (!skyOpen) return { error: 'sky closed' };
-    const idx = Math.max(0, Math.min(world.islands.length - 1, Number(i) || 0));
-    if (c.skyIsle !== idx) travelSky(idx);
-    const pad = world.skyPadWorld(idx);
-    const q = world.skyClampToIsland(idx, pad.x, pad.z, 1.6);
-    c.x = q.x; c.z = q.z; c.y = world.skySurfaceAt(idx, c.x, c.z); c.lastX = c.x; c.lastZ = c.z; c.tx = c.x; c.tz = c.z;
-    return { x: c.x, y: c.y, z: c.z, isle: idx, dist: Math.hypot(c.x - pad.x, c.z - pad.z) };
-  });
+AS.exposeAction('gotoSkyport', () => {
+  if (!ensurePossessed()) return false;
+  const placed = placeAtSkyport(sim, sim.possessedId);
+  sim = placed.state;
+  return { x: placed.x, z: placed.z, dist: placed.dist };
+});
+AS.exposeAction('travelSky', (to) => {
+  const n = Number(to);
+  const applied = applyCommand(sim, { type: 'travel', isle: n < 0 ? -1 : (Number.isFinite(n) ? n : 0) });
+  sim = applied.state;
+  for (const ev of applied.events) applyViewEvent(ev);
+  const c = possessedCitizen();
+  return c ? c.skyIsle : -1;
+});
+AS.exposeAction('gotoShrine', (i = 0) => {
+  if (!ensurePossessed()) return false;
+  const placed = placeAtShrine(sim, sim.possessedId, Number(i) || 0);
+  if (placed.error) return placed;
+  sim = placed.state;
+  for (const ev of placed.events || []) applyViewEvent(ev);
+  return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
+});
+AS.exposeAction('gotoPad', (i = 0) => {
+  if (!ensurePossessed()) return false;
+  const placed = placeAtPad(sim, sim.possessedId, Number(i) || 0);
+  if (placed.error) return placed;
+  sim = placed.state;
+  for (const ev of placed.events || []) applyViewEvent(ev);
+  return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
+});
 AS.exposeAction('snapCamera', () => { cam.init = false; });
 
 loadAudioAssets();

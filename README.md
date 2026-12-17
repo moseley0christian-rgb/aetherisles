@@ -58,7 +58,7 @@ That runs `node --test test/sim/*.test.js`. It does not install Three.js. See [d
 | `assets/` | Binary images and music. Leave these alone unless an owner-approved change needs a new file. |
 | `docs/` | Audit, feature inventory, roadmap, handoff, and decisions. |
 
-Stage 1 of Phase 1 is in `sim/`. Citizen AI, powers, blooms, and sky-isle poses are still drawn from `src/`.
+`sim/` holds the rules, including citizens, powers, blooms, and sky-isle poses. `src/` draws that state. The page steps the simulation at a fixed `1/60` second.
 
 ## Docs
 

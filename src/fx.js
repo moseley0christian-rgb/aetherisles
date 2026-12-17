@@ -236,7 +236,7 @@ export function createFX({ scene, camera, world, phone = false }) {
     // meteors
     for (const m of meteorPool) {
       if (!m.active) continue;
-      m.t += dt;
+      if (!m.driven) m.t += dt;
       const u = clamp(m.t / m.dur, 0, 1);
       const e = u * u;
       const x = lerp(m.sx, m.tx, e), y = lerp(m.sy, m.ty, e), z = lerp(m.sz, m.tz, e);
@@ -252,13 +252,20 @@ export function createFX({ scene, camera, world, phone = false }) {
       }
       if (u >= 1) {
         m.active = false; m.group.visible = false;
-        impact(m.tx, m.tz, 6.5, m.onImpact); m.onImpact = null;
+        if (!m.driven) impact(m.tx, m.tz, 6.5, m.onImpact);
+        m.onImpact = null;
+        m.driven = false;
       }
     }
     // rain
     const focus = env.focus || { x: 0, z: 0 };
+    const drivenRain = typeof env.rainTime === 'number';
+    if (drivenRain) {
+      if (env.rainTime > rainMax) rainMax = env.rainTime;
+      rainTime = env.rainTime;
+    }
     if (rainTime > 0) {
-      rainTime -= dt;
+      if (!drivenRain) rainTime -= dt;
       rainPts.visible = true;
       rainMat.opacity = Math.min(1, rainTime / 1.4) * Math.min(1, (rainMax - rainTime) / 0.6 + 0.15) * 0.72;
       for (let i = 0; i < RAIN_N; i++) {
@@ -347,8 +354,29 @@ export function createFX({ scene, camera, world, phone = false }) {
           Math.cos(a) * 0.5, 2.4 + Math.random() * 3.8, Math.sin(a) * 0.5, pal[(Math.random() * pal.length) | 0], 1.4 + Math.random() * 1.0, { gravity: -0.5, drag: 0.99 });
       }
     }
+  function count(name) { if (counts[name] != null) counts[name]++; }
+  function impactVisual(x, z, radius = 6.5) { impact(x, z, radius, null); }
+  function presentMeteors(list) {
+    for (let i = 0; i < meteorPool.length; i++) {
+      const spec = list && list[i];
+      const m = meteorPool[i];
+      if (!spec) {
+        if (m.driven) { m.active = false; m.group.visible = false; m.driven = false; }
+        continue;
+      }
+      const ty = world.groundHeight(spec.x, spec.z) + 0.5;
+      if (!m.active || !m.driven) {
+        m.active = true; m.driven = true; m.onImpact = null; m.emitAcc = 0;
+        m.sx = spec.x - 20; m.sy = ty + 58; m.sz = spec.z - 15;
+        m.group.visible = true;
+      }
+      m.tx = spec.x; m.ty = ty; m.tz = spec.z;
+      m.t = Math.max(0, Math.min(1, spec.u)) * m.dur;
+    }
+  }
   return {
       update, bless, harvest, meteor, rain, pickup, skyReveal, celebrate, burst, addRing, counts, PAL,
+      count, impactVisual, presentMeteors,
     getShake() { return shakeVec; },
     get rainTime() { return rainTime; },
     get meteorFlying() { return meteorPool.some((m) => m.active); },
