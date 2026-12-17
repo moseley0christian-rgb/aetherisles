@@ -10,7 +10,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 0 — Orientation, safety net & documentation
 
-**Status:** In progress. Tag `baseline-prototype-v0` and PR #1 are done. PR #2 is open for review. PR #3 has not started.
+**Status:** In progress. Tag `baseline-prototype-v0` and PR #1 are done. PR #2 merged at `5c2c80b`. PR #3 is open for review.
 
 **Scope:**
 
@@ -22,8 +22,8 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 **Exit criteria:**
 
 - The baseline tag and the architecture audit are on `main`.
-- PR #2 carries the hygiene files, `AGENTS.md`, `README.md`, the living docs, and ADRs 0001–0003. It stays open until the owner reviews it.
-- `docs/feature-inventory.md` exists and covers Lumenwild simulation and visual reference features.
+- PR #2 carried the hygiene files, `AGENTS.md`, `README.md`, the living docs, and ADRs 0001–0003. It merged at `5c2c80b`.
+- `docs/feature-inventory.md` exists and covers Lumenwild simulation and visual reference features. PR #3 is open for review and stays unmerged until the owner reviews it.
 - No game source, HTML, CSS, or file under `assets/` changed in Phase 0.
 - The owner has approved starting Phase 1.
 
