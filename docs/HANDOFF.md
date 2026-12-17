@@ -19,7 +19,7 @@ Current state of the public Aether Isles repository. Update this file when statu
 | Phase 1 | Stage 1 and Stage 2 are on `main`. JSON content tables (audit stage 6) and the Stage 0 browser goldens are still open. |
 | PR #8 | Merged at `c4f8540` (`c4f85406a8a0776bba792ffdaf6e3c9426e5439d`). Phase 2 step 1: system specs under `docs/systems/`. |
 | PR #9 | Merged at `c93e5c7` (`c93e5c7415c20c3482d2eff698363cbd607031c8`). Phase 2 step 2: headless world-health tests in `test/sim/`. |
-| Phase 2 | In progress. Steps 1 and 2 are on `main`. The birth-cap timer and the still-pilgrim sky height are fixed in `sim/` and covered by `test/sim/edge-cases.test.js`. The GitHub issues backlog is still open. |
+| Phase 2 | In progress. Steps 1 and 2 are on `main`. The birth-cap timer and the still-pilgrim sky height are [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23): open for review, not merged. The GitHub issues backlog is still open. |
 
 PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rules under `sim/` and changed `src/` so the page reads that state. `assets/` is untouched. Phase 2 step 1 was docs only. Phase 2 step 2 added tests only. This step floors `spawnTimer` at the birth cap and resamples sky-isle `y` for a possessed citizen who is standing still. No other balance number changes.
 
@@ -38,7 +38,7 @@ PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rul
 
 ## What is next
 
-1. Owner reviews the birth-cap timer and still-pilgrim height fix. Do not merge it without that review. A merge to `main` publishes GitHub Pages.
+1. Owner reviews [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23), the birth-cap timer and still-pilgrim height fix. Do not merge it without that review. A merge to `main` publishes GitHub Pages.
 2. Remaining Phase 2: a structured GitHub issues backlog drawn from `docs/systems/` and `docs/feature-inventory.md`. Stable-band thresholds for population, economy, climate, and war are still `[OWNER DECISION]`. There is no war system in `sim/`.
 3. Still open from Phase 1, and not part of that backlog: JSON content tables (audit stage 6) and the Stage 0 browser goldens. The headless tests lock the moved rules. They are not a recording of the old page.
 4. Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision. See `docs/ROADMAP.md`.
