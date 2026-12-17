@@ -16,13 +16,13 @@ Current state of the public Aether Isles repository. Update this file when statu
 | PR #5 | Merged at `e7b69d6` (`e7b69d62956922afa6561c6a67c283b32cb3a25b`). Stage 1 sim foundation and headless tests. |
 | PR #6 | Closed without merging. It was a docs note that PR #5 had merged. |
 | PR #7 | Merged at `0e8a569` (`0e8a56910af6ed1d8c62dbaefaac6850891be795`). Stage 2: citizens, powers, blooms, and sky poses in `sim/`. The page steps at `1/60`. |
-| Phase 1 | Stage 1 and Stage 2 are on `main`. This change moves the content tables into `data/` (audit stage 6) and adds the browser smoke check. Not merged yet. |
+| Phase 1 | Stage 1 and Stage 2 are on `main`. JSON content tables and the browser smoke check are [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24): open for review, not merged. |
 | PR #8 | Merged at `c4f8540` (`c4f85406a8a0776bba792ffdaf6e3c9426e5439d`). Phase 2 step 1: system specs under `docs/systems/`. |
 | PR #9 | Merged at `c93e5c7` (`c93e5c7415c20c3482d2eff698363cbd607031c8`). Phase 2 step 2: headless world-health tests in `test/sim/`. |
 | PR #23 | Merged at `45ca30b` (`45ca30bfcd270ab7416bb47635939e7afd7780c1`). While the roster is on the birth cap, `spawnTimer` holds at `0`. A possessed citizen standing still on a sky isle tracks that isle's bobbing height. |
 | Phase 2 | Complete. Specs, world-health tests, and the two edge-case rules are on `main`. The issues backlog is `#10`–`#22`. |
 
-PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rules under `sim/` and changed `src/` so the page reads that state. `assets/` is untouched. Phase 2 step 1 was docs only. Phase 2 step 2 added tests only. PR #23 floors `spawnTimer` at the birth cap and resamples sky-isle `y` for a possessed citizen who is standing still. This change moves tables into `data/` and adds a browser smoke check. No balance number changes.
+PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rules under `sim/` and changed `src/` so the page reads that state. `assets/` is untouched. Phase 2 step 1 was docs only. Phase 2 step 2 added tests only. PR #23 floors `spawnTimer` at the birth cap and resamples sky-isle `y` for a possessed citizen who is standing still. [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) moves tables into `data/` and adds a browser smoke check. No balance number changes.
 
 ## What is done
 
@@ -41,7 +41,7 @@ PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rul
 
 ## What is next
 
-1. Owner reviews this change (JSON content tables and the browser smoke check). Do not merge it without that review. A merge to `main` publishes GitHub Pages.
+1. Owner reviews [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24), the JSON content tables and the browser smoke check. Do not merge it without that review. A merge to `main` publishes GitHub Pages.
 2. Phase 5 (new gameplay and visuals, issues `#16`–`#21`) runs next. The owner decided that on `#10`, after these two Phase 1 leftovers. Phase 3 (6-player multiplayer, issues `#13`–`#14`) runs after Phase 5. `sim/` is already separate from the renderer, so Phase 5 rules can plug into the later server.
 3. Phase 4 (repo and automation, issue `#15`) is still not started. It is not pulled ahead of Phase 5.
 4. A tighter stable band for population, economy, climate, or war is still `[OWNER DECISION]`. There is no war system in `sim/`.
