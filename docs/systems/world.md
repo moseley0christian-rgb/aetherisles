@@ -74,6 +74,8 @@ Once open, every step eases `skyBlend` toward 1 by `dt / 4.2`. A pose is:
 
 Every `rotSpeed` is 0, so yaw stays at `phase`. Whether any isle spins is `[OWNER DECISION]`. Do not invent a speed.
 
+The bob is the `sin(elapsed·0.5 + phase)·0.45·ease` term, at most `0.45` once the isle is fully open. A citizen with `skyIsle >= 0` does not keep the height from the step they arrived. After `skyBlend` eases, the step stores `y` from `skySurfaceAt` at their current `x, z`. A possessed citizen standing still rises and falls with that surface. `x` and `z` change only when they move.
+
 Local sites, in isle space, scale with `r`: pad `(0.34r, 0.30r)`, shrine `(−0.34r, 0.20r)`, tree `(0.04r, −0.24r)`, pond `(−0.02r, 0.46r)`. Surface height, clamp, and world conversion are `topYLocal`, `skyClampToIsland`, and `skyLocalToWorld`. Grove, pond, and tree meshes are view. The rules read the pad and the shrine.
 
 ## Shrines and the skyway

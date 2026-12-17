@@ -14,7 +14,9 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | [Powers](powers.md) | Bless, Harvest, Meteor, Rain |
 | [Resources](resources.md) | Food, faith, mood, ages, spirit blooms |
 
-Phase 2 step 2 ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)) adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), shrine completion, and replay of the same seed and command stream. They do not retune `sim/`.
+Phase 2 step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)). It adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), shrine completion, and replay of the same seed and command stream. That pull request does not retune `sim/`.
+
+Two edge cases those runs recorded are now rules. `spawnTimer` holds at `0` while the roster is on the current birth cap. A possessed citizen with `skyIsle >= 0` samples the bobbing surface `y` every step, including while standing still. [Citizens](citizens.md), [World](world.md), and [Simulation](simulation.md) describe both. No other balance number changes.
 
 Still open in Phase 2:
 

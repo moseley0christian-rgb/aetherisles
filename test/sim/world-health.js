@@ -31,7 +31,8 @@ import { PLAZA, groundHeight, radiusAt } from '../../sim/terrain.js';
  * leisure, and sleep, and the active script has time to open the sky.
  * Thresholds that are not already caps in sim/ stay [OWNER DECISION].
  * There is no war system: the only death is a meteor impact.
- * `spawnTimer` is not floored while births are blocked, so it may go negative.
+ * At the birth cap `spawnTimer` is held at 0. Under the cap it may still go
+ * negative when a birth does not run, such as while food is at or under 18.
  */
 export const STEPS = 2 * 60 * 60;
 

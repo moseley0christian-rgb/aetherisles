@@ -1,6 +1,6 @@
 import { FIXED_DT } from './constants.js';
 import { applyCommand } from './commands.js';
-import { onEra, stepCitizens } from './citizens.js';
+import { onEra, sampleSkyHeights, stepCitizens } from './citizens.js';
 import { stepClock } from './clock.js';
 import { stepBlooms } from './interact.js';
 import { stepMeteors, stepRain } from './powers.js';
@@ -14,7 +14,8 @@ import { createInitialState } from './state.js';
 /**
  * One fixed step. Commands other than `begin` run after the clock, matching the
  * prototype frame: economy first, then the player's action, then wandering,
- * then rain and meteor timers.
+ * then rain and meteor timers. After the sky ease, a citizen on a sky isle
+ * samples that step's bobbing surface.
  * @param {SimState} state
  * @param {readonly unknown[]} [commands]
  * @param {number} [dt]
@@ -53,6 +54,7 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   stepRain(next, dt);
   stepMeteors(next, dt, events);
   if (next.skyOpen) next.skyBlend = Math.min(1, next.skyBlend + dt / 4.2);
+  sampleSkyHeights(next);
   return { state: next, events };
 }
 
