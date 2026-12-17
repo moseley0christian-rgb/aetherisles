@@ -12,8 +12,9 @@ Current state of the public Aether Isles repository. Update this file when statu
 | PR #2 | Merged at `5c2c80b` (`5c2c80b8a5fd294416d1cbd3e4f3559d94f10385`). Docs and `.gitignore` only: `AGENTS.md`, `README.md`, handoff, roadmap, three decisions. |
 | PR #3 | Merged at `60c4bc5` (`60c4bc581a9df3c6bd1eb2d42d8f39f0f60bee93`). `docs/feature-inventory.md` is on `main`. |
 | Phase 0 | Complete. |
-| PR #4 | Open. Docs-only status update on `cursor/phase-0-pr3-merged-b948`. It records that PR #3 merged. It does not start Phase 1. |
-| Phase 1 | In progress. [PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5) is open for review: `sim/` foundation, headless `node --test`, and `.github/workflows/sim.yml`. Not merged. |
+| PR #4 | Closed without merging. Its status note (PR #3 merged) is already on `main` through PR #5. |
+| PR #5 | Merged at `e7b69d6` (`e7b69d62956922afa6561c6a67c283b32cb3a25b`). Stage 1 `sim/` foundation, headless `node --test`, and `.github/workflows/sim.yml`. |
+| Phase 1 | In progress. Stage 1 is on `main`. Later stages are not started. |
 
 PR #2 and PR #3 did not change the game files. Stage 1 changes `src/main.js`, `src/world.js`, and `src/citizens.js` only to import the extracted modules. `assets/` is untouched.
 
@@ -30,9 +31,8 @@ PR #2 and PR #3 did not change the game files. Stage 1 changes `src/main.js`, `s
 
 ## What is next
 
-1. Owner reviews [PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5). Do not merge it without that review. A merge to `main` publishes GitHub Pages. PR #4 is a separate docs status update and is also unmerged.
-2. Later Phase 1 stages, each its own small pull request: citizen AI, powers and blooms, sky-isle poses, then the live accumulator at `1/60` once a Node step matches a browser golden. The Stage 0 browser goldens (`snapshot` / `step` on AuraSlice) are not in the tree yet. River distance stays in `src/world.js`.
-3. Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision. See `docs/ROADMAP.md`.
+1. Later Phase 1 stages, each its own small pull request: citizen AI, powers and blooms, sky-isle poses, then the live accumulator at `1/60` once a Node step matches a browser golden. The Stage 0 browser goldens (`snapshot` / `step` on AuraSlice) are not in the tree yet. River distance stays in `src/world.js`. A merge to `main` publishes GitHub Pages.
+2. Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision. See `docs/ROADMAP.md`.
 
 ## Known issues
 
