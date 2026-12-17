@@ -29,7 +29,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 1 — Simulation/renderer split & headless CI
 
-**Status:** In progress. The Stage 1 pull request is open for review and is not merged. It adds the `sim/` foundation (seeded RNG, terrain queries, copied constants, serializable clock, command validation), `npm test` / `node --test`, and `.github/workflows/sim.yml`. The live page still steps on the clamped frame delta. Citizen AI, powers, blooms, and sky-isle poses are still in `src/`.
+**Status:** In progress. [PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5) is open for review and is not merged. It adds the `sim/` foundation (seeded RNG, terrain queries, copied constants, serializable clock, command validation), `npm test` / `node --test`, and `.github/workflows/sim.yml`. The live page still steps on the clamped frame delta. Citizen AI, powers, blooms, and sky-isle poses are still in `src/`. PR #4 is a separate open docs update and does not contain this work.
 
 **Scope:** Extract the pure simulation into `sim/`. The browser renderer consumes that module, with zero gameplay regressions. Add headless `node --test` tests and GitHub Actions CI that runs those tests on every pull request. That CI was moved up from Phase 4 by owner approval. The staged move is section k of `docs/architecture-audit.md`. Stage 1 is the foundation. Later stages each stay a small pull request.
 
