@@ -14,7 +14,7 @@ Current state of the public Aether Isles repository. Update this file when statu
 | Phase 0 | Complete. |
 | PR #4 | Closed without merging. Docs note that PR #3 merged. |
 | PR #5 | Merged at `e7b69d6` (`e7b69d62956922afa6561c6a67c283b32cb3a25b`). Stage 1 sim foundation and headless tests. |
-| Phase 1 | In progress. Stage 2, this pull request, moves the remaining rules into `sim/` and steps the page at `1/60`. Not merged. |
+| Phase 1 | In progress. [PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7) is open for review: citizens, powers, blooms, and sky poses in `sim/`, page stepped at `1/60`. Not merged. |
 | PR #6 | Open. Docs-only. It records that PR #5 merged. It does not contain Stage 2. |
 
 PR #2 and PR #3 did not change the game files. Stage 2 adds the rest of the rules under `sim/` and changes `src/` so the page reads that state. `assets/` is untouched.
@@ -32,7 +32,7 @@ PR #2 and PR #3 did not change the game files. Stage 2 adds the rest of the rule
 
 ## What is next
 
-1. Owner reviews the Stage 2 pull request. Do not merge it without that review. A merge to `main` publishes GitHub Pages. PR #6 is a separate docs note that Stage 1 merged, and it is also unmerged.
+1. Owner reviews [PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7). Do not merge it without that review. A merge to `main` publishes GitHub Pages. PR #6 is a separate docs note that Stage 1 merged, and it is also unmerged.
 2. Later Phase 1 work that is still open: JSON content tables (audit stage 6) and the Stage 0 browser goldens. The headless tests in this pull request lock the moved rules. They are not a recording of the old page.
 3. Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision. See `docs/ROADMAP.md`.
 
