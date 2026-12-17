@@ -44,7 +44,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 2 — Specs, tests & backlog
 
-**Status:** In progress. Step 1 merged at `c4f8540` ([PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8)): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open balance values in those pages are `[OWNER DECISION]`. Step 2 is [PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9): headless world-health tests, open for review and not merged. They check those documented invariants over two simulated minutes and more than one seed. They do not add a stable-band threshold. The GitHub issues backlog is not started.
+**Status:** In progress. Step 1 merged at `c4f8540` ([PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8)): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open balance values in those pages are `[OWNER DECISION]`. Step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)): headless world-health tests. They check those documented invariants over two simulated minutes and more than one seed. They do not add a stable-band threshold. The two edge cases those runs recorded are now rules in [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23), open for review and not merged: `spawnTimer` holds at `0` on the birth cap, and a still possessed citizen on a sky isle samples the bobbing surface `y` every step. The GitHub issues backlog is not started.
 
 **Scope:**
 

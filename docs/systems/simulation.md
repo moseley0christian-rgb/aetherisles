@@ -18,7 +18,7 @@
 
 `begin` is the only command that leaves the intro. It sets `phase` to `'playing'`, zeroes `elapsed`, and restores time of day `0.405` and day `1`. Food, faith, progress, citizens, and blooms stay as they are.
 
-While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks citizens, and still counts `spawnTimer` down. It does not advance time of day, day, cooldowns, progress, food, or faith, and it does not birth, respawn blooms, tick rain, or resolve meteors.
+While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks citizens, and still counts `spawnTimer` down. Stone’s roster starts on the birth cap, so that intro countdown stops at `0`. It does not advance time of day, day, cooldowns, progress, food, or faith, and it does not birth, respawn blooms, tick rain, or resolve meteors.
 
 ## One step
 
@@ -29,10 +29,11 @@ While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks cit
 3. For each `era` event from that clock, `onEra` reassigns callings.
 4. Every other command, in list order.
 5. Bloom respawn timers.
-6. Citizen AI, then births.
+6. Citizen AI, then births. If the roster is on the birth cap and `spawnTimer` went below `0`, it is set back to `0`.
 7. Rain timer.
 8. Meteor impacts whose delay has elapsed.
 9. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
+10. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that final `skyBlend` and `elapsed`.
 
 `dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier. A host that wants a faster day runs more `1/60` steps. Speed control, including any pause, is Phase 5. The steps at or under the inventory’s stated ceiling of 5× are `[OWNER DECISION]`.
 

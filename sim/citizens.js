@@ -499,6 +499,20 @@ function present(c, dt) {
 }
 
 /**
+ * A possessed citizen on a sky isle does not walk while standing still, but the
+ * isle pose bobs. Sample `y` from the pose the step has already settled on.
+ * @param {import('./state.js').SimState} state
+ */
+export function sampleSkyHeights(state) {
+  for (const c of state.citizens) {
+    if (c.skyIsle < 0) continue;
+    const pose = poseOf(c.skyIsle, state.skyBlend, state.elapsed);
+    if (!pose) continue;
+    c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
+  }
+}
+
+/**
  * @param {import('./state.js').SimState} state
  * @param {number} dt
  * @param {import('./commands.js').SimEvent[]} events
@@ -512,8 +526,9 @@ export function stepCitizens(state, dt, events) {
     if (c.state === 'ai') updateAI(state, rng, c, dt, phase);
   }
   state.spawnTimer -= dt;
+  const cap = targetPopulation(state.eraIndex);
   const canGrow = state.phase === 'playing' && state.food > 18;
-  if (canGrow && state.citizens.length < targetPopulation(state.eraIndex) && state.spawnTimer <= 0) {
+  if (canGrow && state.citizens.length < cap && state.spawnTimer <= 0) {
     const c = makeCitizen(state, rng, {
       near: {
         x: PLAZA.x + (rngNext(rng) - 0.5) * 10,
@@ -532,6 +547,7 @@ export function stepCitizens(state, dt, events) {
       eraName: ERAS[state.eraIndex].name,
     });
   }
+  if (state.citizens.length >= cap && state.spawnTimer < 0) state.spawnTimer = 0;
   for (const c of state.citizens) present(c, dt);
   state.citizenRng = rng.s;
 }
