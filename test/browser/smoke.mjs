@@ -1,0 +1,405 @@
+/**
+ * Boots the repo root over HTTP, opens index.html in headless Chrome, and
+ * checks the live page. Run from the repository root:
+ *
+ *   npm run test:browser
+ *
+ * `npm test` does not run this file. The sim workflow's browser job does.
+ * Chrome is `CHROME_PATH`, or `google-chrome` / `google-chrome-stable` on PATH.
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const failures = [];
+const pageErrors = [];
+
+function fail(message) {
+  failures.push(message);
+  console.error('FAIL', message);
+}
+
+function ignoreNoise(text) {
+  return /favicon\.ico/i.test(text);
+}
+
+function noteConsole(text) {
+  if (!text || ignoreNoise(text)) return;
+  pageErrors.push(text);
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function waitFor(stream, pattern, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let buf = '';
+    const timer = setTimeout(() => {
+      stream.off('data', onData);
+      reject(new Error('timed out waiting for ' + pattern + '\n' + buf.slice(-500)));
+    }, timeoutMs);
+    function onData(chunk) {
+      buf += chunk.toString();
+      const match = buf.match(pattern);
+      if (match) {
+        clearTimeout(timer);
+        stream.off('data', onData);
+        resolve(match);
+      }
+    }
+    stream.on('data', onData);
+  });
+}
+
+function chromeBin() {
+  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
+  for (const name of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
+    try {
+      execFileSync('which', [name], { stdio: 'ignore' });
+      return name;
+    } catch {
+      /* try the next name */
+    }
+  }
+  throw new Error('Chrome was not found. Set CHROME_PATH.');
+}
+
+function connectCdp(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  let id = 0;
+  /** @type {Map<number, { resolve: Function, reject: Function }>} */
+  const pending = new Map();
+  /** @type {Array<(msg: any) => void>} */
+  const listeners = [];
+  const opened = new Promise((resolve, reject) => {
+    ws.addEventListener('open', () => resolve());
+    ws.addEventListener('error', () => reject(new Error('CDP socket failed for ' + wsUrl)));
+  });
+  ws.addEventListener('message', (ev) => {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && pending.has(msg.id)) {
+      const waiter = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) waiter.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+      else waiter.resolve(msg.result);
+    } else if (msg.method) {
+      for (const fn of listeners) fn(msg);
+    }
+  });
+  return {
+    ready: opened,
+    on(fn) { listeners.push(fn); },
+    send(method, params = {}) {
+      const msgId = ++id;
+      return new Promise((resolve, reject) => {
+        pending.set(msgId, { resolve, reject });
+        ws.send(JSON.stringify({ id: msgId, method, params }));
+      });
+    },
+    close() { ws.close(); },
+  };
+}
+
+async function evaluate(cdp, expression) {
+  const result = await cdp.send('Runtime.evaluate', {
+    expression,
+    awaitPromise: true,
+    returnByValue: true,
+  });
+  if (result.exceptionDetails) {
+    const text = result.exceptionDetails.exception?.description || result.exceptionDetails.text;
+    throw new Error(text);
+  }
+  return result.result?.value;
+}
+
+async function readPage(cdp) {
+  return evaluate(cdp, `(() => {
+    const canvas = document.querySelector('#app canvas');
+    const hud = document.getElementById('hud');
+    const fill = document.getElementById('era-fill');
+    return {
+      engine: canvas ? (canvas.getAttribute('data-engine') || '') : '',
+      canvasW: canvas ? canvas.clientWidth : 0,
+      canvasH: canvas ? canvas.clientHeight : 0,
+      hudHidden: hud ? hud.classList.contains('is-hidden') : true,
+      era: document.getElementById('era-name') ? document.getElementById('era-name').textContent : '',
+      pct: document.getElementById('era-pct') ? document.getElementById('era-pct').textContent : '',
+      fill: fill ? fill.style.width : '',
+      pop: document.getElementById('stat-pop') ? document.getElementById('stat-pop').textContent : '',
+      food: document.getElementById('stat-food') ? document.getElementById('stat-food').textContent : '',
+      faith: document.getElementById('stat-faith') ? document.getElementById('stat-faith').textContent : '',
+      sky: document.getElementById('sky-text') ? document.getElementById('sky-text').textContent : '',
+      chron: document.getElementById('chron-text') ? document.getElementById('chron-text').textContent : '',
+      card: document.getElementById('card-name') ? document.getElementById('card-name').textContent : '',
+      status: document.getElementById('card-status') ? document.getElementById('card-status').textContent : '',
+      cardShow: document.getElementById('card') ? document.getElementById('card').classList.contains('show') : false,
+      possessed: document.getElementById('card') ? document.getElementById('card').classList.contains('possessed') : false,
+      armed: document.getElementById('armed-text') ? document.getElementById('armed-text').textContent : '',
+      powers: Array.from(document.querySelectorAll('.power')).map((el) => ({
+        name: el.dataset.power,
+        armed: el.classList.contains('armed'),
+        cooling: el.classList.contains('cooling'),
+      })),
+    };
+  })()`);
+}
+
+async function frames(cdp, n) {
+  await evaluate(cdp, `new Promise((resolve) => {
+    let left = ${n};
+    const step = () => { if (--left <= 0) resolve(true); else requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  })`);
+}
+
+async function until(cdp, predicate, label, timeoutMs) {
+  const start = Date.now();
+  let last = null;
+  while (Date.now() - start < timeoutMs) {
+    last = await readPage(cdp);
+    if (predicate(last)) return last;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  fail(label + ' — last page ' + JSON.stringify(last));
+  return last;
+}
+
+const port = await freePort();
+const profile = mkdtempSync(join(tmpdir(), 'aether-smoke-'));
+const server = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], {
+  cwd: root,
+  env: { ...process.env, PYTHONUNBUFFERED: '1' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let chrome;
+let cdp;
+
+try {
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('static server did not start')), 8000);
+    const onData = (chunk) => {
+      const text = chunk.toString();
+      if (/Serving HTTP/.test(text) || text.length) {
+        clearTimeout(timer);
+        server.stdout.off('data', onData);
+        resolve();
+      }
+    };
+    server.stdout.on('data', onData);
+    server.stderr.on('data', onData);
+    server.on('exit', (code) => {
+      clearTimeout(timer);
+      reject(new Error('static server exited ' + code));
+    });
+  });
+
+  chrome = spawn(chromeBin(), [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-gpu',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--mute-audio',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--window-size=1280,800',
+    '--user-data-dir=' + profile,
+    '--remote-debugging-port=0',
+    'about:blank',
+  ], { stdio: ['ignore', 'ignore', 'pipe'] });
+
+  const listening = await waitFor(chrome.stderr, /DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//, 20000);
+  const debugPort = listening[1];
+  const targets = await (await fetch('http://127.0.0.1:' + debugPort + '/json/list')).json();
+  const page = targets.find((t) => t.type === 'page');
+  if (!page) throw new Error('Chrome opened no page target');
+  cdp = connectCdp(page.webSocketDebuggerUrl);
+  await cdp.ready;
+  await cdp.send('Runtime.enable');
+  await cdp.send('Page.enable');
+  await cdp.send('Log.enable');
+  cdp.on((msg) => {
+    if (msg.method === 'Runtime.exceptionThrown') {
+      const details = msg.params.exceptionDetails;
+      noteConsole('uncaught: ' + (details.exception?.description || details.text));
+    } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+      const text = msg.params.args.map((arg) => arg.value ?? arg.description ?? '').join(' ');
+      noteConsole('console.error: ' + text);
+    } else if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') {
+      noteConsole('log: ' + msg.params.entry.text + ' ' + (msg.params.entry.url || ''));
+    }
+  });
+
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 800,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  // The page already registers addProgress on AuraSlice when a host provides one.
+  // GitHub Pages does not. This smoke is that host, so Bronze does not take a
+  // real-time age. The public page is unchanged.
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `window.AuraSlice = {
+      actions: {},
+      values: {},
+      expose(name, fn) { this.values[name] = fn; },
+      exposeAction(name, fn) { this.actions[name] = fn; },
+      state: { get: async () => ({ value: null }), set: async () => {}, delete: async () => {} }
+    };`,
+  });
+  await cdp.send('Page.navigate', { url: 'http://127.0.0.1:' + port + '/' });
+
+  const booted = await until(cdp, (p) => p.engine.includes('three.js r186') && p.fill.endsWith('%') && p.era === 'Stone', 'page did not boot Three.js r186', 30000);
+  if (booted && booted.engine.includes('three.js r186')) console.log('boot', booted.engine, 'era', booted.era, 'fill', booted.fill, 'pop', booted.pop);
+  if (booted && !(booted.canvasW > 0 && booted.canvasH > 0)) fail('canvas has no size');
+
+  await evaluate(cdp, `document.getElementById('begin').click()`);
+  const awoke = await until(cdp, (p) => p.hudHidden === false && p.chron !== 'The world sleeps before its first dawn.', 'Awaken the World did not show the HUD', 10000);
+  if (awoke) console.log('awake', 'era', awoke.era, 'pop', awoke.pop, 'food', awoke.food, 'faith', awoke.faith, 'sky', awoke.sky, 'chron', awoke.chron);
+  if (awoke && awoke.sky !== 'Sky Dormant') fail('sky pill before Bronze was ' + awoke.sky);
+  if (awoke && !/^[0-9]+$/.test(awoke.pop)) fail('population is not a count: ' + awoke.pop);
+  if (awoke && !/^[0-9]+$/.test(awoke.food)) fail('food is not a count: ' + awoke.food);
+  if (awoke && !/^[0-9]+$/.test(awoke.faith)) fail('faith is not a count: ' + awoke.faith);
+
+  await frames(cdp, 8);
+  const afterFrames = await readPage(cdp);
+  if (afterFrames.era !== 'Stone') fail('era left Stone during the first frames: ' + afterFrames.era);
+
+  await evaluate(cdp, `(() => {
+    const canvas = document.querySelector('#app canvas');
+    const r = canvas.getBoundingClientRect();
+    const x0 = r.left + r.width * 0.45;
+    const y0 = r.top + r.height * 0.45;
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x0, clientY: y0, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: x0 + 40, clientY: y0 + 24, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x0 + 40, clientY: y0 + 24, pointerId: 1, pointerType: 'mouse', button: 0 }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyD', bubbles: true }));
+  })()`);
+  await frames(cdp, 6);
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyD', bubbles: true }))`);
+
+  const beforeWatch = await readPage(cdp);
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', key: 'Tab', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab', key: 'Tab', bubbles: true }));`);
+  await frames(cdp, 3);
+  const watched = await readPage(cdp);
+  if (!watched.cardShow || !watched.card) fail('Tab did not watch a citizen');
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Tab', key: 'Tab', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Tab', key: 'Tab', bubbles: true }));`);
+  await frames(cdp, 3);
+  const watchedNext = await readPage(cdp);
+  if (watched.card && watchedNext.card === watched.card) fail('second Tab did not move to another citizen (' + watched.card + ')');
+  else console.log('watch', beforeWatch.card || '(none)', '->', watched.card, '->', watchedNext.card);
+
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', bubbles: true }));`);
+  await frames(cdp, 3);
+  const possessed = await readPage(cdp);
+  if (!possessed.possessed) fail('E did not possess ' + possessed.card);
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', bubbles: true }));`);
+  await frames(cdp, 3);
+  const released = await readPage(cdp);
+  if (released.possessed) fail('second E did not release ' + released.card);
+  else console.log('possess', possessed.card, 'then release');
+
+  for (const power of ['bless', 'harvest', 'meteor', 'rain']) {
+    await evaluate(cdp, `document.querySelector('.power[data-power="${power}"]').click()`);
+    await frames(cdp, 2);
+    const armed = await readPage(cdp);
+    const row = armed.powers.find((p) => p.name === power);
+    if (!row?.armed) fail(power + ' did not arm');
+    await evaluate(cdp, `(() => {
+      const canvas = document.querySelector('#app canvas');
+      const r = canvas.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const y = r.top + r.height / 2;
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+      canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0 }));
+    })()`);
+    await frames(cdp, 3);
+    const cast = await readPage(cdp);
+    const after = cast.powers.find((p) => p.name === power);
+    if (!after?.cooling) fail(power + ' cast did not start its cooldown — ' + JSON.stringify(cast));
+    else console.log('cast', power);
+    if (power === 'meteor') {
+      const impacted = await until(
+        cdp,
+        (p) => /A star falls/.test(p.chron),
+        'meteor impact did not reach the chronicle',
+        8000,
+      );
+      if (impacted) console.log('meteor impact', impacted.chron);
+    }
+  }
+
+  const advanced = await evaluate(cdp, `(() => {
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.addProgress;
+    if (typeof fn !== 'function') return 'missing';
+    fn(12);
+    return 'ok';
+  })()`);
+  if (advanced !== 'ok') fail('addProgress hook was ' + advanced);
+  const sky = await until(
+    cdp,
+    (p) => p.sky === 'Sky Open · 0/4' && p.era === 'Bronze',
+    'Bronze did not open the four sky isles',
+    8000,
+  );
+  if (sky) console.log('sky', sky.sky, 'era', sky.era);
+
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', bubbles: true }));`);
+  await frames(cdp, 3);
+  const isle = await evaluate(cdp, `(() => {
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.travelSky;
+    if (typeof fn !== 'function') return -2;
+    return fn(0);
+  })()`);
+  await frames(cdp, 3);
+  const arrived = await readPage(cdp);
+  if (isle !== 0) fail('travel to the first sky isle returned ' + isle);
+  if (!arrived.possessed || !/Verdant Reach/.test(arrived.status + ' ' + arrived.chron)) {
+    fail('arrival did not name Verdant Reach — ' + arrived.status + ' / ' + arrived.chron);
+  } else console.log('isle', arrived.status);
+
+  if (pageErrors.length) {
+    for (const err of pageErrors) fail(err);
+  }
+} catch (err) {
+  fail(err && err.stack ? err.stack : String(err));
+} finally {
+  if (cdp) {
+    try { cdp.close(); } catch { /* socket already closed */ }
+  }
+  if (chrome && chrome.exitCode === null) {
+    chrome.kill('SIGKILL');
+    await new Promise((resolve) => {
+      chrome.once('exit', resolve);
+      setTimeout(resolve, 2000);
+    });
+  }
+  if (server.exitCode === null) server.kill('SIGKILL');
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (err) {
+    console.error('could not remove Chrome profile', err && err.message);
+  }
+}
+
+if (failures.length) {
+  console.error('browser smoke failed (' + failures.length + ')');
+  process.exit(1);
+}
+console.log('browser smoke passed');

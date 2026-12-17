@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import { asset } from 'aura-kit/media.js';
+import bloomCands from '../data/blooms.json' with { type: 'json' };
+import districtTable from '../data/districts.json' with { type: 'json' };
+import fieldCands from '../data/fields.json' with { type: 'json' };
+import islandTable from '../data/islands.json' with { type: 'json' };
+import siteTable from '../data/sites.json' with { type: 'json' };
 import { SKY_GROVE_SEED_BASE, SKY_GROVE_SEED_STRIDE, WORLD_SEED } from '../sim/constants.js';
 import { ALTAR, createLayout } from '../sim/layout.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
 
 const TAU = Math.PI * 2;
@@ -423,14 +429,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
   }
     // Landmark sites (positions shared by landmarks, buildings, flora and jobs)
-    const siteList = [
-      { key: 'workshop', x: -32, z: 26, r: 3.3, name: 'Artisan Workshop' },
-      { key: 'market', x: -36, z: -27, r: 4.0, name: 'Lantern Market' },
-      { key: 'mine', x: 53, z: -12, r: 4.2, name: 'Crystal Mine' },
-      { key: 'lookout', x: 16, z: -56, r: 3.2, name: 'Stargazer Lookout' },
-      { key: 'harbor', x: 33, z: 40, r: 3.2, name: 'River Harbor' },
-      { key: 'skyport', x: 0, z: -70, r: 3.4, name: 'Skyport' },
-    ];
+    const siteList = siteTable.map((s) => ({ key: s.key, x: s.x, z: s.z, r: s.r, name: s.name }));
     const sites = {}; siteList.forEach((s) => { sites[s.key] = s; });
     const distToSites = (x, z) => { let m = 1e9; for (const s of siteList) { const d = Math.hypot(s.x - x, s.z - z) - s.r; if (d < m) m = d; } return m; };
   // Roads
@@ -452,8 +451,7 @@ export function createWorld({ scene, renderer, phone = false }) {
   // ---------------------------------------------------------------- fields
   const fields = [];
   {
-      const cands = [[-25, 12, 0.3], [-29, 2, 1.2], [-21, 22, -0.4], [-40, 34, 0.9], [5, -27, 0.1], [-6, -32, 0.6], [17, -22, -0.5], [29, 15, 1.57], [-35, 10, 0.7], [11, -34, 0.2], [-48, 12, 0.4], [42, 8, 1.1], [-14, -45, 0.2], [56, 12, 0.5], [-40, 24, -0.6], [30, -34, 0.9], [62, -26, 0.3], [-18, 44, 1.0]];
-    for (const [x, z, rot] of cands) {
+    for (const [x, z, rot] of fieldCands) {
         if (fields.length >= 14) break;
       if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - 7) continue;
         if (distToRiver(x, z) < 7.5) continue;
@@ -470,12 +468,7 @@ export function createWorld({ scene, renderer, phone = false }) {
   // ---------------------------------------------------------------- buildings
   const buildings = [];
   {
-      const districts = [
-        { cx: plaza.x, cz: plaza.z, rMin: 11.8, rMax: 36, count: 26 },
-        { cx: -43, cz: -33, rMin: 5.5, rMax: 23, count: 14 },
-        { cx: -36, cz: 42, rMin: 5.5, rMax: 23, count: 13 },
-        { cx: 50, cz: 34, rMin: 5.0, rMax: 20, count: 13 },
-      ];
+      const districts = districtTable.map((d) => ({ cx: d.cx, cz: d.cz, rMin: d.rMin, rMax: d.rMax, count: d.count }));
       for (const d of districts) {
         let made = 0, localTries = 0;
         while (made < d.count && localTries < 3200) {
@@ -934,7 +927,6 @@ export function createWorld({ scene, renderer, phone = false }) {
     [stemMesh, capR, capC].forEach((m) => { m.instanceMatrix.needsUpdate = true; });
   }
   // ---------------------------------------------------------------- spirit blooms (gatherable)
-    const bloomCands = [[9, 1], [-1, 14], [14, -4], [-17, 3], [1, -15], [19, 10], [-8, 19], [-22, -4], [-3, 26], [10, 29], [30, -2], [-30, 12], [44, -24], [-44, 4], [2, 48], [56, 22], [-16, -48], [22, -44], [-56, -8], [36, 54], [10, -58], [-50, 44]];
   const blooms = [];
   for (const [cx, cz] of bloomCands) {
       if (blooms.length >= 18) break;
@@ -965,12 +957,22 @@ export function createWorld({ scene, renderer, phone = false }) {
   blooms.forEach((b, i) => setBloomActive(i, true));
   bloomStem.count = bloomOrb.count = blooms.length;
   // ---------------------------------------------------------------- floating sky isles
-  const islandDefs = [
-      { name: 'Verdant Reach', x: 52, z: -34, y: 48, r: 23, topA: '#59c777', topB: '#a9e58a', accent: 0x6ff7ff, rotSpeed: 0, phase: 0.3 },
-      { name: 'Mistveil Crag', x: -54, z: -28, y: 50, r: 20, topA: '#4fb7a8', topB: '#9ee4cf', accent: 0xa79bff, rotSpeed: 0, phase: 1.7 },
-      { name: 'Emberdrift', x: -38, z: 58, y: 44, r: 18, topA: '#71b965', topB: '#e2d27a', accent: 0xffc36a, rotSpeed: 0, phase: 2.9 },
-      { name: 'Halo Arch', x: 46, z: 44, y: 56, r: 16, topA: '#5bb8c9', topB: '#c6b3f0', accent: 0xff93dd, rotSpeed: 0, phase: 4.1 },
-  ];
+  const islandDefs = ISLAND_DEFS.map((d, i) => ({
+    name: d.name,
+    x: d.x,
+    z: d.z,
+    y: d.y,
+    r: d.r,
+    accent: d.accent,
+    rotSpeed: d.rotSpeed,
+    phase: d.phase,
+    padLocal: { x: d.padLocal.x, z: d.padLocal.z },
+    shrineLocal: { x: d.shrineLocal.x, z: d.shrineLocal.z },
+    treeLocal: { x: d.treeLocal.x, z: d.treeLocal.z },
+    pondLocal: { x: d.pondLocal.x, z: d.pondLocal.z },
+    topA: islandTable[i].topA,
+    topB: islandTable[i].topB,
+  }));
     const skyShapeR = (th) => 1 + 0.08 * Math.sin(3 * th + 0.5) + 0.04 * Math.cos(5 * th);
     function topYLocal(def, lx, lz) {
       const nx = lx / def.r, nz = lz / def.r;
@@ -979,12 +981,6 @@ export function createWorld({ scene, renderer, phone = false }) {
       const t = Math.min(1, Math.hypot(nx, nz) / R);
       return (0.035 + 0.06 * (1 - t * t) + 0.012 * Math.sin(nx * 5 + nz * 3)) * def.r;
     }
-    islandDefs.forEach((d) => {
-      d.padLocal = { x: d.r * 0.34, z: d.r * 0.30 };
-      d.shrineLocal = { x: -d.r * 0.34, z: d.r * 0.20 };
-      d.treeLocal = { x: d.r * 0.04, z: -d.r * 0.24 };
-      d.pondLocal = { x: -d.r * 0.02, z: d.r * 0.46 };
-    });
   const islandTopGeo = (() => {
       const SEG = 52, RINGS = 12, pos = [], colr = [], uv = [], idx = [];
     for (let i = 0; i <= RINGS; i++) for (let s = 0; s < SEG; s++) {

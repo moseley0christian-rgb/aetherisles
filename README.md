@@ -40,7 +40,15 @@ Headless simulation tests:
 npm test
 ```
 
-That runs `node --test test/sim/*.test.js`. It does not install Three.js. See [docs/ROADMAP.md](docs/ROADMAP.md).
+That runs `node --test test/sim/*.test.js`. It does not install Three.js and it does not boot the page.
+
+The browser smoke check serves this directory and opens the page in headless Chrome:
+
+```sh
+npm run test:browser
+```
+
+It needs Chrome (`google-chrome` on `PATH`, or `CHROME_PATH`). It clicks **Awaken the World**, drives a short god-camera, watch, possess, and power sequence, then uses the page's AuraSlice hooks to reach Bronze and the first sky isle. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Repository layout
 
@@ -54,7 +62,9 @@ That runs `node --test test/sim/*.test.js`. It does not install Three.js. See [d
 | `src/style.css` | HUD, intro, and the narrow-screen layout. |
 | `shim/` | Local stand-in for input, the frame loop, and audio loading. |
 | `sim/` | Pure rules: seeded generator, terrain, clock, commands. No Three.js and no DOM. |
+| `data/` | Ages, powers, names, callings, sites, and sky-isle definitions. JSON, no build. |
 | `test/sim/` | Headless `node --test` checks for `sim/`. |
+| `test/browser/` | Headless Chrome smoke check. `npm run test:browser`. |
 | `assets/` | Binary images and music. Leave these alone unless an owner-approved change needs a new file. |
 | `docs/` | Audit, feature inventory, roadmap, handoff, and decisions. |
 

@@ -1,0 +1,30 @@
+{
+  "order": [
+    "bless",
+    "harvest",
+    "meteor",
+    "rain"
+  ],
+  "powers": {
+    "bless": {
+      "label": "Bless",
+      "cd": 4.2,
+      "hint": "Blessing armed — tap the world to lift spirits, faith and progress"
+    },
+    "harvest": {
+      "label": "Harvest",
+      "cd": 5.5,
+      "hint": "Harvest armed — tap the fields to fill the granaries"
+    },
+    "meteor": {
+      "label": "Meteor",
+      "cd": 7,
+      "hint": "Meteor armed — tap the world to call down a star"
+    },
+    "rain": {
+      "label": "Rain",
+      "cd": 9,
+      "hint": "Rain armed — tap the world to send gentle rain"
+    }
+  }
+}

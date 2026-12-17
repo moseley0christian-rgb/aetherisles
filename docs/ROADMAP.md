@@ -4,7 +4,7 @@ Working order for Aether Isles. Status here is the plan, not a promise that late
 
 Native ES modules and JSDoc are the approved module standard (`docs/decisions/0003-native-es-modules-and-jsdoc.md`). Headless `node --test` CI belongs to Phase 1. The owner moved that CI up from Phase 4.
 
-**Open order.** Whether Phase 3 runs before or after Phase 5 is an `[OWNER DECISION]` to be made after Phase 0. The other phases stay in the order below. Phase 6 starts only when the owner explicitly calls the engine transition.
+**Order.** On issue `#10` the owner chose Phase 5 (new gameplay and visuals, `#16`–`#21`) before Phase 3 (6-player multiplayer, `#13`–`#14`). That choice is next, after the Phase 1 leftovers. Phase 4 stays not started and is not pulled ahead of Phase 5. Phase 6 starts only when the owner explicitly calls the engine transition.
 
 Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECISION]`. This roadmap does not set any.
 
@@ -29,7 +29,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 1 — Simulation/renderer split & headless CI
 
-**Status:** Stage 1 and Stage 2 are on `main`. Stage 1 merged at `e7b69d6` ([PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5)): seeded RNG, terrain, clock, command validation, `npm test`, and `.github/workflows/sim.yml`. Stage 2 merged at `0e8a569` ([PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7)): citizens, powers, blooms, and sky-isle poses live in `sim/`, and the page steps at `1/60`. PR #6 closed without merging. JSON content tables (audit stage 6) are still in the JS modules. The Stage 0 browser goldens are still open. Those two leftovers are not Phase 2.
+**Status:** Stage 1 and Stage 2 are on `main`. Stage 1 merged at `e7b69d6` ([PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5)): seeded RNG, terrain, clock, command validation, `npm test`, and `.github/workflows/sim.yml`. Stage 2 merged at `0e8a569` ([PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7)): citizens, powers, blooms, and sky-isle poses live in `sim/`, and the page steps at `1/60`. PR #6 closed without merging. This change does the two leftovers: JSON content tables (audit stage 6, issue `#11`) and the browser smoke check (issue `#12`). It is not merged yet. Those leftovers are not Phase 2.
 
 **Scope:** Extract the pure simulation into `sim/`. The browser renderer consumes that module, with zero gameplay regressions. Add headless `node --test` tests and GitHub Actions CI that runs those tests on every pull request. That CI was moved up from Phase 4 by owner approval. The staged move is section k of `docs/architecture-audit.md`. Stage 1 is the foundation. Later stages each stay a small pull request.
 
@@ -44,13 +44,13 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 2 — Specs, tests & backlog
 
-**Status:** In progress. Step 1 merged at `c4f8540` ([PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8)): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open balance values in those pages are `[OWNER DECISION]`. Step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)): headless world-health tests. They check those documented invariants over two simulated minutes and more than one seed. They do not add a stable-band threshold. The two edge cases those runs recorded are now rules in [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23), open for review and not merged: `spawnTimer` holds at `0` on the birth cap, and a still possessed citizen on a sky isle samples the bobbing surface `y` every step. The GitHub issues backlog is not started.
+**Status:** Complete. Step 1 merged at `c4f8540` ([PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8)): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open balance values in those pages are `[OWNER DECISION]`. Step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)): headless world-health tests. They check those documented invariants over two simulated minutes and more than one seed. They do not add a stable-band threshold. [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23) merged at `45ca30b`: `spawnTimer` holds at `0` on the birth cap, and a still possessed citizen on a sky isle samples the bobbing surface `y` every step. The backlog is issues `#10`–`#22`. Issue `#10` is closed.
 
 **Scope:**
 
 - One-page system specs under `docs/systems/`. Step 1, the implemented rules, is on `main`. Open balance values are marked `[OWNER DECISION]`.
 - Automated world-health headless tests over long seeded runs. Step 2 locks finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and sky release, shrine completion, and replay. A stable band for population, economy, climate, or war remains `[OWNER DECISION]`. There is no war system.
-- A structured GitHub issues backlog drawn from the specs and `docs/feature-inventory.md`. Not started.
+- A structured GitHub issues backlog drawn from the specs and `docs/feature-inventory.md`. Filed as `#10`–`#22`.
 
 **Exit criteria:**
 
@@ -61,7 +61,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 3 — Persistent multiplayer server (max 6 players)
 
-**Status:** Not started. Whether this phase runs before or after Phase 5 is an `[OWNER DECISION]` to be made after Phase 0.
+**Status:** Not started. The owner chose Phase 5 first (issue `#10`). This phase is issues `#13` and `#14`, and it runs after `#16`–`#21`.
 
 **Scope:** `docs/decisions/0001-prototype-scope-and-6-player-cap.md`. A single Node process. SQLite for local and server persistence, including autosave. A WebSocket server runs the exact same `sim/` module the browser uses. Reconnect, lobby, and world persistence are in scope. No MMO-scale infrastructure: no shards, no matchmaking service, no design for a large concurrent population. The cap is 6 players.
 
@@ -94,7 +94,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 5 — Feature build-out
 
-**Status:** Not started. Whether this phase runs before or after Phase 3 is an `[OWNER DECISION]` to be made after Phase 0.
+**Status:** Next, after the Phase 1 leftovers in this change. Issues `#16`–`#21`. The owner chose this phase before Phase 3 (issue `#10`).
 
 **Scope:** Implement prioritized features from `docs/feature-inventory.md`, including simulation logic and visuals cleanly extracted from the Lumenwild reference, in small pull requests that leave the game playable. Extraction follows `docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md`: a clean boundary and owner approval.
 

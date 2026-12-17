@@ -1,7 +1,9 @@
 /**
  * Sky-isle poses. Pad, shrine, and surface positions come from these numbers.
  * The view copies the pose onto each isle group after the step.
+ * Island definitions load from `data/islands.json`. Locals are derived from `r`.
  */
+import islandTable from '../data/islands.json' with { type: 'json' };
 
 /** @typedef {import('./state.js').SimState} SimState */
 
@@ -31,19 +33,30 @@
  * @property {number} ease
  */
 
-const DEFS = [
-  { name: 'Verdant Reach', x: 52, z: -34, y: 48, r: 23, accent: 0x6ff7ff, rotSpeed: 0, phase: 0.3 },
-  { name: 'Mistveil Crag', x: -54, z: -28, y: 50, r: 20, accent: 0xa79bff, rotSpeed: 0, phase: 1.7 },
-  { name: 'Emberdrift', x: -38, z: 58, y: 44, r: 18, accent: 0xffc36a, rotSpeed: 0, phase: 2.9 },
-  { name: 'Halo Arch', x: 46, z: 44, y: 56, r: 16, accent: 0xff93dd, rotSpeed: 0, phase: 4.1 },
-];
+/**
+ * @param {string} hex
+ */
+function accentNumber(hex) {
+  return Number.parseInt(hex.slice(1), 16);
+}
 
-for (const d of DEFS) {
+const DEFS = islandTable.map((row) => {
+  const d = {
+    name: row.name,
+    x: row.x,
+    z: row.z,
+    y: row.y,
+    r: row.r,
+    accent: accentNumber(row.accent),
+    rotSpeed: row.rotSpeed,
+    phase: row.phase,
+  };
   d.padLocal = { x: d.r * 0.34, z: d.r * 0.30 };
   d.shrineLocal = { x: -d.r * 0.34, z: d.r * 0.20 };
   d.treeLocal = { x: d.r * 0.04, z: -d.r * 0.24 };
   d.pondLocal = { x: -d.r * 0.02, z: d.r * 0.46 };
-}
+  return d;
+});
 
 /** @type {ReadonlyArray<IslandDef>} */
 export const ISLAND_DEFS = DEFS;
