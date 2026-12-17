@@ -1,0 +1,261 @@
+# Feature inventory
+
+This is the list Phase 2 specs and the Phase 5 build draw from. It records two different things:
+
+- What tag `baseline-prototype-v0` (`cb003a5`, full `cb003a5df429d801e0929ca49b2938d4d329ee15`) actually runs, and what is only a label or a stub. The line-level evidence is `docs/architecture-audit.md`. When this file and the audit disagree about the code, the audit wins.
+- Which simulation features and visuals from the Lumenwild reference prototype the owner wants in Aether Isles, and which current Aether Isles systems stay and get deeper.
+
+This file does not change the playable page. It does not set a balance number. A value that is not already in the prototype is `[OWNER DECISION]` until the owner sets it (`AGENTS.md`). Numbers already in the prototype are observations of that prototype, recorded in the architecture audit. Copying one of them into `sim/` later is a move, not a new design.
+
+## Purpose and guardrails
+
+**Reference reuse.** `docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md` allows a feature or a visual from the Lumenwild reference prototype to be specified here, and later extracted, only when both of these are true: it has a clean boundary (it can live in this public repository without private data, private paths, credentials, or unrelated systems), and the owner has approved that extraction. This inventory is the specification. It is not that approval. Approval, when it happens, is recorded under `docs/decisions/`. Copying reference material in “just for now” is not allowed. Binary files under `assets/` are not a drop target for reused art.
+
+**Public boundary.** This repository is public, and GitHub Pages publishes `main`. Do not name or quote private material from any other project. Do not add private paths, tokens, or credentials.
+
+**Balance.** Never invent a game-balance number (`AGENTS.md`). In the tables below, `[OWNER DECISION]` is a placeholder a later spec must keep until the owner replaces it. Phase 1 must not turn a label into a system on the way past.
+
+**Simulation boundary.** `sim/` does not exist yet. When it does, it must not import `three` or `aura-kit`, and it must not touch `document`, `window`, or `canvas`. Seeded RNG only. Fixed step of `1/60` second. No `Math.random`, `Date.now`, `performance.now`, or `requestAnimationFrame` inside `sim/`. The renderer reads simulation state and draws it. Player input becomes a validated command.
+
+## 1. Baseline prototype audit summary
+
+The running page is one static Three.js scene. Rules and drawing share `src/main.js`, `src/world.js`, `src/citizens.js`, and `src/fx.js`. There is no `sim/`, no `package.json`, no save, and no network play. The audit’s browser check reached a Three.js r186 canvas and a HUD update, and did not click past the intro. Play past the intro was confirmed by reading the code.
+
+### Implemented systems
+
+These run. They are the systems Phase 1 moves, without redesigning them.
+
+| System | What the page actually does | Where the audit records it |
+| --- | --- | --- |
+| Intro, camera, controls | Intro overlay and **Awaken the World**. God camera orbits, pans, wheel-zooms, and pinch-zooms. Possessing someone switches to a close follow camera. Keys, on-screen stick, and gamepad are wired. | `src/main.js` intro, `updateCamera`, pointer handlers; `shim/kit.js` input |
+| Citizen watch and possession | Click or Tab/Q cycles a citizen. E assumes that life or releases it. Assuming a life clears `skyIsle`. Releasing a life on a sky isle sends that citizen to the plaza. Walking while possessing writes that citizen’s position. | `setPlayer`, `movePlayer`; `src/main.js` watch / possess |
+| Four god powers | Bless, Harvest, Meteor, and Rain. Each has a cooldown. The cast checks cooldown and that the target is inside the isle radius. Bless edits mood, faith, and progress. Harvest edits food, faith, and progress. Rain edits faith and progress, and while its effect timer runs the food and faith formulas change. Meteor kills citizens inside its strike after the effect lands, then edits faith and food. | `castPower`; `src/fx.js` meteor impact |
+| Spirit blooms | The carry limit is 12. Gather, offer at the altar, talk to someone nearby, ride the skyway, and wake a shrine are the possession interactions. Gathering and talking edit mood. An offering edits faith, mood, and progress. Waking a shrine edits faith, food, mood, and progress. | `interact`, `travelSky`, `visitShrine` |
+| Eleven named ages | Stone, Neolithic, Bronze, Iron, Classical, Medieval, Renaissance, Industrial, Sky Mastery, Modern, Future. A progress bar fills the current age, then the next age begins. Subtitles are the strings in the `ERAS` table. | `ERAS` in `src/main.js` |
+| Food, faith, and mood clock | Food and faith are two global numbers advanced in `tick`. The HUD word Spirit reads each citizen’s `mood`. Mood drifts toward a prototype target on each AI step, and it jumps when the player blesses, gathers, offers, talks, or wakes a shrine. Births run only while food is above the prototype birth line. | `tick` in `src/main.js`; `updateAI` in `src/citizens.js` |
+| Four sky isles after Bronze begins | Verdant Reach, Mistveil Crag, Emberdrift, and Halo Arch. Reaching age index 2 (Bronze, the third named age) calls `openSky`. Each isle has a pad and a shrine. The player reaches them only while possessing a citizen, through the skyport. Waking all four sets `pilgrimDone` and grants extra progress. The isles are meshes in the same scene as the main isle. | `openSky`; `islandDefs` in `src/world.js` |
+| Audio and effects | `theme.mp3` and four effect clips, if the browser allows playback. Particles, rings, rain, meteors, camera shake, and night fireflies. Rain’s on-screen timer is what the food and faith formulas read. | `src/fx.js`; `loadAudioAssets` |
+
+Also on screen today, as authored meshes and HUD rather than as growing systems:
+
+- One bridge sits on the river, and path ribbons run from the plaza toward the workshop, market, mine, lookout, and skyport, and from the bridge toward the harbor (`src/world.js`). Citizens do not follow those ribbons. Buildings do not appear over time; a seeded pass places them once, and later ages reveal the ones whose unlock era has arrived.
+- Day and night lighting already follows `tod`: sun, moon, fog, and stronger emissive glow on the canopy, windows, altar, and shrine meshes, plus fireflies (`src/world.js` `update`, `src/fx.js`). The HUD clock labels that same `tod` (Deep Night through Night).
+- The chronicle is one line (`#chronicle`), replaced by each `say`. Touch controls show when the pointer is coarse or the window is under 700px wide. Under 640px the desktop power bar and legend are hidden.
+
+### Labels and gaps
+
+Derived from `docs/architecture-audit.md`. The page shows the words. The running rules do not do the thing the words suggest.
+
+| Label or gap | What a player can see | What the code does |
+| --- | --- | --- |
+| Citizen age | The citizen card shows an age | `age` is rolled once, in a prototype range, at creation. Nothing else writes it. It does not change work, birth, or death. |
+| Callings | Role names, walk-status sentences, and the intro line about farming and building | A calling picks a walk target and two sentences from `ROLE_INFO`. It does not produce food, faith, items, or buildings. Food is the global formula in `tick`. A farmer and a soldier change the destination, not an economy. |
+| Spirit | A Spirit bar on the citizen card | That bar is `mood`. Priests do not generate it. Spirit blooms are separate world objects. |
+| Faith | A global Faith stat | Faith drifts on a global formula. It does not gate powers, building, or the sky. Powers check cooldown and isle radius. |
+| Low food | Food can fall, the age slows, and births stop | Low food slows age progress and blocks births. Citizens do not die of hunger. |
+| Coin, army, diplomacy | The Iron subtitle says “Roads, coin & larger armies”. Merchant copy says “Counting coin and cloth”. Soldier is a role that patrols the rim. | There is no coin, no army, and no diplomacy. The only citizen deaths are meteor strikes. No system allies, trades goods, or fights. |
+| Later ages as technology | Industrial through Future subtitles name steam, sky galleons, electricity, and arcologies | `refreshEra` recolors and rescales the same house mesh. Era index 9 (Modern) and 10 (Future) add a taller factor. There are no smokestacks, wires, arcologies, or sky galleons as objects. |
+| Sky-isle motion | Floating isles in the sky | Every `rotSpeed` in `islandDefs` is 0, so the rotation update does not spin them. |
+| Life on the sky isles | Pads, shrines, and a skyport the possessed player can use | Citizen AI never sets `skyIsle`. AI always walks the main isle. |
+| Harvest and fields | Harvest’s hint says to tap the fields. Field meshes appear from age index 1 and farmers walk toward them. | Harvest adds a fixed food amount at the tapped point. It does not read the field meshes. |
+| Save and load | Nothing in the HUD | Nothing writes the rules to storage. There is no `localStorage` in the rules. The fallback `AuraSlice.state` object is never called. |
+| Multiplayer | Nothing | No network code. One local player. |
+
+Phase 1 moves the implemented column. It leaves this column as labels until a spec in Phase 2 and an owner decision say otherwise.
+
+## 2. Priority features from the Lumenwild reference prototype
+
+These are the owner’s preferred features. None of them is a claim that the reference prototype’s code is already in this repository. Each one is split into what belongs in `sim/` and what belongs in the renderer (`src/` today, or a later engine). Extraction follows the guardrails above: plain rules and data may be specified now; meshes, textures, audio, and any file from outside this repo wait for a clean boundary and an owner-approved decision record.
+
+Where the baseline already does part of the feature, the note says so. The rest is new work, scheduled in section 4.
+
+### One continuous open world
+
+**Preference.** The main world and the floating sky islands are one map and one camera. There is no separate screen or scene for the sky. Sky islands unlock when any civilization reaches the third age, Bronze.
+
+**Baseline.** This is already one Three.js scene. Bronze (age index 2) opens all four isles at once for the single population on the main isle. The god camera can look at them. Walking onto a pad is a possession action, not a second scene. There is only one civilization, so “any civilization” is not implemented.
+
+**Simulation (`sim/`).** Isle poses, the Bronze unlock flag, and which civilization crossed into Bronze. Travel is a command that changes a citizen’s isle id and position. Sky walking reads pose numbers on the state, not live meshes (audit section k, stage 5). The unlock rule for more than one civilization is new and waits for the decisions below.
+
+**Renderer.** One scene, one camera, drawn from those poses. No level load, no second canvas.
+
+**Extraction boundary.** Keep Aether Isles’ scene, the four named isles, and the skyport. Do not import a second scene graph, a level list, or streaming from the reference. The reusable idea is the rule “sky places are in the same world, and they open at Bronze.”
+
+**Open decisions.**
+
+- How many civilizations share the main isle, and how many a sky isle starts with: `[OWNER DECISION]`.
+- Whether every isle opens when the first civilization reaches Bronze, or each isle opens on its own: `[OWNER DECISION]`.
+- Whether the god camera’s current focus clamp stays: `[OWNER DECISION]`. The clamp is a prototype observation, not a target to copy into a new design.
+
+### Populated sky islands, sky-ships, and trade routes
+
+**Preference.** Each sky island hosts its own autonomous civilizations, rather than empty shrines. Civilizations build ships and airships and run trade routes between surface settlements and sky settlements.
+
+**Baseline.** The four isles have a pad, a shrine, a grove, and a pond. No citizen lives there. Roles such as Skyrider and the Sky Mastery subtitle name flight and sky galleons. No ship object and no trade route exist. Trader and Merchant walk to the Lantern Market and show a sentence.
+
+**Simulation (`sim/`).** A settlement is data: which isle, who lives there, what it builds. A ship is data: owner, endpoints, cargo counts, progress along the route. The step advances route progress with the seeded RNG and the fixed step. Arrival changes stock at the endpoints. Shrines and pads can stay as sites until an owner decision retires them.
+
+**Renderer.** Draws residents with the citizen meshes, and draws a ship mesh on the sim pose. The route line is a view of the sim path.
+
+**Extraction boundary.** Extract settlement and route rules as plain data and functions with no Three.js and no paths from outside this repo. Do not copy reference ship meshes or textures until an approved decision says those binaries have a clean boundary. Aether Isles keeps its own island names and state shape.
+
+**Open decisions.**
+
+- Civilizations per sky isle, and the starting population of each: `[OWNER DECISION]`.
+- Cargo types, ship capacity, how often a route sails, and the cost to build a ship: `[OWNER DECISION]`.
+- Whether “ship” and “airship” are two unit types or one: `[OWNER DECISION]`.
+- Whether trade uses coin or only goods: `[OWNER DECISION]`. The prototype has neither.
+- Whether the four shrines remain once islands are inhabited: `[OWNER DECISION]`.
+
+### Logical building and visible cities
+
+**Preference.** Placement follows the ground: a bridge crosses a river, and a bridge is not dropped in an open field. Visible roads link settlements. Buildings match the age and change form as the era changes, instead of recoloring and rescaling one house. Cities grow organically, without a pre-authored stop.
+
+**Baseline.** One bridge mesh sits on the river, and fixed path ribbons link the plaza to the named sites. Both are authored in `createWorld`. They do not grow, and citizen movement ignores them. Houses are one cylinder-and-cone mesh. `refreshEra` lerps palette and scale. Era index 9 and 10 only add height. Building spots are chosen once from `mulberry32(90210)` with rejection around the river, sites, plaza, and bridge. Births stop at the prototype cap `min(90, 18 + era * 6)`, and the citizen mesh cap is 96. Those caps are observations. They are not the growth rule for this feature.
+
+**Simulation (`sim/`).** Placement reads terrain queries (height, river distance, obstacles) and emits building, bridge, and road records. A road record links two settlements and can be a walk target. New buildings appear because a settlement grew, not because a later age unhides a spot chosen at boot. The seeded generator places them so a replay matches.
+
+**Renderer.** One mesh family per era the owner approves, plus bridge and road meshes from the sim records. Age index still comes from `sim/`.
+
+**Extraction boundary.** The reusable piece is the placement rule and the era-to-form table, as data. Do not import the reference building library, its textures, or its coordinates. Baseline ribbons and the single bridge stay in the page until a Phase 5 change replaces them. Phase 1 must not delete them and must not raise the birth cap.
+
+**Open decisions.**
+
+- River width, slope, and clearance that make a site a bridge rather than a house: `[OWNER DECISION]`.
+- When a road is built, and whether citizens are required to walk it: `[OWNER DECISION]`.
+- Which of the 11 ages get a distinct form, and which share one: `[OWNER DECISION]`.
+- The growth rule that replaces the prototype birth cap, including any ceiling the browser prototype needs: `[OWNER DECISION]`. “Unbounded” is the preference. The number, if the owner wants a ceiling, is not chosen here.
+
+### Autonomous civilizations, wars, and disasters
+
+**Preference.** Civilizations expand, trade, ally, and wage wars on their own. Wars and disasters change the world as severely as those civilizations take them, until a player intervenes with a god power.
+
+**Baseline.** One population on one isle. Meteor, cast by the player, is the only way a citizen dies. Rain is a player power whose timer the food formula reads. There is no alliance, no battle, and no disaster that starts by itself.
+
+**Simulation (`sim/`).** Each civilization has relations, claims, and stock. Expand, trade, ally, and declare war are outcomes of the step, using the seeded RNG, not player input. A war or a disaster edits population, buildings, and relations on that step. A god-power command can interrupt one. The result must not depend on the renderer. Death, destruction, and treaties are state, so a headless run can see them.
+
+**Renderer.** Shows the result: who is fighting, what fell, what the disaster looks like. It does not decide casualties.
+
+**Extraction boundary.** Extract the relation and resolution rules as plain state transitions. Do not copy names, places, or narrative lines from outside this repo. Severity has to be numbers the owner sets; do not port a tuned table by guessing.
+
+**Open decisions.**
+
+- What pushes two civilizations from trade to alliance to war: `[OWNER DECISION]`.
+- How an army is represented (abstract strength, or citizens in a soldier role, or something else): `[OWNER DECISION]`.
+- Which disaster types exist beyond the player’s meteor and rain: `[OWNER DECISION]`.
+- Casualty, building loss, and how long a war lasts: `[OWNER DECISION]`. The word “brutal” is the preference that these events edit the sim. It is not a number.
+
+### Expanded god powers, time control, and a phone HUD
+
+**Preference.** God tools beyond the baseline four. Simulation speed up to 5×. A chronicle the player can collapse, and a layout that works on a phone.
+
+**Baseline.** Bless, Harvest, Meteor, and Rain, with prototype cooldowns. There is no speed control. `tick` consumes the frame delta. The chronicle is a single line. Narrow screens already swap in touch buttons and hide the desktop power bar and legend.
+
+**Simulation (`sim/`).** Each power is a validated command, same as the Phase 1 command list. New powers edit state only. Speed is not a different `dt` and not a wall-clock read. The host runs more fixed `1/60` steps per frame, up to the owner’s stated ceiling of 5×. `sim/` stores the selected multiplier only if a system needs it; it does not measure time with `performance.now`.
+
+**Renderer / HUD.** Power buttons, the speed control, and the chronicle live in the HUD. The chronicle is a view over sim events. Collapsing it does not change rules. Phone layout stays in CSS and the input shim.
+
+**Extraction boundary.** New powers come across as command names plus state edits, after the owner approves the list. Do not import a reference HUD stylesheet or its asset paths. The 5× ceiling is the owner’s stated maximum for this inventory. Cooldowns already in the four baseline powers stay prototype observations when Phase 1 moves them.
+
+**Open decisions.**
+
+- The power list beyond bless, harvest, meteor, and rain, and each new cooldown, cost, and radius: `[OWNER DECISION]`.
+- The speed steps at or under 5×: `[OWNER DECISION]`.
+- Whether pause (no steps) is on that control: `[OWNER DECISION]`.
+- Whether the chronicle starts collapsed on a narrow screen: `[OWNER DECISION]`.
+
+### Day and night, jungle atmosphere, bioluminescence
+
+**Preference.** An Avatar / Pandora-inspired look: lush jungle, rich lighting, a day/night cycle, and bioluminescence at night.
+
+**Baseline.** `tod` advances in `tick` and the world shader already runs a day, dusk, and night, with emissive canopy, windows, altar, shrines, and fireflies. That glow is a renderer response to `tod`. It is not a separate bioluminescent biome, and the prototype does not claim the Pandora look.
+
+**Simulation (`sim/`).** The time-of-day scalar only. One number in `[0, 1)` per day, plus the day count. Citizen schedules may keep reading that scalar the way the prototype does. Lighting curves, night weights, and emissive amounts stay out of `sim/`.
+
+**Renderer.** Jungle lighting, materials, and night bioluminescence read `tod` and draw. They do not write food, faith, population, or age.
+
+**Extraction boundary.** This is a visual layer. Shaders and textures from the reference move only with a clean boundary and owner approval, and they land in the renderer, never in `sim/`. Do not put reference light rigs into the rules. Phase 6, if the owner calls the engine transition, ports the same scalar and the approved look. It does not invent a second time model.
+
+**Open decisions.**
+
+- Any new light level, glow radius, or night color that is not already in the prototype: `[OWNER DECISION]`.
+- Whether the visual night uses the prototype’s clock labels or a different curve: `[OWNER DECISION]`. The prototype curve stays the observation until the owner changes it. `DAY_LENGTH` (170 seconds of frame time in the prototype) is the same kind of observation. Changing it is `[OWNER DECISION]`.
+
+## 3. Aether Isles core features to keep and deepen
+
+These are already the identity of this project. Section 2 extends them. It does not replace them.
+
+### Possession and the god view
+
+Keep both scales. The god view watches the isle. **Assume a life** possesses one citizen and the close follow camera stays on them. While possessing, the player can gather, offer, talk, ride the skyway, and wake a shrine, which the baseline already implements.
+
+Deepening means those actions still matter once callings, trade, and sky settlements are real, and the camera may move closer. The baseline camera is a close follow orbit, not a first-person view.
+
+- Whether possession becomes first person: `[OWNER DECISION]`.
+- Whether a possessed citizen still obeys any of their calling: `[OWNER DECISION]`. Today, possession takes the citizen out of AI.
+
+Phase 1 moves possession as the commands `{type:'possess'}` and `{type:'release'}` in the audit. It does not change the camera.
+
+### Persistent online play, six players
+
+`docs/decisions/0001-prototype-scope-and-6-player-cap.md` and Phase 3 of `docs/ROADMAP.md`: one Node process, SQLite for local and server persistence including autosave, and a WebSocket server that runs the same `sim/` the browser runs. At most six players share that sim. A seventh is refused. Reconnect, lobby, and world persistence are in scope. Shards, a matchmaking service, and a design for a large concurrent population are out of scope.
+
+The prototype has no save and no sockets. Phase 1’s job is to make state JSON-serializable so Phase 3 can store it. Phase 1 does not add the server.
+
+- Autosave interval: `[OWNER DECISION]`.
+- Whether each of the six players is a god, a possessed citizen, or either: `[OWNER DECISION]`.
+- Whether two players can possess the same citizen: `[OWNER DECISION]`.
+
+### Eleven ages and a headless simulation
+
+Keep the eleven names and the rule that Bronze is the age that opens the sky. Subtitles that mention coin, armies, smokestacks, sky galleons, and arcologies stay copy until the matching system in section 2 exists.
+
+The simulation that carries those ages must be deterministic and headless-testable: seeded RNG, fixed `1/60` step, JSON state, commands in, no Three.js. That is Phase 1, specified as stages in section k of the architecture audit. Long-run checks for population, economy, climate, and war are Phase 2, and they need thresholds.
+
+- Stability thresholds that are not already in the prototype: `[OWNER DECISION]`.
+- Which age subtitles become real systems, and in which age: `[OWNER DECISION]`. Section 2 is the candidate list. It does not assign a subtitle to an age index by itself.
+
+## 4. Prioritization and phase mapping
+
+Phase order follows `docs/ROADMAP.md`. Phase 1 is the `sim/` extraction. Phase 2 writes specs and the backlog from this file. Phase 6 starts only when the owner explicitly calls the engine transition.
+
+**Phase 3 (six-player multiplayer) versus Phase 5 (feature build-out) is `[OWNER DECISION]` after Phase 0.** The table names the phase that owns the work. It does not decide which of those two runs first.
+
+Path values mean:
+
+- **keep baseline** — move or retain what `baseline-prototype-v0` already does.
+- **extract from Lumenwild ref** — specify now; extract later only with a clean boundary and owner approval (`docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md`).
+- **new build** — write it in this repo from the spec. Use this when the feature is not a reusable piece of the reference, or when a clean extraction boundary cannot be drawn.
+
+| Feature | Target phase | Layer | Path | Open `[OWNER DECISION]` |
+| --- | --- | --- | --- | --- |
+| Clock, citizens, four powers, blooms, sky pose, fixed `1/60` step | Phase 1 | `sim/` | keep baseline | None. Prototype numbers move as observations. Do not retune them. |
+| Headless `node --test` and the sim workflow | Phase 1 | `sim/` | new build | None for balance. |
+| One-page specs and the GitHub backlog | Phase 2 | `sim/`, renderer, server, HUD | new build | Every open cell in this table. War, economy, climate, and population thresholds. |
+| One map, one camera, no second scene | Phase 1 to preserve; Phase 5 only if travel or the camera clamp changes | `sim/`, renderer | keep baseline | God-camera focus clamp. |
+| Sky opens at Bronze | Phase 1 for the single isle; Phase 5 for “any civilization” | `sim/` | keep baseline, then new build | Civ count. Whether all four isles open together. |
+| Inhabited sky islands | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Civs per isle, starting population, whether shrines stay. |
+| Ships, airships, trade routes | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Cargo, capacity, sail period, build cost, ship versus airship, coin versus goods. |
+| Context-aware placement and bridges | Phase 5 | `sim/` | extract from Lumenwild ref | River, slope, and clearance tests. |
+| Roads that link settlements | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | When a road is built. Whether pathfinding must use it. Baseline ribbons stay until this replaces them. |
+| Age-matched building forms | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Which ages get a new form. |
+| Organic city growth | Phase 5 | `sim/` | extract from Lumenwild ref | The growth rule and any ceiling. Leave the prototype birth cap and mesh cap alone in Phase 1. |
+| Autonomous expand, trade, ally, war | Phase 5 | `sim/` | extract from Lumenwild ref | Relation triggers. How an army is represented. |
+| Wars and disasters that resolve in state | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Disaster types. Casualties, destruction, duration. |
+| God powers beyond the four | Phase 5 | `sim/`, renderer, HUD | extract from Lumenwild ref | The list, cooldowns, costs, radii. |
+| Speed control up to 5× | Phase 5, on the Phase 1 fixed step | `sim/`, HUD | new build | Steps at or under 5×. Whether pause exists. The 5× ceiling is the owner’s stated maximum. |
+| Collapsible chronicle and phone layout | Phase 5 | HUD | keep baseline, then new build | Collapsed-by-default on a narrow screen. |
+| Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
+| Jungle light and night bioluminescence | Phase 5 | renderer | extract from Lumenwild ref | New light levels and whether the night curve changes. `sim/` keeps only `tod`. |
+| Possession, close follow, gather / offer / talk / skyway / shrine | Phase 1 | `sim/`, renderer, HUD | keep baseline | First-person camera. Whether a possessed citizen keeps a calling. |
+| Eleven named ages | Phase 1 | `sim/` | keep baseline | Which subtitles become systems, and at which age. |
+| JSON state, ready for persistence | Phase 1 | `sim/` | keep baseline | None. |
+| Six-player server, lobby, reconnect | Phase 3 | server | new build | God versus possessed role. Two players on one citizen. Order against Phase 5. |
+| SQLite autosave, local and server | Phase 3 | server | new build | Autosave interval. Database files stay out of git. |
+| Ageing, faith gating powers, starvation deaths, coin as currency | Phase 2 to decide. Phase 5 only if the owner accepts that item. | `sim/` | new build | Each item, separately. They are labels in section 1. This inventory does not promote them. |
+| Sky-isle spin (`rotSpeed` is 0) | Not scheduled | renderer | keep baseline | Whether they spin at all. Do not invent a speed. |
+| Engine port of commands, state, the six-player cap, and the approved look | Phase 6 | renderer | new build | The transition itself. ADR 0001 leaves the engine `[OWNER DECISION]`. The roadmap’s tentative target is UE5. No port starts until the owner calls it. |
+
+Phase 2 should turn each Phase 5 and Phase 3 row into a one-page spec under `docs/systems/` and a GitHub issue, with the open cell copied through as `[OWNER DECISION]`. A spec that needs a clean extraction says so and waits for the decision record. It does not paste reference source into this repo.
+
+Phase 1 stops at the implemented column of section 1. Citizen age still does not increase. A calling still does not produce resources or buildings. Faith still does not gate powers. Low food still does not kill. Later ages still recolor the same houses. Those wait for the decisions in the table.

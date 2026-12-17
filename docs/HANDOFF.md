@@ -9,9 +9,10 @@ Current state of the public Aether Isles repository. Update this file when statu
 | Playable prototype | Tag `baseline-prototype-v0` at `cb003a5` (`cb003a5df429d801e0929ca49b2938d4d329ee15`). One static page. No `sim/`, no `package.json`, no tests. |
 | Live site | [https://moseley0christian-rgb.github.io/aetherisles/](https://moseley0christian-rgb.github.io/aetherisles/). Legacy GitHub Pages from the root of `main`. A merge to `main` publishes the site. |
 | PR #1 | Merged. `docs/architecture-audit.md` landed at `0a18bd1` (`0a18bd17ebb9b226aa6fa624bd0f2f35f6dd0535`). |
-| PR #2 | Open for review. Docs and `.gitignore` only: `AGENTS.md`, `README.md`, handoff, roadmap, three decisions. Not merged. |
+| PR #2 | Merged at `5c2c80b` (`5c2c80b8a5fd294416d1cbd3e4f3559d94f10385`). Docs and `.gitignore` only: `AGENTS.md`, `README.md`, handoff, roadmap, three decisions. |
+| PR #3 | Open for review. `docs/feature-inventory.md`, status lines in this file and `docs/ROADMAP.md`, and a Docs link in `README.md`. Not merged. |
 
-The game files (`src/`, `shim/`, `index.html`, `src/style.css`, `assets/`) are the baseline tree. PR #2 does not change them.
+The game files (`src/`, `shim/`, `index.html`, `src/style.css`, `assets/`) are the baseline tree. PR #2 did not change them. PR #3 does not change them.
 
 ## What is done
 
@@ -22,9 +23,8 @@ The game files (`src/`, `shim/`, `index.html`, `src/style.css`, `assets/`) are t
 
 ## What is next
 
-1. Owner reviews PR #2. Leave it open until that review. Do not merge it as part of writing the docs.
-2. PR #3 adds `docs/feature-inventory.md`: what the prototype actually implements, what is only a label, and which gaps are candidates to build. No game code in that PR.
-3. Owner approves Phase 1. Phase 1 is the `sim/` extraction in the audit (section k), including the headless Node test workflow once a sim test exists. Do not start it before that approval.
+1. Owner reviews PR #3. Leave it unmerged until that review. Do not merge it as part of writing the docs.
+2. Owner approves Phase 1. Phase 1 is the `sim/` extraction in the audit (section k), including the headless Node test workflow once a sim test exists. Do not start it before that approval.
 
 Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision after Phase 0. See `docs/ROADMAP.md`.
 

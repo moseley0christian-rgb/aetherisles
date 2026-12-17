@@ -48,7 +48,7 @@ Headless simulation tests are not in the tree yet. They arrive in Phase 1 and ru
 | `src/style.css` | HUD, intro, and the narrow-screen layout. |
 | `shim/` | Local stand-in for input, the frame loop, and audio loading. |
 | `assets/` | Binary images and music. Leave these alone unless an owner-approved change needs a new file. |
-| `docs/` | Audit, roadmap, handoff, and decisions. |
+| `docs/` | Audit, feature inventory, roadmap, handoff, and decisions. |
 
 `sim/` does not exist yet. Phase 1 adds it as plain modules the page and Node can both run.
 
@@ -57,3 +57,4 @@ Headless simulation tests are not in the tree yet. They arrive in Phase 1 and ru
 - [docs/ROADMAP.md](docs/ROADMAP.md) — phases and exit criteria
 - [docs/HANDOFF.md](docs/HANDOFF.md) — current state and what is next
 - [docs/architecture-audit.md](docs/architecture-audit.md) — read-only audit of `baseline-prototype-v0`
+- [docs/feature-inventory.md](docs/feature-inventory.md) — what the prototype implements, and the features to build
