@@ -9,6 +9,9 @@ import {
   INITIAL_TOD,
   WORLD_SEED,
 } from './constants.js';
+import { spawnPopulation } from './citizens.js';
+import { createLayout } from './layout.js';
+import { createRng } from './rng.js';
 
 /**
  * JSON-serializable rules state for Stage 1.
@@ -35,6 +38,16 @@ import {
  * @property {'bless'|'harvest'|'meteor'|'rain'|null} armedPower
  * @property {number} meteorCasts
  * @property {number} meteorImpacts
+ * @property {number} rainTime Seconds of rain left. Food and faith read this, not the effect clock.
+ * @property {number} skyBlend 0..1 opening blend. Isle poses read this.
+ * @property {number} spawnTimer
+ * @property {number} nextCitizenId
+ * @property {number} citizenRng Saved generator integer so a JSON round-trip resumes births and wandering.
+ * @property {number} selectedId
+ * @property {number} possessedId
+ * @property {object[]} citizens
+ * @property {object[]} blooms
+ * @property {{ x: number, z: number, remaining: number, radius: number }[]} pendingMeteors
  */
 
 /**
@@ -43,7 +56,9 @@ import {
  * @returns {SimState}
  */
 export function createInitialState(seed = CITIZEN_SEED) {
-  return {
+  const layout = createLayout();
+  /** @type {SimState} */
+  const state = {
     seed,
     worldSeed: WORLD_SEED,
     phase: 'intro',
@@ -65,7 +80,21 @@ export function createInitialState(seed = CITIZEN_SEED) {
     armedPower: null,
     meteorCasts: 0,
     meteorImpacts: 0,
+    rainTime: 0,
+    skyBlend: 0,
+    spawnTimer: 4.5,
+    nextCitizenId: 1,
+    citizenRng: seed | 0,
+    selectedId: 0,
+    possessedId: 0,
+    citizens: [],
+    blooms: layout.blooms.map((b) => ({ id: b.id, x: b.x, z: b.z, y: b.y, active: true, timer: 0 })),
+    pendingMeteors: [],
   };
+  const rng = createRng(seed);
+  spawnPopulation(state, rng, 18);
+  state.citizenRng = rng.s;
+  return state;
 }
 
 /**

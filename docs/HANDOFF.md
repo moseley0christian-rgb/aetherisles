@@ -12,10 +12,12 @@ Current state of the public Aether Isles repository. Update this file when statu
 | PR #2 | Merged at `5c2c80b` (`5c2c80b8a5fd294416d1cbd3e4f3559d94f10385`). Docs and `.gitignore` only: `AGENTS.md`, `README.md`, handoff, roadmap, three decisions. |
 | PR #3 | Merged at `60c4bc5` (`60c4bc581a9df3c6bd1eb2d42d8f39f0f60bee93`). `docs/feature-inventory.md` is on `main`. |
 | Phase 0 | Complete. |
-| PR #4 | Open. Docs-only status update on `cursor/phase-0-pr3-merged-b948`. It records that PR #3 merged. It does not start Phase 1. |
-| Phase 1 | In progress. [PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5) is open for review: `sim/` foundation, headless `node --test`, and `.github/workflows/sim.yml`. Not merged. |
+| PR #4 | Closed without merging. Docs note that PR #3 merged. |
+| PR #5 | Merged at `e7b69d6` (`e7b69d62956922afa6561c6a67c283b32cb3a25b`). Stage 1 sim foundation and headless tests. |
+| Phase 1 | In progress. Stage 2, this pull request, moves the remaining rules into `sim/` and steps the page at `1/60`. Not merged. |
+| PR #6 | Open. Docs-only. It records that PR #5 merged. It does not contain Stage 2. |
 
-PR #2 and PR #3 did not change the game files. Stage 1 changes `src/main.js`, `src/world.js`, and `src/citizens.js` only to import the extracted modules. `assets/` is untouched.
+PR #2 and PR #3 did not change the game files. Stage 2 adds the rest of the rules under `sim/` and changes `src/` so the page reads that state. `assets/` is untouched.
 
 ## What is done
 
@@ -24,24 +26,24 @@ PR #2 and PR #3 did not change the game files. Stage 1 changes `src/main.js`, `s
 - Module standard for Phase 1 is decided: native ES modules and JSDoc, no Vite and no TypeScript yet (`docs/decisions/0003-native-es-modules-and-jsdoc.md`).
 - Repo guardrails are written down: public repo, no secrets or saves, branch and pull request only, no merge to `main` without owner approval.
 - `docs/feature-inventory.md` is on `main`. It separates what the baseline runs from labels, and lists the Lumenwild reference features for later phases. Open balance values stay `[OWNER DECISION]`.
-- Stage 1 moved `mulberry32`, `clamp`, `lerp`, `sstep`, `rawHeight`, `radiusAt`, `groundHeight`, and `clampToIsland` into `sim/`. `src/world.js` imports them and deleted its copies. The numbers are the prototype's.
-- `sim/` also holds the copied constants, a JSON state object, the playing-clock formulas, `FIXED_DT = 1/60`, and command validation. `src/main.js` boots from that state and steps the clock through `stepClock`. Awaken the World is `{type:'begin'}`. The frame loop still passes the clamped frame delta. It does not drain a fixed-step accumulator yet.
+- Stage 1, merged at `e7b69d6`, moved `mulberry32`, `clamp`, `lerp`, `sstep`, `rawHeight`, `radiusAt`, `groundHeight`, and `clampToIsland` into `sim/`. The numbers are the prototype's.
+- Stage 2 moves citizens, the four powers, spirit blooms, and sky-isle poses into `sim/`. Rain and meteor impacts are sim timers. Bloom respawn draws on the citizen generator. The page drains a `1/60` accumulator and draws from the resulting state.
 - `npm test` runs `node --test test/sim/*.test.js`. `.github/workflows/sim.yml` runs that on pull requests and on pushes to `main`. The job does not install Three.js and does not fetch unpkg.
 
 ## What is next
 
-1. Owner reviews [PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5). Do not merge it without that review. A merge to `main` publishes GitHub Pages. PR #4 is a separate docs status update and is also unmerged.
-2. Later Phase 1 stages, each its own small pull request: citizen AI, powers and blooms, sky-isle poses, then the live accumulator at `1/60` once a Node step matches a browser golden. The Stage 0 browser goldens (`snapshot` / `step` on AuraSlice) are not in the tree yet. River distance stays in `src/world.js`.
+1. Owner reviews the Stage 2 pull request. Do not merge it without that review. A merge to `main` publishes GitHub Pages. PR #6 is a separate docs note that Stage 1 merged, and it is also unmerged.
+2. Later Phase 1 work that is still open: JSON content tables (audit stage 6) and the Stage 0 browser goldens. The headless tests in this pull request lock the moved rules. They are not a recording of the old page.
 3. Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision. See `docs/ROADMAP.md`.
 
 ## Known issues
 
 From `docs/architecture-audit.md`, with the Stage 1 move noted where it changed the picture.
 
-- **The simulation module is a Stage 1 foundation.** Clock formulas, terrain queries, the seeded generator, and command validation live in `sim/`. Citizens, powers, blooms, river distance, and sky walking still live with the meshes. Importing `src/main.js` or `src/world.js` in Node still throws `ERR_MODULE_NOT_FOUND` for the package `three`.
-- **The live step is still frame time.** `tick` clamps the frame delta and passes that `dt` into `stepClock` and into citizen movement. `FIXED_DT` is the sim constant. There is no accumulator yet. One gameplay roll still uses `Math.random`: the spirit-bloom respawn delay in `src/main.js`. `performance.now` is still only the tap-versus-drag check. Command validation accepts the audit's command list. Stage 1 applies only `{type:'begin'}`. Movement, powers, possession, and travel still run in the existing view functions.
-- **Sky walking reads the scene graph.** Pad, shrine, and surface positions come from live `THREE.Group` transforms. Those numbers do not exist apart from the meshes.
+- **The rules live in `sim/`.** Clock, terrain, citizens, powers, blooms, the river polyline, and sky-isle poses are plain data. Importing `src/main.js` or `src/world.js` in Node still throws `ERR_MODULE_NOT_FOUND` for the package `three`. The view may import `sim/`. `sim/` does not import the view.
+- **The live step is `1/60`.** `tick` clamps the frame delta at `0.25` seconds and drains an accumulator. `performance.now` is still only the tap-versus-drag check. Gameplay rolls use the citizen generator. Particle placement in `src/fx.js` may still call `Math.random`.
+- **Sky walking reads sim poses.** The view copies `{x, y, z, yaw, scale}` onto each isle group after the step.
 - **Several systems are labels.** Citizen `age` is rolled once and never changes. A calling picks a destination and a sentence; it does not produce food, faith, or buildings. The HUD "Spirit" value is `mood`. Faith does not gate powers. Low food slows the age and blocks births; nobody dies of hunger. There is no coin and no army. Ages 9 and 10 rescale and recolor the same houses. Every sky-isle `rotSpeed` is 0. Citizen AI never visits a sky isle. The harvest power does not read the field meshes. Nothing saves the game.
-- **One RNG stream places buildings and decor.** `mulberry32(90210)` in `createWorld` is shared. Removing a decorative `rng()` call moves buildings and forager job spots.
-- **Rain and meteor gameplay wait on effects.** Food and faith read `fx.rainTime`. Meteor deaths run from the effect's impact callback about 0.58 seconds later, not from a sim timer.
-- **Pages and the CDN are outside the sim test loop.** Three.js is `https://unpkg.com/three@0.186.0/build/three.module.js`. The sim workflow does not fetch it and does not boot the page. The audit hashed the live `index.html` against the baseline tree and did not hash the other Pages files. Bless, harvest, meteor, rain, offerings, and the four shrines are still not in CI.
+- **One RNG stream places buildings and decor.** `mulberry32(90210)` is still shared. `sim/layout.js` spends the same decorative draws so building and forest-spot coordinates stay put. Removing a decorative draw still moves them.
+- **Rain and meteor gameplay are sim timers.** Food and faith read `rainTime` on the state. A meteor cast schedules an impact `0.58` seconds later. The view draws the rock, the burst, and the shake from those events.
+- **Pages and the CDN are outside the sim test loop.** Three.js is `https://unpkg.com/three@0.186.0/build/three.module.js`. The sim workflow does not fetch it and does not boot the page. Headless tests cover bless, harvest, meteor, rain, offerings, and the four shrines. They do not boot the page.

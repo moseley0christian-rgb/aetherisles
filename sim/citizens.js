@@ -1,0 +1,537 @@
+import { ERAS } from './constants.js';
+import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
+import { clamp } from './math.js';
+import { rngNext } from './rng.js';
+import {
+  BODY_COLOR_COUNT,
+  CLOAK_COLOR_COUNT,
+  GLOW_COLOR_COUNT,
+  LEISURE_AT,
+  LEISURE_GO,
+  NAMES,
+  ROLE_INFO,
+  ROLE_SETS,
+  SKIN_COLOR_COUNT,
+} from './roles.js';
+import { distToRiver } from './river.js';
+import { poseOf, skyClampToIsland, skySurfaceAt } from './sky.js';
+import { PLAZA, clampToIsland, groundHeight } from './terrain.js';
+
+const TAU = Math.PI * 2;
+
+/** Mesh cap copied from the prototype. Births stop six below it. */
+export const CITIZEN_CAP = 96;
+
+/** Possessed walk speed copied from the prototype. */
+export const MOVE_SPEED = 8.4;
+
+/**
+ * @param {number} era
+ */
+export function targetPopulation(era) {
+  return Math.min(CITIZEN_CAP - 6, 18 + era * 6);
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} id
+ */
+export function findCitizen(state, id) {
+  if (!id) return null;
+  for (const c of state.citizens) if (c.id === id) return c;
+  return null;
+}
+
+/**
+ * @param {number} index
+ * @param {number} era
+ */
+export function pickRole(index, era) {
+  const set = ROLE_SETS[Math.min(era, ROLE_SETS.length - 1)];
+  return set[index % set.length];
+}
+
+/**
+ * @param {{ s: number }} rng
+ * @param {readonly string[]} arr
+ */
+function pickFrom(rng, arr) {
+  return arr[(rngNext(rng) * arr.length) | 0];
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {{ near?: { x: number, z: number }, spread?: number, pos?: { x: number, z: number }, role?: string }} [opts]
+ */
+export function makeCitizen(state, rng, opts = {}) {
+  const near = opts.near || {
+    x: PLAZA.x + (rngNext(rng) - 0.5) * 5,
+    z: PLAZA.z + (rngNext(rng) - 0.5) * 5,
+  };
+  const obstacles = obstaclesFor(state.eraIndex);
+  let pos = opts.pos || null;
+  if (!pos) {
+    for (let k = 0; k < 36; k++) {
+      const a = rngNext(rng) * TAU;
+      const r = 1.5 + rngNext(rng) * (opts.spread || 9);
+      const x = near.x + Math.cos(a) * r;
+      const z = near.z + Math.sin(a) * r;
+      const c0 = clampToIsland(x, z, 2.8);
+      const p = resolveObstacles(c0.x, c0.z, 0.55, obstacles);
+      const crowded = state.citizens.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 0.9);
+      if (!crowded && distToRiver(p.x, p.z) > 1.2) {
+        pos = p;
+        break;
+      }
+    }
+    if (!pos) pos = clampToIsland(near.x, near.z, 2.8);
+  }
+  const idx = state.citizens.length;
+  const id = state.nextCitizenId++;
+  let name = NAMES[(id - 1) % NAMES.length];
+  if (state.citizens.some((c) => c.name === name)) name = NAMES[(id + 11) % NAMES.length];
+  if (state.citizens.some((c) => c.name === name)) name = NAMES[(id + 29) % NAMES.length];
+  const homeA = rngNext(rng) * TAU;
+  const homeR = 12 + rngNext(rng) * 12;
+  const hc = clampToIsland(PLAZA.x + Math.cos(homeA) * homeR, PLAZA.z + Math.sin(homeA) * homeR, 3.2);
+  const hr = resolveObstacles(hc.x, hc.z, 0.6, obstacles);
+  const c = {
+    id,
+    name,
+    slot: idx,
+    state: 'ai',
+    role: opts.role || pickRole(idx, state.eraIndex),
+    skyIsle: -1,
+    x: pos.x,
+    z: pos.z,
+    y: groundHeight(pos.x, pos.z),
+    heading: rngNext(rng) * TAU,
+    targetHeading: 0,
+    phase: rngNext(rng) * 10,
+    seed: rngNext(rng) * 10,
+    moving: false,
+    lastX: pos.x,
+    lastZ: pos.z,
+    speed: 2.0 + rngNext(rng) * 1.15,
+    tx: pos.x,
+    tz: pos.z,
+    wait: rngNext(rng) * 2,
+    status: 'New to the world',
+    going: '',
+    at: '',
+    routine: '',
+    social: rngNext(rng),
+    mood: 64 + rngNext(rng) * 22,
+    bodyIdx: (idx + ((rngNext(rng) * 3) | 0)) % BODY_COLOR_COUNT,
+    skinIdx: (idx + ((rngNext(rng) * 3) | 0)) % SKIN_COLOR_COUNT,
+    cloakIdx: (idx + ((rngNext(rng) * 2) | 0)) % CLOAK_COLOR_COUNT,
+    glowIdx: (idx + ((rngNext(rng) * 2) | 0)) % GLOW_COLOR_COUNT,
+    home: { x: hr.x, z: hr.z },
+    age: (rngNext(rng) * 30 + 16) | 0,
+  };
+  state.citizens.push(c);
+  return c;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {number} [count]
+ */
+export function spawnPopulation(state, rng, count = 18) {
+  for (let i = 0; i < count; i++) {
+    const c = makeCitizen(state, rng, { near: { x: PLAZA.x, z: PLAZA.z }, spread: i < 9 ? 6.0 : 16.0 });
+    c.role = pickRole(i, 0);
+    c.wait = rngNext(rng) * 3.5;
+    if (i === 0) {
+      c.x = PLAZA.x + 2.2;
+      c.z = PLAZA.z + 1.4;
+      const p = resolveObstacles(c.x, c.z, 0.55, obstaclesFor(0));
+      c.x = p.x;
+      c.z = p.z;
+      c.y = groundHeight(c.x, c.z);
+      c.lastX = c.x;
+      c.lastZ = c.z;
+    }
+  }
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} era
+ */
+export function onEra(state, era) {
+  const rng = { s: state.citizenRng | 0 };
+  state.citizens.forEach((c, i) => {
+    if (c.state !== 'ai' || c.skyIsle >= 0) return;
+    c.role = pickRole(i, era);
+    c.routine = '';
+    c.wait = rngNext(rng) * 2;
+  });
+  state.citizenRng = rng.s;
+}
+
+/**
+ * @param {{ s: number }} rng
+ * @param {{ x: number, z: number }} s
+ * @param {{ x: number, z: number, r: number }[]} obstacles
+ */
+function takeSpot(rng, s, obstacles) {
+  const jx = (rngNext(rng) - 0.5) * 1.6;
+  const jz = (rngNext(rng) - 0.5) * 1.6;
+  const q = clampToIsland(s.x + jx, s.z + jz, 3.0);
+  return resolveObstacles(q.x, q.z, 0.55, obstacles);
+}
+
+/**
+ * @param {{ s: number }} rng
+ * @param {{ x: number, z: number }[]|undefined} pool
+ * @param {{ x: number, z: number }} c
+ */
+function pickNearest(rng, pool, c) {
+  if (!pool || !pool.length) return null;
+  let best = null;
+  let bd = 1e9;
+  const n = Math.min(pool.length, 3);
+  for (let k = 0; k < n; k++) {
+    const s = pool[(rngNext(rng) * pool.length) | 0];
+    const d = Math.hypot(s.x - c.x, s.z - c.z);
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  return best;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {{ id: number, x: number, z: number, role: string }} c
+ */
+function chooseSpot(state, rng, c) {
+  const layout = createLayout();
+  const ws = layout.workSpots;
+  const info = ROLE_INFO[c.role] || ROLE_INFO.Forager;
+  let pool = ws[info.spot] || ws.plaza;
+  if (info.spot === 'fields' && (state.eraIndex < 1 || !ws.fields || ws.fields.length === 0)) {
+    pool = ws.forest.length ? ws.forest : ws.plaza;
+  }
+  if (!pool || !pool.length) pool = ws.plaza;
+  const obstacles = obstaclesFor(state.eraIndex);
+  if (info.spot === 'build') {
+    const open = layout.buildings.filter((b) => b.unlockEra <= state.eraIndex);
+    if (open.length) {
+      let b = open[(c.id * 7) % open.length];
+      for (let k = 0; k < 3; k++) {
+        const cand = open[(rngNext(rng) * open.length) | 0];
+        if (Math.hypot(cand.x - c.x, cand.z - c.z) < Math.hypot(b.x - c.x, b.z - c.z)) b = cand;
+      }
+      const q = clampToIsland(b.x + Math.sin(b.rot) * 3.6, b.z + Math.cos(b.rot) * 3.6, 3.0);
+      return resolveObstacles(q.x, q.z, 0.55, obstacles);
+    }
+    pool = ws.plaza;
+  }
+  if (info.spot === 'market' && ws.market && ws.market.length) pool = ws.market;
+  const s = pickNearest(rng, pool, c) || pickFrom(rng, /** @type {string[]} */ (pool));
+  return takeSpot(rng, s, obstacles);
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {{ x: number, z: number }} c
+ */
+function leisureSpot(state, rng, c) {
+  const ws = createLayout().workSpots;
+  const pool = (ws.market && ws.market.length ? ws.market : []).concat(ws.plaza || []);
+  const s = pickNearest(rng, pool, c);
+  return takeSpot(rng, s || { x: PLAZA.x, z: PLAZA.z }, obstaclesFor(state.eraIndex));
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @param {string} phase
+ */
+function pickTarget(state, rng, c, phase) {
+  if (phase === 'sleep') {
+    c.tx = c.home.x;
+    c.tz = c.home.z;
+    c.routine = 'sleep';
+    c.going = 'Going home to rest';
+    c.at = 'Resting under the lanterns';
+    c.status = c.going;
+    c.wait = 0;
+    return;
+  }
+  if (phase === 'leisure') {
+    const p = leisureSpot(state, rng, c);
+    c.tx = p.x;
+    c.tz = p.z;
+    c.routine = 'leisure';
+    c.going = pickFrom(rng, LEISURE_GO);
+    c.at = pickFrom(rng, LEISURE_AT);
+    c.status = c.going;
+    c.wait = 0;
+    return;
+  }
+  const role = c.role || 'Forager';
+  const info = ROLE_INFO[role] || ROLE_INFO.Forager;
+  const p = chooseSpot(state, rng, c);
+  c.tx = p.x;
+  c.tz = p.z;
+  c.routine = role;
+  c.going = info.go;
+  c.at = info.at;
+  c.status = c.going;
+  c.wait = 0;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @param {number} dt
+ * @param {string} phase
+ */
+function updateAI(state, rng, c, dt, phase) {
+  const wanted = phase === 'sleep' ? 'sleep' : phase === 'leisure' ? 'leisure' : (c.role || 'Forager');
+  if (c.routine !== wanted) pickTarget(state, rng, c, phase);
+  const dx = c.tx - c.x;
+  const dz = c.tz - c.z;
+  const dist = Math.hypot(dx, dz);
+  const obstacles = obstaclesFor(state.eraIndex);
+  if (dist > 0.42) {
+    const sp = c.speed * (phase === 'sleep' ? 0.8 : 1);
+    const step = Math.min(dist, sp * dt);
+    let nx = c.x + (dx / dist) * step;
+    let nz = c.z + (dz / dist) * step;
+    const p = resolveObstacles(nx, nz, 0.42, obstacles);
+    const q = clampToIsland(p.x, p.z, 2.4);
+    c.x = q.x;
+    c.z = q.z;
+    c.y = groundHeight(c.x, c.z);
+    c.targetHeading = Math.atan2(dx, dz);
+    c.status = c.going;
+    c.wait = 0;
+  } else {
+    c.status = c.at;
+    if (c.wait <= 0) c.wait = phase === 'sleep' ? 16 + rngNext(rng) * 13 : phase === 'leisure' ? 7 + rngNext(rng) * 8 : 6 + rngNext(rng) * 7;
+    c.wait -= dt;
+    if (c.wait <= 0) pickTarget(state, rng, c, phase);
+  }
+  let diff = c.targetHeading - c.heading;
+  while (diff > Math.PI) diff -= TAU;
+  while (diff < -Math.PI) diff += TAU;
+  c.heading += diff * Math.min(1, dt * 7);
+  c.mood = clamp(c.mood + (66 - c.mood) * 0.015 * dt, 15, 100);
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} c
+ */
+function sendHome(state, c) {
+  const q = resolveObstacles(PLAZA.x + 2.2, PLAZA.z + 1.8, 0.55, obstaclesFor(state.eraIndex));
+  c.skyIsle = -1;
+  c.x = q.x;
+  c.z = q.z;
+  c.y = groundHeight(c.x, c.z);
+  c.lastX = c.x;
+  c.lastZ = c.z;
+  c.tx = c.x;
+  c.tz = c.z;
+  c.moving = false;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>|null} c
+ * @param {boolean} on
+ */
+export function setPlayer(state, c, on) {
+  if (!c) return;
+  c.state = on ? 'player' : 'ai';
+  if (on) {
+    c.skyIsle = -1;
+    c.y = groundHeight(c.x, c.z);
+  } else {
+    if (c.skyIsle >= 0) sendHome(state, c);
+    c.routine = '';
+    c.wait = 0;
+    c.tx = c.x;
+    c.tz = c.z;
+  }
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} c
+ * @param {number} dirX
+ * @param {number} dirZ
+ * @param {number} dt
+ * @param {number} [speed]
+ */
+export function movePlayer(state, c, dirX, dirZ, dt, speed = MOVE_SPEED) {
+  const len = Math.hypot(dirX, dirZ);
+  if (len < 0.01 || !c) return false;
+  dirX /= len;
+  dirZ /= len;
+  const nx = c.x + dirX * speed * dt;
+  const nz = c.z + dirZ * speed * dt;
+  if (c.skyIsle >= 0) {
+    const pose = poseOf(c.skyIsle, state.skyBlend, state.elapsed);
+    if (!pose) return false;
+    const q = skyClampToIsland(c.skyIsle, nx, nz, 1.8, pose);
+    c.x = q.x;
+    c.z = q.z;
+    c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
+  } else {
+    const p = resolveObstacles(nx, nz, 0.42, obstaclesFor(state.eraIndex));
+    const q = clampToIsland(p.x, p.z, 2.2);
+    c.x = q.x;
+    c.z = q.z;
+    c.y = groundHeight(c.x, c.z);
+  }
+  c.lastX = c.x;
+  c.lastZ = c.z;
+  c.heading = Math.atan2(dirX, dirZ);
+  c.targetHeading = c.heading;
+  return true;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ * @param {{ mood?: number }} [opts]
+ */
+export function applyArea(state, x, z, radius, opts = {}) {
+  let count = 0;
+  for (const c of state.citizens) {
+    if (c.skyIsle >= 0) continue;
+    if (Math.hypot(c.x - x, c.z - z) <= radius) {
+      if (opts.mood) c.mood = clamp(c.mood + opts.mood, 5, 100);
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ */
+export function strikeAt(state, x, z, radius) {
+  /** @type {Record<string, any>[]} */
+  const killed = [];
+  for (let i = state.citizens.length - 1; i >= 0; i--) {
+    const c = state.citizens[i];
+    if (c.skyIsle >= 0) continue;
+    const d = Math.hypot(c.x - x, c.z - z);
+    if (d <= radius) {
+      killed.push(c);
+      state.citizens.splice(i, 1);
+    } else if (d <= radius * 2.6 && c.state !== 'player') {
+      c.mood = clamp(c.mood - 28, 5, 100);
+    }
+  }
+  return killed;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} c
+ */
+export function talk(state, c) {
+  let best = null;
+  let bd = 3.6;
+  for (const o of state.citizens) {
+    if (o === c || o.skyIsle !== c.skyIsle) continue;
+    const d = Math.hypot(o.x - c.x, o.z - c.z);
+    if (d < bd) {
+      bd = d;
+      best = o;
+    }
+  }
+  if (!best) return null;
+  best.mood = clamp(best.mood + 15, 5, 100);
+  c.mood = clamp(c.mood + 8, 5, 100);
+  return best;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} [maxDist]
+ */
+export function nearestBloom(state, x, z, maxDist = 3.0) {
+  let best = -1;
+  let bd = maxDist;
+  state.blooms.forEach((b, i) => {
+    if (!b.active) return;
+    const d = Math.hypot(b.x - x, b.z - z);
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/**
+ * @param {Record<string, any>} c
+ * @param {number} dt
+ */
+function present(c, dt) {
+  const moved = Math.hypot(c.x - c.lastX, c.z - c.lastZ);
+  c.moving = moved > 0.002;
+  c.phase += c.moving ? moved * 4.2 : dt * 0.6;
+  c.lastX = c.x;
+  c.lastZ = c.z;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} dt
+ * @param {import('./commands.js').SimEvent[]} events
+ */
+export function stepCitizens(state, dt, events) {
+  const rng = { s: state.citizenRng | 0 };
+  const hour = state.tod * 24;
+  const sleeping = hour < 6.0 || hour > 20.8;
+  const phase = sleeping ? 'sleep' : (hour >= 17.2 ? 'leisure' : 'work');
+  for (const c of state.citizens) {
+    if (c.state === 'ai') updateAI(state, rng, c, dt, phase);
+  }
+  state.spawnTimer -= dt;
+  const canGrow = state.phase === 'playing' && state.food > 18;
+  if (canGrow && state.citizens.length < targetPopulation(state.eraIndex) && state.spawnTimer <= 0) {
+    const c = makeCitizen(state, rng, {
+      near: {
+        x: PLAZA.x + (rngNext(rng) - 0.5) * 10,
+        z: PLAZA.z + (rngNext(rng) - 0.5) * 10,
+      },
+      spread: 12.5,
+    });
+    c.role = pickRole(state.citizens.length, state.eraIndex);
+    c.status = 'A new life awakens';
+    c.routine = '';
+    state.spawnTimer = 5.0 + rngNext(rng) * 3.5;
+    events.push({
+      type: 'birth',
+      name: c.name,
+      role: c.role,
+      eraName: ERAS[state.eraIndex].name,
+    });
+  }
+  for (const c of state.citizens) present(c, dt);
+  state.citizenRng = rng.s;
+}

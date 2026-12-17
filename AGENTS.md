@@ -8,7 +8,7 @@ This file is the working agreement for anyone changing the repository. The verif
 
 `sim/` must never import `three` (or any Three.js build) and must never touch the DOM: no `document`, no `window`, no `canvas`. The rendering layer reads simulation state and draws it.
 
-`sim/` is the pure rules module. Stage 1 holds the seeded generator, terrain queries, the copied constants, the serializable clock state, and command validation. Citizen AI, powers, blooms, and sky-isle poses still live in `src/main.js`, `src/world.js`, `src/citizens.js`, and `src/fx.js`, and the sky-isle walk still reads live Three.js transforms. Later Phase 1 stages move one system at a time. Do not do that by rewriting `src/main.js` in place.
+`sim/` owns the rules: the seeded generator, terrain, the clock, citizens, powers, blooms, sky-isle poses, and validated commands. `src/main.js`, `src/world.js`, `src/citizens.js`, and `src/fx.js` render that state and turn keys, taps, and gestures into commands. Sky walking reads sim poses, not live `THREE.Group` transforms.
 
 `shim/` is the in-repo stand-in for an external `aura-kit` package. The import map in `index.html` points `aura-kit` at `shim/kit.js` and `aura-kit/media.js` at `shim/media.js`. Simulation code does not call the shim.
 
@@ -24,7 +24,7 @@ GitHub Pages serves the repository root on `main` with no build, so the files th
 
 Simulation code uses a seeded RNG only, and a fixed time step of `1/60` second (the step named in the architecture audit, matching the 60 Hz assumption already in the prototype). It does not read wall-clock time. `Date.now` and `performance.now` stay out of `sim/`. `Math.random` stays out of `sim/`.
 
-The live page is not on that accumulator yet. `tick` still passes the clamped frame delta into `stepClock` and into movement. `FIXED_DT` is `1/60`. One bloom respawn timer still uses `Math.random`. The render loop still uses `requestAnimationFrame` to draw. A later stage may only step the simulation by draining an accumulator at the fixed `dt`. Input code in the view may use `performance.now` to decide whether a gesture is a tap; that decision becomes a command, or no command. Awaken the World is the `{type:'begin'}` command. The other actions still call the existing view functions.
+The live page drains a fixed-step accumulator. `FIXED_DT` is `1/60`. Each frame clamps its delta at `0.25` seconds, then calls `stepSim` once per step. The render loop still uses `requestAnimationFrame` to draw. Bloom respawn uses the citizen generator. Particle scatter in `src/fx.js` may still use `Math.random`; that is drawing, not a rule. Input code in the view may use `performance.now` to decide whether a gesture is a tap; that decision becomes a command, or no command.
 
 ## Content and commands
 

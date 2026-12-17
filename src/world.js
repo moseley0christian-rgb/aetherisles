@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { asset } from 'aura-kit/media.js';
 import { SKY_GROVE_SEED_BASE, SKY_GROVE_SEED_STRIDE, WORLD_SEED } from '../sim/constants.js';
+import { ALTAR, createLayout } from '../sim/layout.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
+import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
 
 const TAU = Math.PI * 2;
@@ -121,32 +123,12 @@ export function createWorld({ scene, renderer, phone = false }) {
   // ---------------------------------------------------------------- layout & terrain functions
   const treePos = TREE_POS;
   const plaza = PLAZA;
-  const altar = { x: -10.2, z: -3.6 };
+  const altar = ALTAR;
   const lowerY = -48;
   const PLAZA_H = rawHeight(plaza.x, plaza.z);
   const TREE_H = rawHeight(treePos.x, treePos.z);
-  const riverPts = [[39, -90], [39.2, -66], [42.5, -42], [34, -15], [26.5, 6], [23, 28], [17, 50], [8, 72], [1, 102]]
-    .map(([x, z]) => new THREE.Vector3(x, 0, z));
-  const riverCurve = new THREE.CatmullRomCurve3(riverPts, false, 'catmullrom', 0.5);
-  const riverLine = riverCurve.getSpacedPoints(112).map((p) => ({ x: p.x, z: p.z }));
-  function riverFrame(i) {
-    const a = riverLine[Math.max(0, i - 1)], b = riverLine[Math.min(riverLine.length - 1, i + 1)];
-    const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz) || 1;
-    return { tx: tx / l, tz: tz / l, nx: -tz / l, nz: tx / l };
-  }
-  function distToRiver(x, z) {
-    let m = 1e9;
-    for (let i = 0; i < riverLine.length; i += 2) {
-      const dx = riverLine[i].x - x, dz = riverLine[i].z - z;
-      const d = dx * dx + dz * dz; if (d < m) m = d;
-    }
-    return Math.sqrt(m);
-  }
-  const riverHalfW = (i) => 2.35 + 0.62 * Math.sin(i * 0.21 + 0.4);
-  let bridgeIdx = 0;
-  for (let i = 0; i < riverLine.length; i++) if (Math.abs(riverLine[i].z - 31) < Math.abs(riverLine[bridgeIdx].z - 31)) bridgeIdx = i;
-  const bFrame = riverFrame(bridgeIdx);
-  const bridge = { x: riverLine[bridgeIdx].x, z: riverLine[bridgeIdx].z, nx: bFrame.nx, nz: bFrame.nz, tx: bFrame.tx, tz: bFrame.tz };
+  const riverLine = RIVER_LINE;
+  const bridge = BRIDGE;
   // ---------------------------------------------------------------- textures & core materials
   const groundTex = makeGroundFallback();
   const canopyTex = makeCanopyFallback();
@@ -1305,6 +1287,12 @@ export function createWorld({ scene, renderer, phone = false }) {
     wfMat.uniforms.uTime.value = elapsed; wfMat.uniforms.uNight.value = night;
     altarCrystal.position.y = groundHeight(altar.x, altar.z) + 2.55 + Math.sin(elapsed * 1.5) * 0.18;
     altarCrystal.rotation.y = elapsed * 0.6;
+    if (st.blooms) {
+      for (let i = 0; i < blooms.length; i++) {
+        const active = !!(st.blooms[i] && st.blooms[i].active);
+        if (blooms[i] && active !== blooms[i].active) setBloomActive(i, active);
+      }
+    }
     for (let i = 0; i < blooms.length; i++) if (blooms[i].active) {
       dummy.position.set(blooms[i].x, blooms[i].y + 1.28 + Math.sin(elapsed * 2 + i) * 0.08, blooms[i].z);
       dummy.rotation.set(0, elapsed * 1.2 + i, 0); dummy.scale.set(0.3, 0.42, 0.3); dummy.updateMatrix();
@@ -1312,14 +1300,24 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
     bloomOrb.instanceMatrix.needsUpdate = true;
     cloudMesh.rotation.y = elapsed * 0.0035;
-      if (skyOpen) skyBlend = Math.min(1, skyBlend + dt / 4.2);
+    if (typeof st.skyBlend === 'number') {
+      skyBlend = st.skyBlend;
+      skyOpen = !!st.skyOpen;
+    } else if (skyOpen) skyBlend = Math.min(1, skyBlend + dt / 4.2);
     env.skyBlend = skyBlend;
     const ease = 1 - Math.pow(1 - skyBlend, 3);
-    islands.forEach((g) => {
+    islands.forEach((g, i) => {
       const def = g.userData.def;
+      const pose = st.skyPoses && st.skyPoses[i];
+      if (pose) {
+        g.position.set(pose.x, pose.y, pose.z);
+        g.scale.setScalar(pose.scale);
+        g.rotation.y = pose.yaw;
+      } else {
         g.position.set(def.x, def.y + (1 - ease) * 58 + Math.sin(elapsed * 0.5 + def.phase) * 0.45 * ease, def.z);
-      g.scale.setScalar(0.72 + 0.28 * ease);
-      g.rotation.y = def.phase + elapsed * def.rotSpeed * (0.2 + 0.8 * ease);
+        g.scale.setScalar(0.72 + 0.28 * ease);
+        g.rotation.y = def.phase + elapsed * def.rotSpeed * (0.2 + 0.8 * ease);
+      }
         if (def.capMat) def.capMat.emissiveIntensity = 0.26 + night * 0.8;
         if (def.pondMat) def.pondMat.emissiveIntensity = 0.55 + night * 1.1;
         if (def.shrineMat) def.shrineMat.emissiveIntensity = 1.9 + night * 2.4 + 0.35 * Math.sin(elapsed * 2.2 + def.phase);
@@ -1382,6 +1380,20 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
     function skyPadWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.padLocal.x, d.padLocal.z) : { x: 0, y: 0, z: 0 }; }
     function skyShrineWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.shrineLocal.x, d.shrineLocal.z) : { x: 0, y: 0, z: 0 }; }
+  const layout = createLayout();
+  const layoutPairs = [['buildings', buildings, layout.buildings], ['blooms', blooms, layout.blooms], ['forest', forestSpots, layout.forestSpots], ['fields', fields, layout.fields]];
+  for (const [name, view, simList] of layoutPairs) {
+    if (view.length !== simList.length) {
+      console.error('sim layout ' + name + ' count diverged');
+      break;
+    }
+    for (let i = 0; i < view.length; i++) {
+      if (view[i].x !== simList[i].x || view[i].z !== simList[i].z) {
+        console.error('sim layout ' + name + ' diverged at ' + i);
+        break;
+      }
+    }
+  }
   return {
     scene, sun, hemi, env, groundTex, canopyTex,
     treePos, plaza, altar, bridge, lowerY, PLAZA_H, TREE_H,
