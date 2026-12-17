@@ -2,109 +2,119 @@
 
 Working order for Aether Isles. Status here is the plan, not a promise that later phases have started.
 
-Native ES modules and JSDoc are the approved module standard through Phase 1 (`docs/decisions/0003-native-es-modules-and-jsdoc.md`). Headless-test CI is part of Phase 1, and it is not added before a `sim/` test exists.
+Native ES modules and JSDoc are the approved module standard (`docs/decisions/0003-native-es-modules-and-jsdoc.md`). Headless `node --test` CI belongs to Phase 1. The owner moved that CI up from Phase 4.
 
-**Open order.** After Phase 0, the owner chooses whether Phase 3 (6-player multiplayer) or Phase 5 (feature build-out) comes first. The names and exit criteria below stay either way. Phases 1 and 2 still finish before either of those. Phase 6 stays last.
-
-`docs/feature-inventory.md` is planned as PR #3. That pull request is docs only, and it is part of finishing Phase 0. The inventory is the input to Phase 5. Phase 1 is the extraction already described in the architecture audit. It starts when the owner approves it, after PR #3.
+**Open order.** Whether Phase 3 runs before or after Phase 5 is an `[OWNER DECISION]` to be made after Phase 0. The other phases stay in the order below. Phase 6 starts only when the owner explicitly calls the engine transition.
 
 Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECISION]`. This roadmap does not set any.
 
-## Phase 0 — Docs and repo hygiene
+## Phase 0 — Orientation, safety net & documentation
 
-**Status:** In progress. PR #1 merged (`docs/architecture-audit.md` at `0a18bd1`). PR #2 is open for review (this roadmap, the handoff, `AGENTS.md`, `README.md`, `.gitignore`, and the three decisions). PR #3 has not started.
+**Status:** In progress. Tag `baseline-prototype-v0` and PR #1 are done. PR #2 is open for review. PR #3 has not started.
+
+**Scope:**
+
+- Baseline tag `baseline-prototype-v0` (`cb003a5`).
+- `docs/architecture-audit.md` (PR #1, merged at `0a18bd1`).
+- Repo hygiene, `AGENTS.md`, `README.md`, living docs (`docs/HANDOFF.md`, `docs/ROADMAP.md`), and ADRs 0001–0003 (PR #2).
+- `docs/feature-inventory.md` covering Lumenwild simulation and visual reference features (PR #3).
 
 **Exit criteria:**
 
-- The architecture audit is on `main` and describes tag `baseline-prototype-v0` (`cb003a5`).
-- `AGENTS.md`, `README.md`, `.gitignore`, `docs/HANDOFF.md`, `docs/ROADMAP.md`, and `docs/decisions/0001` through `0003` are on a pull request against `main`.
-- `docs/feature-inventory.md` exists (PR #3) and separates implemented rules from labels, using the audit.
-- The owner has approved starting Phase 1.
+- The baseline tag and the architecture audit are on `main`.
+- PR #2 carries the hygiene files, `AGENTS.md`, `README.md`, the living docs, and ADRs 0001–0003. It stays open until the owner reviews it.
+- `docs/feature-inventory.md` exists and covers Lumenwild simulation and visual reference features.
 - No game source, HTML, CSS, or file under `assets/` changed in Phase 0.
+- The owner has approved starting Phase 1.
 
-## Phase 1 — Simulation boundary and headless tests
+## Phase 1 — Simulation/renderer split & headless CI
 
 **Status:** Not started. Blocked on the Phase 0 exit, including owner approval.
 
-**Scope:** Section k of `docs/architecture-audit.md`. Add `sim/` beside the current page. Move pure terrain, then frozen layout data, then a serializable state object, then validated commands, then citizens, economy, and sky pose, then JSON content. Record browser goldens at a fixed `dt` of `1/60` second before the first move. Keep `index.html` playable after every stage.
-
-Headless-test CI is in this phase. Add `.github/workflows/sim.yml` when `test/sim/*.test.js` exists. The job runs `node --test`. It does not install Three.js and does not fetch unpkg.
+**Scope:** Extract the pure simulation into `sim/`. The browser renderer consumes that module, with zero gameplay regressions. Add headless `node --test` tests and GitHub Actions CI that runs those tests on every pull request. That CI was moved up from Phase 4 by owner approval. The staged move is section k of `docs/architecture-audit.md`.
 
 **Exit criteria:**
 
-- `sim/` imports neither `three` nor `aura-kit`, and it never touches `document`, `window`, or `canvas`.
-- One seeded generator. No `Math.random`, `Date.now`, `performance.now`, or `requestAnimationFrame` inside `sim/`.
-- The rules step at `1/60` second. The renderer may still use the frame clock to draw.
-- Content tables named in the audit live in JSON. State is JSON-serializable. Player input is a validated command.
-- Node tests cover terrain hashes, layout fixtures, same-seed stability, the no-input and possess/gather goldens, command rejection, and a state round-trip.
-- CI runs those tests.
-- The live page still loads on GitHub Pages from the repo root, with no build, and the current powers, citizens, and skyport still work.
+- `sim/` has zero Three.js imports and zero DOM access. It does not import `three` or `aura-kit`, and it never touches `document`, `window`, or `canvas`.
+- Native ES modules and JSDoc. Seeded RNG only. Fixed timestep (`1/60` second, the step named in the architecture audit). No `Math.random`, `Date.now`, `performance.now`, or `requestAnimationFrame` inside `sim/`.
+- The browser renderer reads `sim/` state. Powers, citizens, and the skyport still behave as they do on `baseline-prototype-v0`. The page still loads on GitHub Pages from the repo root, with no build.
+- Headless tests run with `node --test`.
+- GitHub Actions runs those headless tests on every pull request. The job does not install Three.js and does not fetch unpkg.
 - Open rule values that are not already in the prototype are marked `[OWNER DECISION]`.
 
-## Phase 2 — The page only draws
+## Phase 2 — Specs, tests & backlog
 
 **Status:** Not started.
 
-**Scope:** Finish the split the extraction aims at. `src/main.js` accumulates frame time, steps `sim/` zero or more times at `1/60`, then draws the camera, world, citizens, effects, and HUD. `src/world.js` and `src/citizens.js` remain as the view. Sky pose is data on the sim state, copied onto meshes after the step. Meteor impact is sim time, and the view plays the rock when the sim says the impact happened.
+**Scope:**
+
+- One-page system specs under `docs/systems/`. Open balance values are marked `[OWNER DECISION]`.
+- Automated world-health headless tests: population, economy, climate, and war stability over long runs.
+- A structured GitHub issues backlog.
 
 **Exit criteria:**
 
-- A Node step matches the browser goldens, including the skyport script.
-- No rule write remains in the view. The view reads state.
-- Keys, taps, and `performance.now` stay in the view and produce a command or produce nothing.
-- GitHub Pages still serves source files. The controls in `README.md` still match the page.
-- `assets/` is unchanged.
+- Each specified system has a one-page spec in `docs/systems/`.
+- Headless tests run long seeded simulations and check population, economy, climate, and war stability. Thresholds that are not already decided are `[OWNER DECISION]`.
+- The backlog is a structured set of GitHub issues drawn from the specs and `docs/feature-inventory.md`.
+- The playable page still loads. Phase 1 CI still runs on every pull request.
 
-## Phase 3 — Six-player persistent multiplayer
+## Phase 3 — Persistent multiplayer server (max 6 players)
 
-**Status:** Not started. Whether this phase runs before or after Phase 5 is an owner decision after Phase 0.
+**Status:** Not started. Whether this phase runs before or after Phase 5 is an `[OWNER DECISION]` to be made after Phase 0.
 
-**Scope:** `docs/decisions/0001-prototype-scope-and-6-player-cap.md`. Persistent online play for personal use, capped at 6 players. One authoritative simulation. Each player submits the same validated commands the single-player page uses. No MMO-scale infrastructure: no shard layer, no matchmaking service, no design for a large concurrent population.
-
-Hosting, accounts, and the transport are `[OWNER DECISION]` before implementation starts. This roadmap does not pick them.
+**Scope:** `docs/decisions/0001-prototype-scope-and-6-player-cap.md`. A single Node process. SQLite for local and server persistence, including autosave. A WebSocket server runs the exact same `sim/` module the browser uses. Reconnect, lobby, and world persistence are in scope. No MMO-scale infrastructure: no shards, no matchmaking service, no design for a large concurrent population. The cap is 6 players.
 
 **Exit criteria:**
 
 - At most six players share one running sim. A seventh is refused.
-- The world persists between sessions for that group.
-- Commands are validated before they touch state. Two runs with the same seed and the same command list match.
+- One Node process hosts the WebSocket server and the SQLite database, with autosave. Database files stay out of git.
+- The server imports the same `sim/` the browser uses.
+- A player can reconnect, pass through the lobby, and return to the persisted world.
 - The single-player page still runs.
 - No new balance numbers without `[OWNER DECISION]`.
 
-## Phase 4 — Local persistence
+## Phase 4 — Repo & automation
 
-**Status:** Not started. This phase sits between multiplayer and feature build-out in the numbering; it does not decide which of those two comes first. A save is useful to either.
+**Status:** Not started. Headless-test CI already belongs to Phase 1.
 
-**Scope:** Save and load the JSON-serializable sim state on the player’s machine. Files stay in `saves/` (gitignored). No secrets in the payload. The format of anything beyond the sim state object is `[OWNER DECISION]`.
+**Scope:**
+
+- Repository description and topics.
+- A staging / preview deployment workflow.
+- SQLite backup and restore tooling.
+- CI and branch-protection polish.
 
 **Exit criteria:**
 
-- A save round-trips through `JSON.parse` / `JSON.stringify`, then one further step matches a step from the unsaved state.
-- Nothing under `saves/`, `backups/`, or `.env*` is committed.
-- The page still plays without a save file present.
+- The GitHub repository description and topics match the project.
+- A pull request can be previewed without publishing `main` to the live GitHub Pages site. Merging to `main` still requires owner approval.
+- SQLite backups can be taken and restored. Backup files stay in `backups/` and out of git.
+- CI and branch protection match `AGENTS.md`: pull requests run the headless tests, and the working path is a branch and a pull request.
 
 ## Phase 5 — Feature build-out
 
-**Status:** Not started. Whether this phase runs before or after Phase 3 is an owner decision after Phase 0. The work itself comes from `docs/feature-inventory.md` (PR #3), not from this roadmap.
+**Status:** Not started. Whether this phase runs before or after Phase 3 is an `[OWNER DECISION]` to be made after Phase 0.
 
-**Scope:** Implement inventory items one at a time on top of `sim/`. Each item has a test and leaves the game playable. Labels the audit already called out — ageing, callings as an economy, armies, coin, technology objects, sky-isle citizens — stay labels until the inventory and the owner promote them.
+**Scope:** Implement prioritized features from `docs/feature-inventory.md`, including simulation logic and visuals cleanly extracted from the Lumenwild reference, in small pull requests that leave the game playable. Extraction follows `docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md`: a clean boundary and owner approval.
 
 **Exit criteria:**
 
-- Every shipped feature is listed in the inventory with its rule source, and any new number is an owner decision rather than a guess.
-- Node tests cover the new rule. The previous goldens still pass, or the inventory records an intentional golden update.
-- The page still loads. `assets/` changes only when the owner approves a new binary.
+- Each shipped feature is one small pull request, the page still plays, and the feature is listed in the inventory.
+- Lumenwild simulation logic and visuals that land here were extracted on a clean boundary with owner approval.
+- New balance numbers are `[OWNER DECISION]`.
+- Headless tests cover the new rule. Phase 1 CI still passes.
 - `docs/HANDOFF.md`, this roadmap, and `docs/decisions/` match the new status.
 
-## Phase 6 — Full engine
+## Phase 6 — Full engine transition (tentatively UE5)
 
-**Status:** Not started. Last.
+**Status:** Not started. Last. Starts only when the owner explicitly calls the transition.
 
-**Scope:** `docs/decisions/0001-prototype-scope-and-6-player-cap.md`. The web prototype exists to prove systems. The real game is a later port into a full engine. Which engine is `[OWNER DECISION]`. The port consumes the same commands and the same serializable state. It does not start while Phases 1–5 are still how the rules are being discovered.
+**Scope:** Until that call, the browser build remains the systems prototype. The tentative target engine is UE5. The port consumes the same commands and the same serializable state.
 
 **Exit criteria:**
 
-- The owner has named the engine and said the prototype rules are ready to move.
-- The engine build follows the sim’s command list and state, including the six-player cap if Phase 3 has landed.
-- The web prototype stays available until the owner says it is retired.
-- Public-repo guardrails still hold for anything copied out of another prototype (`docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md`).
+- The owner has explicitly called the transition. Until that call, no engine port is in progress.
+- After the call, the UE5 build follows `sim/`’s command list and state, including the six-player cap if Phase 3 has landed.
+- The browser prototype stays available until the owner says it is retired.
+- Public-repo guardrails still hold (`docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md`).
