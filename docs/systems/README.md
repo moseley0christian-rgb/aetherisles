@@ -1,6 +1,6 @@
 # System specs
 
-Phase 2, step 1. These pages describe the rules `sim/` runs on `main` after Stage 2 (merge `0e8a569`, [PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7)). They record the prototype observations that moved into `sim/`. They do not retune them, and they do not turn a label into a system.
+Phase 2, step 1, merged at `c4f8540` ([PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8)). These pages describe the rules `sim/` runs on `main` after Stage 2 (merge `0e8a569`, [PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7)). They record the prototype observations that moved into `sim/`. They do not retune them, and they do not turn a label into a system.
 
 A number that is not already in that code is `[OWNER DECISION]`. `docs/feature-inventory.md` holds the longer list of open decisions for later phases. `docs/architecture-audit.md` is the picture of tag `baseline-prototype-v0`, before the move. Where a spec and the current `sim/` modules disagree, the modules win.
 
@@ -14,9 +14,11 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | [Powers](powers.md) | Bless, Harvest, Meteor, Rain |
 | [Resources](resources.md) | Food, faith, mood, ages, spirit blooms |
 
-Still open in Phase 2, and not specified here:
+Phase 2 step 2 adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), shrine completion, and replay of the same seed and command stream. They do not retune `sim/`.
 
-- Long-run world-health tests for population, economy, climate, and war. Thresholds that are not already in the prototype are `[OWNER DECISION]`.
+Still open in Phase 2:
+
+- A stable band for population, economy, climate, or war. The tests use the caps already in `sim/`. A tighter band is `[OWNER DECISION]`. There is no army and no battle, so war has no threshold to lock.
 - The GitHub issues backlog drawn from these specs and `docs/feature-inventory.md`.
 
 Phase 3 (six-player server) and Phase 5 (feature build-out) are named in each spec only as the boundary of today’s rules. Which of those two phases runs first is an `[OWNER DECISION]` (`docs/ROADMAP.md`).

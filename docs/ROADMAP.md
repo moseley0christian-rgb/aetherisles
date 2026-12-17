@@ -44,12 +44,12 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 2 — Specs, tests & backlog
 
-**Status:** In progress. Step 1 is [PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open for review, not merged. Open balance values in those pages are `[OWNER DECISION]`. The pages name Phase 3 and Phase 5 extensions and do not design them.
+**Status:** In progress. Step 1 merged at `c4f8540` ([PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8)): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open balance values in those pages are `[OWNER DECISION]`. Step 2 is this pull request: headless world-health tests. They check those documented invariants over two simulated minutes and more than one seed. They do not add a stable-band threshold. The GitHub issues backlog is not started.
 
 **Scope:**
 
-- One-page system specs under `docs/systems/`. Step 1, the implemented rules, is written. Open balance values are marked `[OWNER DECISION]`.
-- Automated world-health headless tests: population, economy, climate, and war stability over long runs. Not started.
+- One-page system specs under `docs/systems/`. Step 1, the implemented rules, is on `main`. Open balance values are marked `[OWNER DECISION]`.
+- Automated world-health headless tests over long seeded runs. Step 2 locks finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and sky release, shrine completion, and replay. A stable band for population, economy, climate, or war remains `[OWNER DECISION]`. There is no war system.
 - A structured GitHub issues backlog drawn from the specs and `docs/feature-inventory.md`. Not started.
 
 **Exit criteria:**
