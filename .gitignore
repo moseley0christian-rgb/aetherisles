@@ -1,0 +1,27 @@
+# Secrets and local configuration
+.env
+.env.*
+
+# Local databases, saves, and backups
+*.db
+*.sqlite
+*.sqlite3
+saves/
+backups/
+
+# Dependencies
+node_modules/
+
+# OS and editor temp files
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+*.swn
+*.tmp
+.#*
+\#*#
+.idea/
+*.sublime-workspace
+*.sublime-project
