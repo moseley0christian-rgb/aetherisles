@@ -1,20 +1,12 @@
 import * as THREE from 'three';
 import { asset } from 'aura-kit/media.js';
+import { SKY_GROVE_SEED_BASE, SKY_GROVE_SEED_STRIDE, WORLD_SEED } from '../sim/constants.js';
+import { clamp, lerp, sstep } from '../sim/math.js';
+import { mulberry32 } from '../sim/rng.js';
+import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
 
 const TAU = Math.PI * 2;
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const col = (hex) => new THREE.Color(hex);
-
-export function mulberry32(a) {
-  return function () {
-    a |= 0; a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 59), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function canvasTex(size, draw) {
   const c = document.createElement('canvas');
@@ -123,43 +115,16 @@ function makeCloudTexture() {
 }
 
 export function createWorld({ scene, renderer, phone = false }) {
-  const rng = mulberry32(90210);
+  const rng = mulberry32(WORLD_SEED);
   const dummy = new THREE.Object3D();
   const maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
   // ---------------------------------------------------------------- layout & terrain functions
-  const treePos = { x: -11, z: -9 };
-  const plaza = { x: 5, z: 7 };
+  const treePos = TREE_POS;
+  const plaza = PLAZA;
   const altar = { x: -10.2, z: -3.6 };
   const lowerY = -48;
-  function rawHeight(x, z) {
-    const r = Math.hypot(x, z);
-    const base = 1.45 + 2.1 * Math.pow(clamp(1 - r / 108, 0, 1), 1.15);
-    const hills = 1.0 * Math.sin(x * 0.052 + 0.7) * Math.cos(z * 0.046 - 0.4) + 0.52 * Math.sin((x + z) * 0.082 + 1.3);
-    return base + hills;
-  }
   const PLAZA_H = rawHeight(plaza.x, plaza.z);
   const TREE_H = rawHeight(treePos.x, treePos.z);
-  function radiusAt(theta) {
-    return 92.0 + 6.2 * Math.sin(3 * theta + 0.6) + 3.3 * Math.sin(5 * theta + 1.7) + 2.0 * Math.cos(7 * theta);
-  }
-  function groundHeight(x, z) {
-    let h = rawHeight(x, z);
-    const dp = Math.hypot(x - plaza.x, z - plaza.z);
-    h = lerp(h, PLAZA_H, 1 - sstep(7.0, 11.5, dp));
-    const dt = Math.hypot(x - treePos.x, z - treePos.z);
-    h = lerp(h, TREE_H, (1 - sstep(8.0, 12.5, dt)) * 0.92);
-    const r = Math.hypot(x, z);
-    const rr = radiusAt(Math.atan2(z, x));
-    const rim = sstep(0.86, 1.02, r / rr);
-    return lerp(h, 0.55, rim * 0.8);
-  }
-  function clampToIsland(x, z, margin = 1.5) {
-    const r = Math.hypot(x, z);
-    if (r < 1e-4) return { x, z };
-    const R = Math.max(4, radiusAt(Math.atan2(z, x)) - margin);
-    if (r <= R) return { x, z };
-    return { x: (x / r) * R, z: (z / r) * R };
-  }
   const riverPts = [[39, -90], [39.2, -66], [42.5, -42], [34, -15], [26.5, 6], [23, 28], [17, 50], [8, 72], [1, 102]]
     .map(([x, z]) => new THREE.Vector3(x, 0, z));
   const riverCurve = new THREE.CatmullRomCurve3(riverPts, false, 'catmullrom', 0.5);
@@ -1092,7 +1057,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     const under = new THREE.Mesh(islandUnderGeo, underM); under.scale.set(def.r, def.r, def.r); g.add(under);
     const capMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: col(def.topB), emissive: def.accent, emissiveMap: canopyTex, emissiveIntensity: 0.35, roughness: 0.8 });
       def.capMat = capMat;
-      const iRng = mulberry32(1337 + di * 97);
+      const iRng = mulberry32(SKY_GROVE_SEED_BASE + di * SKY_GROVE_SEED_STRIDE);
       // giant ancestor tree
       const tl = def.treeLocal, tY = topYLocal(def, tl.x, tl.z);
       const thT = def.r * 0.34, trT = def.r * 0.035;

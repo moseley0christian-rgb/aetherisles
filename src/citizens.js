@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mulberry32 } from './world.js';
+import { mulberry32 } from '../sim/rng.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));

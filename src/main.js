@@ -4,32 +4,15 @@ import { createAudio } from 'aura-kit/media.js';
 import { createWorld } from './world.js';
 import { createCitizens } from './citizens.js';
 import { createFX } from './fx.js';
+import { CARRY_MAX, CITIZEN_SEED, ERAS, POWER_LIST, POWERS } from '../sim/constants.js';
+import { applyCommand } from '../sim/commands.js';
+import { applyProgress, stepClock } from '../sim/clock.js';
+import { createInitialState } from '../sim/state.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const AS = window.AuraSlice || (window.AuraSlice = { expose() {}, exposeAction() {}, state: { get: async () => ({ value: null }), set: async () => {}, delete: async () => {} } });
 
-const ERAS = [
-    { name: 'Stone', sub: 'Fire, shelter & foraging', need: 5.2 },
-    { name: 'Neolithic', sub: 'Farming & the first village', need: 6.4 },
-    { name: 'Bronze', sub: 'Metalwork & the sky opens', need: 7.8 },
-    { name: 'Iron', sub: 'Roads, coin & larger armies', need: 9.2 },
-    { name: 'Classical', sub: 'Philosophy & great wonders', need: 10.6 },
-    { name: 'Medieval', sub: 'Castles & cathedral spires', need: 12.0 },
-    { name: 'Renaissance', sub: 'Science & navigation', need: 13.6 },
-    { name: 'Industrial', sub: 'Steam, steel & smokestacks', need: 15.4 },
-    { name: 'Sky Mastery', sub: 'Lift crystals & sky galleons', need: 17.4 },
-    { name: 'Modern', sub: 'Electricity & flight', need: 19.6 },
-    { name: 'Future', sub: 'Arcologies & living stars', need: 24.0 },
-];
-  const DAY_LENGTH = 170;
-const POWER_LIST = ['bless', 'harvest', 'meteor', 'rain'];
-const POWERS = {
-    bless: { label: 'Bless', cd: 4.2, hint: 'Blessing armed — tap the world to lift spirits, faith and progress' },
-    harvest: { label: 'Harvest', cd: 5.5, hint: 'Harvest armed — tap the fields to fill the granaries' },
-    meteor: { label: 'Meteor', cd: 7.0, hint: 'Meteor armed — tap the world to call down a star' },
-    rain: { label: 'Rain', cd: 9.0, hint: 'Rain armed — tap the world to send gentle rain' },
-};
 const touchDevice = (() => { try { return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 520; } catch (e) { return window.innerWidth < 520; } })();
 
 // ---------------------------------------------------------------- scene
@@ -46,7 +29,7 @@ camera.near = 0.25; camera.far = 950;
 
 const world = createWorld({ scene, renderer, phone: touchDevice });
 world.refreshEra(0);
-const citizens = createCitizens({ world, scene, seed: 7 });
+const citizens = createCitizens({ world, scene, seed: CITIZEN_SEED });
 const fx = createFX({ scene, camera, world, phone: touchDevice });
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
@@ -63,21 +46,21 @@ const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
 
 // ---------------------------------------------------------------- state
-let state = 'intro';
-let eraIndex = 0, progress = 0.08, faith = 54, food = 68, carried = 0;
-let tod = 0.405, day = 1;
-let skyOpen = false;
-  let skyShrines = [false, false, false, false];
-  let skyShrineCount = 0, pilgrimDone = false;
-  let eraMilestones = [false, false, false];
-  const CARRY_MAX = 12;
-let mode = 'god';
+const boot = createInitialState();
+let state = boot.phase;
+let eraIndex = boot.eraIndex, progress = boot.progress, faith = boot.faith, food = boot.food, carried = boot.carried;
+let tod = boot.tod, day = boot.day;
+let skyOpen = boot.skyOpen;
+let skyShrines = boot.skyShrines.slice();
+let skyShrineCount = boot.skyShrineCount, pilgrimDone = boot.pilgrimDone;
+let eraMilestones = boot.eraMilestones.slice();
+let mode = boot.mode;
 let selected = null, possessed = null;
-let armedPower = null;
-const cooldowns = { bless: 0, harvest: 0, meteor: 0, rain: 0 };
-let elapsed = 0, introTime = 0, introLeave = 0;
+let armedPower = boot.armedPower;
+const cooldowns = { bless: boot.cooldowns.bless, harvest: boot.cooldowns.harvest, meteor: boot.cooldowns.meteor, rain: boot.cooldowns.rain };
+let elapsed = boot.elapsed, introTime = 0, introLeave = 0;
 let lastEvent = 'The world sleeps before its first dawn.';
-let meteorCasts = 0, meteorImpacts = 0;
+let meteorCasts = boot.meteorCasts, meteorImpacts = boot.meteorImpacts;
 let flashAmt = 0, toastTime = 0, bigTime = 0;
 let audioReady = false, musicLoaded = false, musicStarted = false, audio = null, music = null;
 const sfx = {};
@@ -213,26 +196,68 @@ function openSky() {
     bigToast('The Sky Opens', 'Four floating isles descend — the northern Skyport awakens', 'sky', 4.6, 'Bronze Age');
     say('The sky opens — step into a life and walk to the Skyport to visit four new sky isles');
 }
-function advanceEra(next) {
-  if (next <= eraIndex) return;
-  eraIndex = Math.min(ERAS.length - 1, next);
-    eraMilestones = [false, false, false];
-  world.refreshEra(eraIndex);
-  citizens.onEra(eraIndex);
-  const era = ERAS[eraIndex];
-  if (eraIndex >= 2 && !skyOpen) { openSky(); return; }
-  bigToast(era.name + ' Age', era.sub, 'gold', 3.6, eraIndex === ERAS.length - 1 ? 'The far horizon' : 'A new age dawns');
-  say(era.name + ' Age begins — ' + era.sub);
+function applyEraEvent(ev) {
+  world.refreshEra(ev.eraIndex);
+  citizens.onEra(ev.eraIndex);
+  if (ev.openedSky) { openSky(); return; }
+  const far = ev.eraIndex === ERAS.length - 1;
+  bigToast(ev.name + ' Age', ev.sub, 'gold', 3.6, far ? 'The far horizon' : 'A new age dawns');
+  say(ev.name + ' Age begins — ' + ev.sub);
   flash('#ffe3ad', 0.2);
 }
+function applyMilestoneEvent(ev) {
+  if (ev.index === 0) say(ev.eraName + ' Age deepens — a quarter of the way to ' + ev.nextEraName);
+  else if (ev.index === 1) say('Halfway through the ' + ev.eraName + ' Age — the people grow restless for more');
+  else if (ev.index === 2) say('The ' + ev.eraName + ' Age nears its zenith — ' + ev.nextEraName + ' lies close');
+}
+function applyClockEvent(ev) {
+  if (ev.type === 'era') applyEraEvent(ev);
+  else if (ev.type === 'milestone') applyMilestoneEvent(ev);
+}
 function gainProgress(amount) {
-  progress += amount;
-  const last = ERAS.length - 1;
-  while (eraIndex < last && progress >= ERAS[eraIndex].need) {
-    progress -= ERAS[eraIndex].need;
-    advanceEra(eraIndex + 1);
-  }
-  if (eraIndex === last) progress = Math.min(progress, ERAS[last].need);
+  const applied = applyProgress({ progress, eraIndex, skyOpen, eraMilestones }, amount);
+  progress = applied.progress;
+  eraIndex = applied.eraIndex;
+  skyOpen = applied.skyOpen;
+  eraMilestones = applied.eraMilestones;
+  for (const ev of applied.events) applyEraEvent(ev);
+}
+function readSimState() {
+  return {
+    phase: state,
+    elapsed,
+    eraIndex,
+    progress,
+    faith,
+    food,
+    carried,
+    tod,
+    day,
+    skyOpen,
+    skyShrines: skyShrines.slice(),
+    skyShrineCount,
+    pilgrimDone,
+    eraMilestones: eraMilestones.slice(),
+    cooldowns: { bless: cooldowns.bless, harvest: cooldowns.harvest, meteor: cooldowns.meteor, rain: cooldowns.rain },
+    mode,
+    armedPower,
+    meteorCasts,
+    meteorImpacts,
+    seed: CITIZEN_SEED,
+    worldSeed: boot.worldSeed,
+  };
+}
+function writeClock(next) {
+  elapsed = next.elapsed;
+  tod = next.tod;
+  day = next.day;
+  eraIndex = next.eraIndex;
+  progress = next.progress;
+  food = next.food;
+  faith = next.faith;
+  skyOpen = next.skyOpen;
+  eraMilestones = next.eraMilestones;
+  for (const name of POWER_LIST) cooldowns[name] = next.cooldowns[name];
 }
 
 // ---------------------------------------------------------------- selection & possession
@@ -693,13 +718,18 @@ function tickOverlays(dt) {
 // ---------------------------------------------------------------- begin
 function begin() {
   if (state !== 'intro') return;
-  state = 'playing';
+  const begun = applyCommand(readSimState(), { type: 'begin' });
+  if (!begun.applied) return;
+  state = begun.state.phase;
+  elapsed = begun.state.elapsed;
+  tod = begun.state.tod;
+  day = begun.state.day;
+  introTime = 0;
   ui.intro.classList.add('is-leaving');
   introLeave = 0.75;
   ui.hud.classList.remove('is-hidden');
     cam.god.yaw = 0.55; cam.god.pitch = lastLayout.narrow ? 0.84 : 0.62; cam.god.dist = lastLayout.narrow ? 230 : 150;
     cam.god.focus.set(lastLayout.narrow ? 0 : 4, 2, lastLayout.narrow ? 6 : 4);
-  elapsed = 0; introTime = 0; tod = 0.405; day = 1;
   startMusic();
     bigToast('A Living World', 'Watch it grow. Shape its fate.', 'gold', 3.6, 'Your mortals are waking');
     say('The world awakens — mortals take up their callings, and the floating isles sleep above the clouds');
@@ -710,8 +740,8 @@ window.addEventListener('keydown', (e) => { if (state === 'intro' && (e.code ===
 // ---------------------------------------------------------------- frame loop
 function tick(rawDt) {
   const dt = clamp(rawDt || 0.016, 0.0001, 0.25);
-  elapsed += dt;
   if (state === 'intro') {
+    elapsed = stepClock(readSimState(), dt, { population: citizens.list.length, raining: false }).state.elapsed;
     introTime += dt;
     updateCamera(dt, true);
     world.update(dt, elapsed, { tod, camera });
@@ -720,24 +750,9 @@ function tick(rawDt) {
     updateHud(); tickOverlays(dt);
     return;
   }
-  tod += dt / DAY_LENGTH;
-  if (tod >= 1) { tod -= 1; day += 1; }
-  for (const k of POWER_LIST) if (cooldowns[k] > 0) cooldowns[k] = Math.max(0, cooldowns[k] - dt);
-  if (eraIndex < ERAS.length - 1) {
-      const rate = (0.0075 + (faith / 100) * 0.0065) * (1 + eraIndex * 0.02) * (1 + (skyOpen ? 0.12 : 0)) * (food < 16 ? 0.5 : 1);
-    gainProgress(rate * dt);
-      const pctNow = progressPct();
-      const nextEraName = ERAS[Math.min(ERAS.length - 1, eraIndex + 1)].name;
-      if (pctNow >= 0.25 && !eraMilestones[0]) { eraMilestones[0] = true; say(ERAS[eraIndex].name + ' Age deepens — a quarter of the way to ' + nextEraName); }
-      if (pctNow >= 0.5 && !eraMilestones[1]) { eraMilestones[1] = true; say('Halfway through the ' + ERAS[eraIndex].name + ' Age — the people grow restless for more'); }
-      if (pctNow >= 0.75 && !eraMilestones[2]) { eraMilestones[2] = true; say('The ' + ERAS[eraIndex].name + ' Age nears its zenith — ' + nextEraName + ' lies close'); }
-  } else progress = Math.min(progress + dt, ERAS[eraIndex].need);
-  const pop = citizens.list.length;
-  const raining = fx.rainTime > 0;
-    const income = (pop * 0.044 + 0.55 + eraIndex * 0.11) * (1 + (skyOpen ? 0.06 : 0)) * (raining ? 1.55 : 1);
-    const consume = pop * 0.05;
-  food = clamp(food + (income - consume) * dt, 0, 120);
-  faith = clamp(faith + (56 - faith) * 0.012 * dt + (raining ? 0.12 * dt : 0), 0, 100);
+  const stepped = stepClock(readSimState(), dt, { population: citizens.list.length, raining: fx.rainTime > 0 });
+  writeClock(stepped.state);
+  for (const ev of stepped.events) applyClockEvent(ev);
   for (const b of world.blooms) {
     if (!b.active) { b.timer -= dt; if (b.timer <= 0) { world.setBloomActive(b.id, true); fx.pickup(b.x, b.y + 1.2, b.z); } }
   }

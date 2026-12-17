@@ -15,7 +15,7 @@ This file does not change the playable page. It does not set a balance number. A
 
 **Balance.** Never invent a game-balance number (`AGENTS.md`). In the tables below, `[OWNER DECISION]` is a placeholder a later spec must keep until the owner replaces it. Phase 1 must not turn a label into a system on the way past.
 
-**Simulation boundary.** `sim/` does not exist yet. When it does, it must not import `three` or `aura-kit`, and it must not touch `document`, `window`, or `canvas`. Seeded RNG only. Fixed step of `1/60` second. No `Math.random`, `Date.now`, `performance.now`, or `requestAnimationFrame` inside `sim/`. The renderer reads simulation state and draws it. Player input becomes a validated command.
+**Simulation boundary.** Stage 1 has started `sim/` (generator, terrain, clock, commands). The boundary still holds for the rest of the move: `sim/` must not import `three` or `aura-kit`, and it must not touch `document`, `window`, or `canvas`. Seeded RNG only. Fixed step of `1/60` second. No `Math.random`, `Date.now`, `performance.now`, or `requestAnimationFrame` inside `sim/`. The renderer reads simulation state and draws it. Player input becomes a validated command.
 
 ## 1. Baseline prototype audit summary
 
