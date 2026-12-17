@@ -29,7 +29,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 1 — Simulation/renderer split & headless CI
 
-**Status:** In progress. Stage 1 merged at `e7b69d6` ([PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5)): seeded RNG, terrain, clock, command validation, `npm test`, and `.github/workflows/sim.yml`. [PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7) moves citizens, powers, blooms, and sky-isle poses into `sim/` and steps the page at `1/60`. It is open for review and not merged. PR #6 is a separate docs note that Stage 1 merged. JSON content tables are still in the JS modules.
+**Status:** Stage 1 and Stage 2 are on `main`. Stage 1 merged at `e7b69d6` ([PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5)): seeded RNG, terrain, clock, command validation, `npm test`, and `.github/workflows/sim.yml`. Stage 2 merged at `0e8a569` ([PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7)): citizens, powers, blooms, and sky-isle poses live in `sim/`, and the page steps at `1/60`. PR #6 closed without merging. JSON content tables (audit stage 6) are still in the JS modules. The Stage 0 browser goldens are still open. Those two leftovers are not Phase 2.
 
 **Scope:** Extract the pure simulation into `sim/`. The browser renderer consumes that module, with zero gameplay regressions. Add headless `node --test` tests and GitHub Actions CI that runs those tests on every pull request. That CI was moved up from Phase 4 by owner approval. The staged move is section k of `docs/architecture-audit.md`. Stage 1 is the foundation. Later stages each stay a small pull request.
 
@@ -44,13 +44,13 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 2 — Specs, tests & backlog
 
-**Status:** Not started.
+**Status:** In progress. Step 1 is [PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open for review, not merged. Open balance values in those pages are `[OWNER DECISION]`. The pages name Phase 3 and Phase 5 extensions and do not design them.
 
 **Scope:**
 
-- One-page system specs under `docs/systems/`. Open balance values are marked `[OWNER DECISION]`.
-- Automated world-health headless tests: population, economy, climate, and war stability over long runs.
-- A structured GitHub issues backlog.
+- One-page system specs under `docs/systems/`. Step 1, the implemented rules, is written. Open balance values are marked `[OWNER DECISION]`.
+- Automated world-health headless tests: population, economy, climate, and war stability over long runs. Not started.
+- A structured GitHub issues backlog drawn from the specs and `docs/feature-inventory.md`. Not started.
 
 **Exit criteria:**
 

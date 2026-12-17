@@ -1,0 +1,77 @@
+# Simulation loop, clock, commands, and invariants
+
+`sim/step.js` advances one JSON state. `sim/clock.js` advances the day, cooldowns, age, food, and faith. `sim/commands.js` validates player actions and applies the ones the current phase and mode allow. `sim/state.js` builds the boot state. `sim/rng.js` is the only random source.
+
+## Invariants
+
+- The fixed step is `FIXED_DT` = `1/60` second of simulation time. `sim/` does not read wall-clock time. `Math.random`, `Date.now`, `performance.now`, and `requestAnimationFrame` stay out of `sim/`.
+- One in-game day is `DAY_LENGTH` = 170 seconds of simulation time. At `1/60`, that is 10,200 steps. Changing `DAY_LENGTH` is `[OWNER DECISION]`.
+- The same seed, the same commands, the same step count, and the same `dt` produce the same JSON state (`simulate` in `sim/step.js`).
+- State round-trips through `JSON.parse(JSON.stringify(state))`. The citizen generator resumes from the integer `citizenRng`. Layout is not stored on the state. `createLayout()` rebuilds it from `WORLD_SEED` (`90210`).
+- `state.seed` is the citizen seed the boot recorded (`CITIZEN_SEED` = `7` unless the caller passes another). Steps draw from `citizenRng`, which starts equal to that seed and then advances. `state.worldSeed` records `90210`. The layout cache keys off the constant, so writing a different `worldSeed` onto the state does not move houses.
+- Unknown command types and non-finite coordinates are rejected. The state object is returned unchanged.
+- Content tables (ages, powers, roles, sites, island definitions) still live in the JS modules. Moving them to JSON is leftover Phase 1 work (audit stage 6), not a new rule.
+
+## Boot state
+
+`createInitialState` starts in `phase: 'intro'`, `mode: 'god'`, age index 0, progress `0.08`, faith `54`, food `68`, carried `0`, time of day `0.405`, day `1`, sky closed, four shrines dark, rain timer `0`, no armed power, cooldowns at `0`. It places the seeded blooms and spawns 18 citizens. `spawnTimer` starts at `4.5`. `nextCitizenId` starts at `1`.
+
+`begin` is the only command that leaves the intro. It sets `phase` to `'playing'`, zeroes `elapsed`, and restores time of day `0.405` and day `1`. Food, faith, progress, citizens, and blooms stay as they are.
+
+While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks citizens, and still counts `spawnTimer` down. It does not advance time of day, day, cooldowns, progress, food, or faith, and it does not birth, respawn blooms, tick rain, or resolve meteors.
+
+## One step
+
+`stepSim(state, commands, dt)` splits the command list, then runs this order:
+
+1. Every `begin` command, in list order.
+2. The clock, with population = `citizens.length` and raining = `rainTime > 0` as they stand before this step’s births and before rain is decremented.
+3. For each `era` event from that clock, `onEra` reassigns callings.
+4. Every other command, in list order.
+5. Bloom respawn timers.
+6. Citizen AI, then births.
+7. Rain timer.
+8. Meteor impacts whose delay has elapsed.
+9. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
+
+`dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier. A host that wants a faster day runs more `1/60` steps. Speed control, including any pause, is Phase 5. The steps at or under the inventory’s stated ceiling of 5× are `[OWNER DECISION]`.
+
+The clock, when `phase` is `'playing'`:
+
+- `tod` increases by `dt / 170`. If `tod >= 1`, it subtracts 1 once and `day` increases by 1. A single step does not wrap a second time.
+- Each positive power cooldown decreases by `dt`, floored at 0.
+- Age progress, food, and faith use the formulas in [Resources](resources.md). On the last age (Future, index 10), progress instead increases by the raw `dt` and is capped at that age’s `need` (`24`). No further age event fires.
+- Milestone events fire when progress in the current age first crosses 25%, 50%, and 75% of that age’s `need`. Crossing into a new age clears the three flags. The same step can set them again if the leftover fill is already past a line.
+
+## Commands
+
+`validateCommand` accepts only these types. Anything else returns `unknown-type`. A non-object returns `invalid`.
+
+| Type | Fields | When it changes state |
+| --- | --- | --- |
+| `begin` | — | Only from `intro`. Starts play and resets `elapsed`, `tod`, and `day`. |
+| `move` | `dx`, `dy` finite | Only while `mode` is `'possess'`, and only when the stick length is at least `0.01`. A move in any other mode is valid and applied = false, and the same state object is returned. |
+| `tap` | `x`, `z` finite, optional `button` | `button === 2` leaves watch or possess and returns `mode` to `'god'`, clearing the possessed id. Any other tap while watching returns to `'god'` and clears `selectedId`. Taps do nothing in `'god'`, and a non-right-click tap does nothing while possessing. |
+| `pick` | `citizenId` finite | While playing and not possessing, if that citizen exists: `mode` becomes `'watch'` and `selectedId` is set. |
+| `arm` | `power` one of the four names, or `null` | While playing. The same power again, or `null`, clears `armedPower`. A different name arms it. Arming does not cast. |
+| `cast` | `power`, finite `x`, `z` | While playing, inside the isle edge, and the cooldown is at most `0.02`. See [Powers](powers.md). |
+| `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, shrine, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
+| `possess` | `citizenId` finite | While playing, if that citizen exists and is not already the possessed one. Sets `mode` to `'possess'`, clears `armedPower`, and takes that citizen out of AI. Possessing someone else first releases the previous citizen. |
+| `release` | — | While possessing. `mode` becomes `'watch'`. The citizen returns to AI. On a sky isle, release also sends them to the plaza. See [Citizens](citizens.md). |
+| `travel` | `isle` integer `-1` or `0..3` | While playing and possessing. `-1` returns to the skyport. `0..3` lands on that sky isle. The command does not check `skyOpen`. The skyport *interaction* does. |
+
+Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside the four names (`bad-power`), a travel isle other than `-1` or `0..3` (`bad-isle`).
+
+`sim/place.js` (`placeNear`, `placeAtSkyport`, `placeAtShrine`, `placeAtPad`) clones state and stands a citizen at a site. Tests and the page’s debug hooks call it directly. It is not a command, and the play path does not need it.
+
+## How the page steps
+
+`src/main.js` `tick` clamps the frame delta to `0.25` seconds, adds it to an accumulator, and caps the accumulator at `0.25`. Each frame drains `stepSim(..., 1/60)` until the accumulator is below one step. Edge commands (keys, taps, the interact button) go on the first step of that frame. A held move is sent on every step of that frame. The render loop still draws with `requestAnimationFrame`. Drawing, camera, HUD labels, and particle scatter stay in `src/`.
+
+Events (`chronicle`, `toast`, `fx`, `sound`, `flash`, `big`, `era`, `milestone`, `birth`, `began`) are data for that view. `sim/` appends them and does not draw them.
+
+## Later
+
+Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
+
+Phase 5 may add a speed control on top of this step. It does not replace `FIXED_DT` with a wall-clock read.

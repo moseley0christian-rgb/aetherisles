@@ -1,0 +1,92 @@
+# Citizens and AI
+
+`sim/citizens.js` owns the roster, the daily walk, possession, births, and meteor casualties. `sim/roles.js` is the name list and the calling tables. A calling picks a walk target and two sentences. It does not produce food, faith, items, or buildings. Food is the global formula in [Resources](resources.md).
+
+## Roster
+
+Boot spawns 18 citizens from `CITIZEN_SEED` (`7`), around the plaza. The first is id `1`, name Neyra, standing just off the plaza after obstacle resolution. Every citizen starts in state `'ai'` with `skyIsle` `-1`.
+
+`NAMES` in `sim/roles.js` has 96 entries. A new id takes `NAMES[(id − 1) mod 96]`, then `id + 11` and `id + 29` on a collision. The other rolled fields:
+
+| Field | Roll | What else writes it |
+| --- | --- | --- |
+| `age` | `floor(draw · 30 + 16)`, so 16 through 45 | Nothing. Age does not change work, birth, or death. Making age advance is `[OWNER DECISION]`. |
+| `speed` | `2.0 + draw · 1.15` | The possessed walk uses `MOVE_SPEED` `8.4` instead. Sleeping AI multiplies `speed` by `0.8`. |
+| `mood` | `64 + draw · 22` | Drifts and jumps. See [Resources](resources.md). The HUD word Spirit is this number. |
+| `home` | `12 + draw·12` from the plaza, then obstacle-resolved | The sleep target. |
+| `bodyIdx`, `skinIdx`, `cloakIdx`, `glowIdx` | Slot plus a small draw, modulo 8, 6, 7, and 5 | Indices for the view. The sim does not store colors. |
+| `social`, `phase`, `seed`, `heading` | One draw each | Presentation and facing. `social` is not a relationship. |
+
+`CITIZEN_CAP` is 96, copied from the mesh cap. Births stop at `targetPopulation(era) = min(90, 18 + era · 6)`.
+
+| Age index | Name | Birth target |
+| ---: | --- | ---: |
+| 0 | Stone | 18 |
+| 1 | Neolithic | 24 |
+| 2 | Bronze | 30 |
+| 3 | Iron | 36 |
+| 4 | Classical | 42 |
+| 5 | Medieval | 48 |
+| 6 | Renaissance | 54 |
+| 7 | Industrial | 60 |
+| 8 | Sky Mastery | 66 |
+| 9 | Modern | 72 |
+| 10 | Future | 78 |
+
+Stone’s target equals the starting roster, so Stone does not birth. The 90 ceiling is `CITIZEN_CAP − 6`. The era formula never reaches it. Replacing this cap with organic growth is Phase 5. The replacement, including any ceiling, is `[OWNER DECISION]`. These specs leave the numbers as they are.
+
+A birth runs on a playing step when `food > 18`, the roster is under the current target, and `spawnTimer <= 0`. The timer starts at `4.5` and decreases on every step, including the intro, so it can already have expired when play begins. The new citizen’s role is `pickRole(rosterLengthAfterThePush, eraIndex)`. The timer then becomes `5.0 + draw · 3.5`. The step emits a `birth` event. Low food blocks births. It does not kill. Starvation is `[OWNER DECISION]` and is not a rule.
+
+The only death is a meteor impact. `strikeAt` removes citizens on the main isle (`skyIsle < 0`) within the impact radius (`6.5`). Someone farther out, but within `6.5 · 2.6`, who is not the possessed player, loses 28 mood (clamp 5..100). If the possessed citizen dies, `mode` returns to `'god'` and the selection clears. If the watched citizen dies, the selection clears and watch returns to `'god'`. There is no army and no battle.
+
+## Callings
+
+`pickRole(index, era)` is `ROLE_SETS[min(era, 10)][index mod length]`. Boot forces the Stone list by index in spawn order. Each age crossing (`onEra`) walks the roster in current array order and reassigns every AI citizen who is still on the main isle, clears their routine, and sets `wait` to `draw · 2`. The index is the array index, so a meteor that removed someone shifts later callings at the next age. Citizens in state `'player'` or with `skyIsle >= 0` keep the role they had.
+
+The lists are the prototype’s. Duplicates are intentional (Stone has two Foragers).
+
+| Age | Callings, in index order |
+| --- | --- |
+| Stone | Forager, Forager, Hunter, Woodcutter, Herbalist, Healer, Storyteller, Mystic |
+| Neolithic | Farmer, Forager, Fisher, Woodcutter, Builder, Herder, Potter, Weaver, Healer, Storyteller |
+| Bronze | Farmer, Builder, Fisher, Miner, Smith, Priest, Weaver, Trader, Mason, Scholar, Skywatcher |
+| Iron | Farmer, Miner, Smith, Builder, Mason, Soldier, Trader, Scribe, Fisher, Carpenter, Navigator |
+| Classical | Farmer, Mason, Architect, Scholar, Priest, Artisan, Sailor, Healer, Storyteller, Engineer, Dockhand |
+| Medieval | Farmer, Smith, Soldier, Mason, Carpenter, Priest, Trader, Baker, Weaver, Scholar, Herder |
+| Renaissance | Scholar, Painter, Architect, Navigator, Merchant, Engineer, Astronomer, Artisan, Trader, Sailor, Baker, Herbalist |
+| Industrial | Engineer, Smith, Miner, Artisan, Porter, Merchant, Navigator, Scholar, Soldier, Builder, Liftwright, Scientist |
+| Sky Mastery | Skyrider, Liftwright, Starwright, Skyfarmer, Engineer, Artisan, Navigator, Scholar, Builder, Soldier, Porter, Merchant |
+| Modern | Scientist, Engineer, Skyfarmer, Skyrider, Scholar, Artisan, Architect, Navigator, Healer, Painter, Astronomer, Merchant |
+| Future | Starwright, Skyrider, Engineer, Scientist, Architect, Artisan, Scholar, Skyfarmer, Liftwright, Healer, Mystic, Painter |
+
+`ROLE_INFO` maps each name to a work-spot key plus a “going” sentence and an “at” sentence. Spot keys: `forest`, `fields`, `water`, `build`, `altar`, `plaza`, `workshop`, `market`, `mine`, `lookout`, `harbor`, `skyport`, `rim`. A builder walks to a revealed house (three tries, preferring nearer). Everyone else walks to one of the three nearest spots in that pool, with a small jitter, then obstacle-resolved. Farmers and herders use the forest until age index 1.
+
+Soldiers patrol the rim spots. Merchants “count coin” only as a sentence. There is no coin, no trade good, and no patrol that fights. Making a calling produce resources, and making coin a currency, are separate `[OWNER DECISION]`s. Subtitles that mention coin, armies, and sky galleons stay copy until those decisions.
+
+## The day
+
+The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (Deep Night through Night) are a different labeling of the same `tod` in `src/main.js`, and they are not rules.
+
+| Hour | Phase | Wait once they arrive |
+| --- | --- | --- |
+| `< 6` or `> 20.8` | sleep, target = `home` | `16 + draw · 13` seconds |
+| `>= 17.2` and `<= 20.8` | leisure, market or plaza | `7 + draw · 8` |
+| otherwise (`6` through just under `17.2`) | work, the calling’s spot | `6 + draw · 7` |
+
+Boot `tod` is `0.405`, hour `9.72`, so the intro walk is work. Time of day does not advance until `begin`.
+
+AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). Within `0.42` they wait, then pick a new target of the same phase. Facing eases toward the travel heading by `dt · 7`. Mood eases toward 66. See [Resources](resources.md). Obstacle push uses radius `0.42`, then `clampToIsland` with margin `2.4`. AI always walks the main isle. It never sets `skyIsle`.
+
+## Possession
+
+`possess` sets that citizen’s `state` to `'player'`, forces `skyIsle` to `-1`, and samples `groundHeight` at their current `x, z`. They leave the AI loop. Whether a possessed citizen should keep any of their calling is `[OWNER DECISION]`. Today the calling is suspended for as long as `state` is `'player'`.
+
+`move` normalizes `dx, dy` and steps `MOVE_SPEED` (`8.4`) times `dt`. On the main isle the point is obstacle-resolved (radius `0.42`) and clamped with margin `2.2`. On a sky isle it uses `skyClampToIsland` with margin `1.8` and `skySurfaceAt` for `y`. A stick shorter than `0.01` does not move.
+
+`release` sets `state` back to `'ai'`, clears the routine, and sets the walk target to where they stand, unless they are on a sky isle. In that case `sendHome` parks them at the plaza approach `(plaza + (2.2, 1.8))`, obstacle-resolved, with `skyIsle` `-1`. `mode` becomes `'watch'`.
+
+`pick` watches a citizen without taking them out of AI. A right-click tap (`button === 2`) or a plain tap while watching returns the camera mode to `'god'`. The camera itself is the view. Whether possession becomes first person is `[OWNER DECISION]`. The sim has no camera.
+
+## Later
+
+Phase 5’s inhabited sky isles, roads that citizens must walk, and armies are not this system. How an army is represented (a strength number, the soldier calling, or something else) is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is `[OWNER DECISION]`. Nothing here saves a citizen.

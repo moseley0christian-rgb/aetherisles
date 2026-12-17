@@ -1,0 +1,113 @@
+# Resources, ages, and spirit blooms
+
+Four numbers carry the economy, plus one carried count. Food and faith are global. Mood is per citizen, and the HUD labels it Spirit. Progress fills the current age. Spirit blooms are world objects a possessed citizen can pick up and offer. None of these is coin, and none of them is a per-citizen stock.
+
+Caps and boot values are prototype observations from `sim/constants.js` and `sim/clock.js`.
+
+| Resource | Boot | Cap | Floor |
+| --- | ---: | ---: | ---: |
+| Food | 68 | 120 | 0 |
+| Faith | 54 | 100 | 0 |
+| Progress | 0.08 | the current age `need`; Future also caps at 24 | 0, and age crossings subtract `need` |
+| Carried blooms | 0 | `CARRY_MAX` = 12 | 0 |
+| Mood | `64 + draw·22` at birth | 100 | 5 on a jump; each AI step then clamps to 15..100 |
+
+## Food and faith each playing step
+
+Population is the roster length at the start of the step, before this step’s birth. `raining` is `rainTime > 0` at the start of the step.
+
+```
+income  = (pop·0.044 + 0.55 + eraIndex·0.11) · (1 + (skyOpen ? 0.06 : 0)) · (raining ? 1.55 : 1)
+consume = pop·0.05
+food    = clamp(food + (income − consume)·dt, 0, 120)
+
+faith   = clamp(faith + (56 − faith)·0.012·dt + (raining ? 0.12·dt : 0), 0, 100)
+```
+
+Faith eases toward 56. Rain adds a flat `0.12·dt` on top of that ease. Food can fall when consumption beats income. While `food < 16`, age progress from the clock runs at half rate. While `food <= 18`, births do not run (`food > 18` is the birth line). Nobody dies because food is low. Hunger death is `[OWNER DECISION]`.
+
+Instant edits, all clamped to the caps above:
+
+| Cause | Food | Faith | Progress |
+| --- | ---: | ---: | ---: |
+| Bless | — | +8 | +0.26 |
+| Harvest | +38 | +2 | +0.10 |
+| Rain cast | — | +3 | +0.12 |
+| Meteor impact | −8 | −7 | — |
+| Offering one bloom | — | +8 | +0.50 |
+| First wake of a sky shrine | +10 | +10 | +0.85 |
+| Fourth shrine, once (`pilgrimDone`), on top of the wake row | — | +15 | +2.4 |
+
+The clock’s own progress, while the age is not Future:
+
+```
+rate = (0.0075 + (faith/100)·0.0065) · (1 + eraIndex·0.02) · (1 + (skyOpen ? 0.12 : 0)) · (food < 16 ? 0.5 : 1)
+progress += rate · dt
+```
+
+On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (powers, offerings, shrines) uses the same age-crossing loop on every age, including Future, so a large grant on Future still only fills to 24 and emits no further age.
+
+## Ages
+
+Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. They are not systems. Iron’s “coin & larger armies”, Sky Mastery’s “sky galleons”, and Future’s “arcologies” have no matching state. Which subtitle becomes a system, and in which age, is `[OWNER DECISION]`.
+
+| Index | Name | Need | Subtitle |
+| ---: | --- | ---: | --- |
+| 0 | Stone | 5.2 | Fire, shelter & foraging |
+| 1 | Neolithic | 6.4 | Farming & the first village |
+| 2 | Bronze | 7.8 | Metalwork & the sky opens |
+| 3 | Iron | 9.2 | Roads, coin & larger armies |
+| 4 | Classical | 10.6 | Philosophy & great wonders |
+| 5 | Medieval | 12.0 | Castles & cathedral spires |
+| 6 | Renaissance | 13.6 | Science & navigation |
+| 7 | Industrial | 15.4 | Steam, steel & smokestacks |
+| 8 | Sky Mastery | 17.4 | Lift crystals & sky galleons |
+| 9 | Modern | 19.6 | Electricity & flight |
+| 10 | Future | 24.0 | Arcologies & living stars |
+
+When progress reaches `need` and the age is not Future, the leftover carries into the next age, the three milestone flags reset, and an `era` event fires. The event that first reaches index 2 or later sets `skyOpen`. One grant can cross more than one age. The same step then runs `onEra` for each crossed age, in order. See [Citizens](citizens.md) and [World](world.md).
+
+Milestone events fire at 25%, 50%, and 75% of the current `need`. They are chronicle lines for the view. They do not change food, faith, or the roster.
+
+Faith does not gate powers, building, or the sky. The sky opens from the age index alone. Gating anything on faith is `[OWNER DECISION]`.
+
+## Mood
+
+Each AI step eases mood toward 66, then clamps into 15..100. A value sitting at 5 becomes 15 on the next AI step, because the clamp is applied after the small ease:
+
+```
+mood = clamp(mood + (66 − mood)·0.015·dt, 15, 100)
+```
+
+A possessed citizen skips AI, so a jump can leave them between 5 and 15 until release. Jumps themselves clamp to 5..100:
+
+| Cause | Mood |
+| --- | --- |
+| Bless, per citizen inside 14 | +24 |
+| Meteor, main-isle non-player inside `2.6 · 6.5` and outside the kill radius | −28 |
+| Talk, the other citizen / the possessed citizen | +15 / +8 |
+| Gather a bloom | +5 |
+| Offer a bloom | +12 |
+| First shrine wake / a shrine already awake | +18 / +4 |
+
+Priests do not generate mood. The Spirit bar is this field. Spirit blooms are the pickups below, not the bar.
+
+## Spirit blooms
+
+Boot copies the layout’s blooms onto the state. Seed `90210` yields 14, each `active` with timer `0`. The placer’s ceiling is 18. Positions do not move after boot.
+
+A possessed citizen on the main isle, closer than `3.1` to an active bloom, gathers it: `active` becomes false, the timer becomes `34 + draw·14` seconds (one draw from the citizen generator), carried increases by 1 up to 12, and that citizen’s mood increases by 5. At 12 carried, the bloom is still spent and the timer still starts. Carried stays 12.
+
+While playing, an inactive bloom counts the timer down by `dt`. At `0` it becomes active again and the timer clears. The intro does not respawn blooms.
+
+Within `3.8` of the altar (`−10.2, −3.6`): if carried is at least 1, one bloom is offered (faith +8, mood +12, progress +0.50). If carried is 0, the altar reports that it is waiting and the state is unchanged.
+
+Talk is the fallback on the main isle when no bloom, altar, or skyport is in range: the nearest other citizen on the same isle, at a distance strictly under `3.6`, gets the mood jump above. Sky-isle interact looks for the shrine (distance `<= 4.4`) and then the pad (distance `<= 4.2`) instead of blooms. The altar test is distance `<= 3.8`. The skyport test is distance `<= 5.2`. An interact that only reports — not possessing, an empty altar, a sleeping skyport, nothing in reach — emits chronicle and toast events and returns the same state object.
+
+There is no inventory beyond the carried count, and no purse. Trade that moves goods or coin is Phase 5. Cargo types, whether trade uses coin, and ship capacity are `[OWNER DECISION]`. The prototype has neither coin nor goods.
+
+## What these numbers are not
+
+Long-run thresholds for population, economy, climate, and war are the remaining Phase 2 tests. They are `[OWNER DECISION]` until the owner sets them. This page does not pick a “stable” band for food, faith, or the birth line.
+
+Climate in the sim is the rain timer and the time-of-day scalar. Lighting, fog, and night glow read `tod` in the view. They do not write food, faith, or progress. A new light level or a different night curve is `[OWNER DECISION]` and belongs in the renderer. `sim/` keeps the scalar.
