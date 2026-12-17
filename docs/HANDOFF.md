@@ -17,7 +17,7 @@ Current state of the public Aether Isles repository. Update this file when statu
 | PR #6 | Closed without merging. It was a docs note that PR #5 had merged. |
 | PR #7 | Merged at `0e8a569` (`0e8a56910af6ed1d8c62dbaefaac6850891be795`). Stage 2: citizens, powers, blooms, and sky poses in `sim/`. The page steps at `1/60`. |
 | Phase 1 | Stage 1 and Stage 2 are on `main`. JSON content tables (audit stage 6) and the Stage 0 browser goldens are still open. |
-| Phase 2 | In progress. Step 1 is the system specs under `docs/systems/` for the rules `sim/` already runs. World-health tests and the GitHub issues backlog are not started. |
+| Phase 2 | In progress. Step 1 is [PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8): system specs under `docs/systems/` for the rules `sim/` already runs. Open for review, not merged. World-health tests and the GitHub issues backlog are not started. |
 
 PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rules under `sim/` and changed `src/` so the page reads that state. `assets/` is untouched. This Phase 2 step is docs only.
 
@@ -34,7 +34,7 @@ PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rul
 
 ## What is next
 
-1. Owner reviews the Phase 2 step 1 pull request. Do not merge it without that review. A merge to `main` publishes GitHub Pages.
+1. Owner reviews [PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8), the Phase 2 step 1 specs. Do not merge it without that review. A merge to `main` publishes GitHub Pages.
 2. Remaining Phase 2, after that review: world-health headless tests (population, economy, climate, and war over long seeded runs; thresholds that are not already decided are `[OWNER DECISION]`), then a structured GitHub issues backlog drawn from `docs/systems/` and `docs/feature-inventory.md`.
 3. Still open from Phase 1, and not part of those two items: JSON content tables (audit stage 6) and the Stage 0 browser goldens. The headless tests lock the moved rules. They are not a recording of the old page.
 4. Phase 3 (6-player multiplayer) and Phase 5 (feature build-out) are both later. Which of those two comes first is an owner decision. See `docs/ROADMAP.md`.

@@ -44,7 +44,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 2 — Specs, tests & backlog
 
-**Status:** In progress. Step 1 is the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open balance values in those pages are `[OWNER DECISION]`. The pages name Phase 3 and Phase 5 extensions and do not design them.
+**Status:** In progress. Step 1 is [PR #8](https://github.com/moseley0christian-rgb/aetherisles/pull/8): the specs under `docs/systems/` for the systems `sim/` already runs (simulation, world, citizens, powers, resources). Open for review, not merged. Open balance values in those pages are `[OWNER DECISION]`. The pages name Phase 3 and Phase 5 extensions and do not design them.
 
 **Scope:**
 
