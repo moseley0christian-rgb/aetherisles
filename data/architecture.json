@@ -1,0 +1,54 @@
+{
+  "families": [
+    {
+      "id": "thatch",
+      "tier": 1,
+      "name": "Woven and thatch",
+      "eras": [0, 1, 2],
+      "wall": "#d7b48a",
+      "roof": "#8d6a3a",
+      "trim": "#c4a06a",
+      "glow": "#e7c48a"
+    },
+    {
+      "id": "cottage",
+      "tier": 2,
+      "name": "Timber and stone",
+      "eras": [3, 4],
+      "wall": "#e4d2b0",
+      "roof": "#8d4d3a",
+      "trim": "#b7b2a4",
+      "glow": "#f0d7a4"
+    },
+    {
+      "id": "hall",
+      "tier": 3,
+      "name": "Stone hall",
+      "eras": [5, 6],
+      "wall": "#c8c2b4",
+      "roof": "#6e3b3b",
+      "trim": "#8d7348",
+      "glow": "#e8c27a"
+    },
+    {
+      "id": "brick",
+      "tier": 4,
+      "name": "Brick and glass",
+      "eras": [7, 9],
+      "wall": "#a3543c",
+      "roof": "#3e4650",
+      "trim": "#d7c4a2",
+      "glow": "#ffc56a"
+    },
+    {
+      "id": "aether",
+      "tier": 5,
+      "name": "Aether stone",
+      "eras": [8, 10],
+      "wall": "#d5fff4",
+      "roof": "#7ee0c8",
+      "trim": "#b9fff0",
+      "glow": "#7ee0c8"
+    }
+  ]
+}

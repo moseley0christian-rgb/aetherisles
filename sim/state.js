@@ -14,6 +14,7 @@ import {
 } from './constants.js';
 import { attachSocieties } from './civs.js';
 import { spawnPopulation } from './citizens.js';
+import { attachSettlement } from './growth.js';
 import { createLayout } from './layout.js';
 import { createRng } from './rng.js';
 
@@ -66,6 +67,12 @@ import { createRng } from './rng.js';
  * @property {object[]} structures
  * @property {object[]} squads
  * @property {object[]} disasters
+ * @property {object[]} roads
+ * @property {object[]} bridges
+ * @property {object[]} grownBuildings
+ * @property {number} growthTimer
+ * @property {number} growthRng
+ * @property {number} nextStructureId
  */
 
 /**
@@ -115,6 +122,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
   spawnPopulation(state, rng, 18);
   state.citizenRng = rng.s;
   attachSocieties(state, seed);
+  attachSettlement(state, seed);
   return state;
 }
 

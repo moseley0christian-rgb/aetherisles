@@ -30,6 +30,19 @@ export function radiusAt(theta) {
 }
 
 /**
+ * Rise over run from a fixed sample. Pure terrain query. No clock and no RNG.
+ * @param {number} x
+ * @param {number} z
+ * @returns {number}
+ */
+export function slopeAt(x, z) {
+  const e = 0.8;
+  const hx = groundHeight(x + e, z) - groundHeight(x - e, z);
+  const hz = groundHeight(x, z + e) - groundHeight(x, z - e);
+  return Math.hypot(hx, hz) / (2 * e);
+}
+
+/**
  * @param {number} x
  * @param {number} z
  * @returns {number}

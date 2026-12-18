@@ -14,6 +14,7 @@ import {
   SKIN_COLOR_COUNT,
 } from './roles.js';
 import { distToRiver } from './river.js';
+import { prefersRoad, roadAim, roadSpeedScale } from './routes.js';
 import { poseOf, skyClampToIsland, skySurfaceAt } from './sky.js';
 import { PLAZA, clampToIsland, groundHeight } from './terrain.js';
 
@@ -292,20 +293,34 @@ function pickTarget(state, rng, c, phase) {
 
 /**
  * @param {import('./state.js').SimState} state
- * @param {{ s: number }} rng
- * @param {Record<string, any>} c
- * @param {number} dt
- * @param {string} phase
  */
+function movementObstacles(state) {
+  const base = obstaclesFor(state.eraIndex);
+  const grown = state.grownBuildings;
+  if (!grown || !grown.length) return base;
+  return base.concat(grown.map((b) => ({ x: b.x, z: b.z, r: b.radius || 2.15 })));
+}
+
 function updateAI(state, rng, c, dt, phase) {
   const wanted = phase === 'sleep' ? 'sleep' : phase === 'leisure' ? 'leisure' : (c.role || 'Forager');
   if (c.routine !== wanted) pickTarget(state, rng, c, phase);
-  const dx = c.tx - c.x;
-  const dz = c.tz - c.z;
+  const infoNow = ROLE_INFO[c.role] || ROLE_INFO.Forager;
+  let aimX = c.tx;
+  let aimZ = c.tz;
+  let bonus = 1;
+  const trip = Math.hypot(c.tx - c.x, c.tz - c.z);
+  if (c.state !== 'player' && state.roads && prefersRoad(infoNow.spot, phase, trip)) {
+    const aim = roadAim(c.x, c.z, c.tx, c.tz, state.roads);
+    aimX = aim.x;
+    aimZ = aim.z;
+    bonus = roadSpeedScale(aim.onRoad);
+  }
+  const dx = aimX - c.x;
+  const dz = aimZ - c.z;
   const dist = Math.hypot(dx, dz);
-  const obstacles = obstaclesFor(state.eraIndex);
+  const obstacles = movementObstacles(state);
   if (dist > 0.42) {
-    const sp = c.speed * (phase === 'sleep' ? 0.8 : 1);
+    const sp = c.speed * (phase === 'sleep' ? 0.8 : 1) * bonus;
     const step = Math.min(dist, sp * dt);
     let nx = c.x + (dx / dist) * step;
     let nz = c.z + (dz / dist) * step;

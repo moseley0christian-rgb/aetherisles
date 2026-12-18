@@ -77,7 +77,7 @@ The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (
 
 Boot `tod` is `0.405`, hour `9.72`, so the intro walk is work. Time of day does not advance until `begin`.
 
-AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). Within `0.42` they wait, then pick a new target of the same phase. Facing eases toward the travel heading by `dt · 7`. Mood eases toward 66. See [Resources](resources.md). Obstacle push uses radius `0.42`, then `clampToIsland` with margin `2.4`. AI always walks the main isle. It never sets `skyIsle`.
+AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip longer than `12` that is not gathering (`forest`, `fields`, `water`, `rim`) prefers a road when both ends are within `8` of one. On the road the step is multiplied by `1.12`. The stored `speed` stays in the prototype range. A short hop cuts the grass. Within `0.42` they wait, then pick a new target of the same phase. Facing eases toward the travel heading by `dt · 7`. Mood eases toward 66. See [Resources](resources.md) and [Buildings](building.md). Obstacle push uses radius `0.42`, then `clampToIsland` with margin `2.4`. Grown houses add their footprint. AI always walks the main isle. It never sets `skyIsle`. A possessed citizen and a militia squad do not take the road bonus.
 
 ## Possession
 
@@ -91,4 +91,4 @@ AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). Within `
 
 ## Later
 
-Phase 5’s inhabited sky isles, roads that citizens must walk, and armies are not this system. How an army is represented (a strength number, the soldier calling, or something else) is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is `[OWNER DECISION]`. Nothing here saves a citizen.
+Roads are a preference, not a requirement. Issue `#17` records that in [Buildings](building.md). Inhabited sky isles are still open. How an army is represented beyond the militia squad is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is `[OWNER DECISION]`. Nothing here saves a citizen.

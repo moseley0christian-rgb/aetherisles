@@ -2,7 +2,9 @@ import bloomCands from '../data/blooms.json' with { type: 'json' };
 import districtTable from '../data/districts.json' with { type: 'json' };
 import fieldCands from '../data/fields.json' with { type: 'json' };
 import siteTable from '../data/sites.json' with { type: 'json' };
+import { tierForEra } from './architecture.js';
 import { WORLD_SEED } from './constants.js';
+import { planRoadNetwork } from './routes.js';
 import { mulberry32 } from './rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from './river.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt } from './terrain.js';
@@ -24,6 +26,8 @@ export const SITE_LIST = siteTable;
  * @property {number} variant
  * @property {number} tint
  * @property {number} unlockEra
+ * @property {number} tier
+ * @property {string} tierId
  * @property {number} idx
  */
 
@@ -47,6 +51,8 @@ export const SITE_LIST = siteTable;
  * @property {typeof SITE_LIST} sites
  * @property {Record<string, { x: number, z: number, r: number, name: string, key: string }>} siteByKey
  * @property {Record<string, { x: number, z: number }[]>} workSpots
+ * @property {object[]} roads
+ * @property {object[]} bridges
  */
 
 /**
@@ -161,6 +167,9 @@ export function createLayout(seed = WORLD_SEED) {
   buildings.forEach((b, i) => {
     b.idx = i;
     b.unlockEra = i < 8 ? 0 : Math.min(10, 1 + Math.floor(((i - 8) / rest) * 10));
+    const family = tierForEra(b.unlockEra);
+    b.tier = family.tier;
+    b.tierId = family.id;
   });
 
   const allSpots = buildings.map((b) => ({ x: b.x, z: b.z, r: 3.25 })).concat(sites.map((s) => ({ x: s.x, z: s.z, r: s.r + 2.3 })));
@@ -280,7 +289,11 @@ export function createLayout(seed = WORLD_SEED) {
     skyport: siteSpots.skyport,
   };
 
-  cached = { seed, buildings, fields, forestSpots, blooms, sites, siteByKey, workSpots };
+  const network = planRoadNetwork();
+  cached = {
+    seed, buildings, fields, forestSpots, blooms, sites, siteByKey, workSpots,
+    roads: network.roads, bridges: network.bridges,
+  };
   return cached;
 }
 

@@ -130,6 +130,50 @@ export function riverFrame(i) {
   return { tx: tx / l, tz: tz / l, nx: -tz / l, nz: tx / l };
 }
 
+/**
+ * Closest polyline sample. Bridge tests use every sample, not the stride in `distToRiver`.
+ * @param {number} x
+ * @param {number} z
+ */
+export function nearestRiverSample(x, z) {
+  let index = 0;
+  let best = Infinity;
+  for (let i = 0; i < RIVER_LINE.length; i++) {
+    const dx = RIVER_LINE[i].x - x;
+    const dz = RIVER_LINE[i].z - z;
+    const d = dx * dx + dz * dz;
+    if (d < best) {
+      best = d;
+      index = i;
+    }
+  }
+  const frame = riverFrame(index);
+  return {
+    index,
+    dist: Math.sqrt(best),
+    x: RIVER_LINE[index].x,
+    z: RIVER_LINE[index].z,
+    halfW: riverHalfW(index),
+    tx: frame.tx,
+    tz: frame.tz,
+    nx: frame.nx,
+    nz: frame.nz,
+  };
+}
+
+/**
+ * Which bank a point sits on, relative to the nearest sample's normal.
+ * `0` is the centerline.
+ * @param {number} x
+ * @param {number} z
+ */
+export function riverSide(x, z) {
+  const q = nearestRiverSample(x, z);
+  const side = (x - q.x) * q.nx + (z - q.z) * q.nz;
+  if (Math.abs(side) < 1e-4) return 0;
+  return side > 0 ? 1 : -1;
+}
+
 /** @param {number} x @param {number} z */
 export function distToRiver(x, z) {
   let m = 1e9;

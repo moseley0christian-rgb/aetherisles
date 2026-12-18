@@ -775,6 +775,10 @@ function presentWorld(frameDt) {
     blooms: sim.blooms,
     structures: sim.structures,
     eraIndex: sim.eraIndex,
+    roads: sim.roads,
+    bridges: sim.bridges,
+    grownBuildings: sim.grownBuildings,
+    civs: sim.civs,
   });
   citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
   civView.present(sim, sim.elapsed);

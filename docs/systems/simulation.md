@@ -7,7 +7,7 @@
 - The fixed step is `FIXED_DT` = `1/60` second of simulation time. `sim/` does not read wall-clock time. `Math.random`, `Date.now`, `performance.now`, and `requestAnimationFrame` stay out of `sim/`.
 - One in-game day is `DAY_LENGTH` = 170 seconds of simulation time. At `1/60`, that is 10,200 steps. The owner kept that length for the Enchanted Forest look (issue `#21`). The renderer reads `tod` and does not change it.
 - The same seed, the same commands, the same step count, and the same `dt` produce the same JSON state (`simulate` in `sim/step.js`).
-- State round-trips through `JSON.parse(JSON.stringify(state))`. The citizen generator resumes from the integer `citizenRng`. Layout is not stored on the state. `createLayout()` rebuilds it from `WORLD_SEED` (`90210`).
+- State round-trips through `JSON.parse(JSON.stringify(state))`. The citizen generator resumes from the integer `citizenRng`. The seeded layout is still rebuilt by `createLayout()` from `WORLD_SEED` (`90210`). Roads, bridges, and houses grown after boot are copied onto the state so a settlement can extend them. `growthRng` is that stream.
 - `state.seed` is the citizen seed the boot recorded (`CITIZEN_SEED` = `7` unless the caller passes another). Steps draw from `citizenRng`, which starts equal to that seed and then advances. `state.worldSeed` records `90210`. The layout cache keys off the constant, so writing a different `worldSeed` onto the state does not move houses.
 - Unknown command types and non-finite coordinates are rejected. The state object is returned unchanged.
 - Content tables (ages, powers, names, callings, leisure sentences, sites, field candidates, bloom candidates, house districts, boot constants, and island definitions) live in `data/`. `sim/` and the page load them with `import ... with { type: 'json' }`. The move does not retune them. `FIXED_DT` stays `1/60` in `sim/constants.js`.
@@ -34,8 +34,9 @@ While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks cit
 8. Meteor impacts whose delay has elapsed.
 9. Civilizations: squad movement, repair, and, when `civTimer` elapses, diplomacy. See [Civilizations](civilizations.md).
 10. Disasters: wildfire, quake, and blight. Rain is already updated, so this step sees it.
-11. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
-12. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that final `skyBlend` and `elapsed`.
+11. Settlement growth, when `growthTimer` elapses. See [Buildings](building.md). It uses `growthRng` only.
+12. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
+13. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that final `skyBlend` and `elapsed`.
 
 `dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier and does not read the wall clock. `state.speed` is `0` (pause), `1`, `2`, or `5`. `stepHost` in `sim/step.js` runs that many `stepSim(..., 1/60)` calls. Pause runs none: it still applies one-shot commands, so a paused world can arm a power, change the brush, or unpause, and `elapsed` does not move. A held move is ignored while paused and repeated on every step otherwise. One-shot commands run on the first step only. A stored speed outside that list runs zero steps. `{type:'setSpeed', multiplier}` rejects anything else as `bad-speed`. The page’s animation frame multiplies its real-time accumulator by the same speed, so a steady 60 Hz frame is `speed` fixed steps and a slow frame still catches up in `1/60` steps, clamped at `0.25 · speed` seconds. Pause adds nothing to the accumulator. Camera motion uses the frame delta in the view and keeps moving while the sim is paused.
 
