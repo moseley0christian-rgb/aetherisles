@@ -42,24 +42,42 @@
         </div>
       </div>
     </header>
-    <aside id="card" class="card glass" aria-live="polite">
-      <div class="card-top">
-        <div id="card-orb" class="orb"></div>
-        <div>
-          <div id="card-name" class="card-name">Neyra</div>
-          <div id="card-role" class="card-role">Forager</div>
+    <div class="stage">
+      <aside id="card" class="card glass" aria-live="polite">
+        <div class="card-top">
+          <div id="card-orb" class="orb"></div>
+          <div>
+            <div id="card-name" class="card-name">Neyra</div>
+            <div id="card-role" class="card-role">Forager</div>
+          </div>
         </div>
+        <div id="card-status" class="card-status">Gathering spirit blooms</div>
+        <div class="card-mood">
+          <span>Spirit</span>
+          <div class="mood-bar"><i id="card-mood-fill"></i></div>
+          <span id="card-mood-text">76</span>
+        </div>
+        <div id="card-hint" class="card-hint"></div>
+      </aside>
+      <div id="armed" class="armed"><span id="armed-text">Bless armed — tap the world</span></div>
+    </div>
+    <div id="chronicle" class="chronicle is-collapsed">
+      <button type="button" id="chron-toggle" class="chron-toggle glass" aria-expanded="false" aria-controls="chron-log">
+        <span class="chron-mark" aria-hidden="true"></span>
+        <span id="chron-text">The world sleeps before its first dawn.</span>
+        <span id="chron-count" class="chron-count" hidden></span>
+        <span class="chron-chevron" aria-hidden="true"></span>
+      </button>
+      <div id="chron-log" class="chron-log glass" hidden>
+        <ol id="chron-list"></ol>
       </div>
-      <div id="card-status" class="card-status">Gathering spirit blooms</div>
-      <div class="card-mood">
-        <span>Spirit</span>
-        <div class="mood-bar"><i id="card-mood-fill"></i></div>
-        <span id="card-mood-text">76</span>
-      </div>
-      <div id="card-hint" class="card-hint"></div>
-    </aside>
-    <div id="armed" class="armed"><span id="armed-text">Bless armed — tap the world</span></div>
-    <div id="chronicle" class="chronicle glass"><span class="chron-mark"></span><span id="chron-text">The world sleeps before its first dawn.</span></div>
+    </div>
+    <div id="life-bar" class="life-bar" aria-label="Citizen actions">
+      <button type="button" id="watch-btn">Watch</button>
+      <button type="button" id="assume-btn">Assume</button>
+      <button type="button" id="next-btn">Next</button>
+      <button type="button" id="gather-btn">Gather</button>
+    </div>
     <div id="powerbar" class="powerbar" aria-label="God powers">
       <div class="god-row">
         <div id="speedbar" class="seg" role="group" aria-label="Simulation speed">
