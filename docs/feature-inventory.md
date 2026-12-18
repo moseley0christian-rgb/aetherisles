@@ -40,7 +40,7 @@ Also on screen today, as authored meshes and HUD rather than as growing systems:
 
 - One bridge sits on the river, and path ribbons run from the plaza toward the workshop, market, mine, lookout, and skyport, and from the bridge toward the harbor (`src/world.js`). Citizens do not follow those ribbons. Buildings do not appear over time; a seeded pass places them once, and later ages reveal the ones whose unlock era has arrived.
 - Day and night lighting already follows `tod`: sun, moon, fog, and stronger emissive glow on the canopy, windows, altar, and shrine meshes, plus fireflies (`src/world.js` `update`, `src/fx.js`). The HUD clock labels that same `tod` (Deep Night through Night).
-- The chronicle is one line (`#chronicle`), replaced by each `say`. Touch controls show when the pointer is coarse or the window is under 700px wide. Under 640px the desktop power bar and legend are hidden.
+- The chronicle on the running page is a collapsible history of sim lines (issue `#20`). The baseline page was one line (`#chronicle`), replaced by each `say`. Touch controls show on a narrow or short screen. The power bar is the only power UI.
 
 ### Labels and gaps
 
@@ -159,9 +159,11 @@ Where the baseline already does part of the feature, the note says so. The rest 
 
 **Decided for issue `#19` ([PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25), merged at `56e71b3`).** The eight added powers, their cooldowns, Faith costs, and radii are in `docs/systems/powers.md`. Speed steps are `0` (pause), `1`, `2`, and `5`. Further powers are still `[OWNER DECISION]`.
 
+**Decided for issue `#20` ([PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27)).** The chronicle starts collapsed on a narrow screen and on the desktop. The pill stays on screen, and the history opens from it. The owner can flip the desktop default. Collapsing the log does not change rules. Phone layout stays in CSS and the input shim. God view does not show the walking stick. Possession hides the power bar so the stick, Gather, and Release do not cover it.
+
 **Open decisions.**
 
-- Whether the chronicle starts collapsed on a narrow screen: `[OWNER DECISION]`.
+- Further powers beyond the twelve: `[OWNER DECISION]`.
 
 ### Day and night, jungle atmosphere, bioluminescence
 
@@ -247,9 +249,9 @@ Path values mean:
 | Wars and disasters that resolve in state | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Disaster types. Casualties, destruction, duration. |
 | God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
 | Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
-| Collapsible chronicle and phone layout | Phase 5 | HUD | keep baseline, then new build | Collapsed-by-default on a narrow screen. |
+| Collapsible chronicle and phone layout | Phase 5, issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27) | HUD, input shim | new build | Starts collapsed on a phone and on the desktop. The owner can flip the desktop default. |
 | Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
-| Jungle light and night bioluminescence | Phase 5, issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) | renderer | owner-approved Enchanted Forest palette | `DAY_LENGTH` stays 170. The view keeps its sun curve and reads `tod`. Further light levels are still `[OWNER DECISION]`. |
+| Jungle light and night bioluminescence | Phase 5, issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) merged at `89ba848` | renderer | owner-approved Enchanted Forest palette | `DAY_LENGTH` stays 170. The view keeps its sun curve and reads `tod`. Further light levels are still `[OWNER DECISION]`. |
 | Possession, close follow, gather / offer / talk / skyway / shrine | Phase 1 | `sim/`, renderer, HUD | keep baseline | First-person camera. Whether a possessed citizen keeps a calling. |
 | Eleven named ages | Phase 1 | `sim/` | keep baseline | Which subtitles become systems, and at which age. |
 | JSON state, ready for persistence | Phase 1 | `sim/` | keep baseline | None. |

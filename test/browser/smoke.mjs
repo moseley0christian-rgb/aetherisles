@@ -9,7 +9,7 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -166,6 +166,117 @@ async function frames(cdp, n) {
     const step = () => { if (--left <= 0) resolve(true); else requestAnimationFrame(step); };
     requestAnimationFrame(step);
   })`);
+}
+
+function overlapArea(a, b) {
+  if (!a || !b) return 0;
+  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+  const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+  if (w <= 1 || h <= 1) return 0;
+  return w * h;
+}
+
+async function layoutBoxes(cdp) {
+  return evaluate(cdp, `(() => {
+    function box(el) {
+      if (!el) return null;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return null;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return null;
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    }
+    const card = document.getElementById('card');
+    const armed = document.getElementById('armed');
+    const log = document.getElementById('chron-log');
+    return {
+      boxes: {
+        top: box(document.querySelector('.top')),
+        chronicle: box(document.getElementById('chron-toggle')),
+        log: log && !log.hidden ? box(log) : null,
+        life: box(document.getElementById('life-bar')),
+        power: box(document.getElementById('powerbar')),
+        card: card && card.classList.contains('show') ? box(card) : null,
+        armed: armed && armed.classList.contains('show') ? box(armed) : null,
+        stick: box(document.querySelector('.ak-stick')),
+        speed: box(document.getElementById('speedbar')),
+        camera: box(document.getElementById('hand-btn')),
+        brush: box(document.getElementById('brushbar')),
+        tabs: box(document.getElementById('power-tabs')),
+      },
+      vw: window.innerWidth,
+      vh: window.innerHeight,
+      scrollW: document.documentElement.scrollWidth,
+      scrollH: document.documentElement.scrollHeight,
+      collapsed: document.getElementById('chronicle').classList.contains('is-collapsed'),
+      expanded: document.getElementById('chron-toggle').getAttribute('aria-expanded'),
+      lines: Array.from(document.querySelectorAll('#chron-list li .chron-line')).map((el) => el.textContent),
+      latest: document.getElementById('chron-text').textContent,
+      assume: document.getElementById('assume-btn').textContent,
+      legacy: document.querySelectorAll('.ak-btn').length,
+      play: document.body.dataset.play || '',
+      powerH: box(document.querySelector('.power:not(.is-hidden)')),
+    };
+  })()`);
+}
+
+function assertNoOverlap(layout, label) {
+  const insidePower = new Set(['speed', 'camera', 'brush', 'tabs']);
+  const keys = Object.keys(layout.boxes).filter((key) => layout.boxes[key]);
+  for (let i = 0; i < keys.length; i++) {
+    for (let j = i + 1; j < keys.length; j++) {
+      const a = keys[i];
+      const b = keys[j];
+      if ((a === 'power' && insidePower.has(b)) || (b === 'power' && insidePower.has(a))) continue;
+      const area = overlapArea(layout.boxes[a], layout.boxes[b]);
+      if (area > 0) fail(label + ' overlap ' + a + ' × ' + b + ' ' + Math.round(area) + 'px');
+    }
+  }
+}
+
+function assertInside(layout, label, keys) {
+  for (const key of keys) {
+    const box = layout.boxes[key];
+    if (!box) {
+      fail(label + ' missing ' + key);
+      continue;
+    }
+    if (box.left < -1 || box.top < -1 || box.right > layout.vw + 1 || box.bottom > layout.vh + 1) {
+      fail(label + ' ' + key + ' is off-screen');
+    }
+  }
+  if (layout.scrollW > layout.vw + 2 || layout.scrollH > layout.vh + 2) {
+    fail(label + ' page overflow ' + layout.scrollW + 'x' + layout.scrollH + ' vs ' + layout.vw + 'x' + layout.vh);
+  }
+}
+
+async function simSnap(cdp) {
+  return evaluate(cdp, `({
+    pop: window.AuraSlice.values.population(),
+    faith: window.AuraSlice.values.faith(),
+    speed: window.AuraSlice.values.speed(),
+    era: window.AuraSlice.values.eraName(),
+    mode: window.AuraSlice.values.mode(),
+    brush: window.AuraSlice.values.brush()
+  })`);
+}
+
+async function setViewport(cdp, width, height) {
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width,
+    height,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await evaluate(cdp, `window.dispatchEvent(new Event('resize'))`);
+  await frames(cdp, 3);
+}
+
+async function saveShot(cdp, filename) {
+  const shot = await cdp.send('Page.captureScreenshot', { format: 'png' });
+  mkdirSync('/opt/cursor/artifacts', { recursive: true });
+  writeFileSync('/opt/cursor/artifacts/' + filename, Buffer.from(shot.data, 'base64'));
+  console.log('shot', filename);
 }
 
 async function until(cdp, predicate, label, timeoutMs) {
@@ -508,23 +619,95 @@ try {
     fail('arrival did not name Verdant Reach — ' + arrived.status + ' / ' + arrived.chron);
   } else console.log('isle', arrived.status);
 
-  await cdp.send('Emulation.setDeviceMetricsOverride', {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 2,
-    mobile: true,
-  });
+  const deskChron = await layoutBoxes(cdp);
+  if (!deskChron.collapsed || deskChron.expanded !== 'false') fail('desktop chronicle did not start collapsed');
+  if (deskChron.lines.length < 2) fail('chronicle history has ' + deskChron.lines.length + ' lines');
+  if (deskChron.lines[0] !== deskChron.latest) fail('newest chronicle line is not first');
+  if (new Set(deskChron.lines).size < 2) fail('chronicle history did not keep distinct events');
+  if (deskChron.boxes.life) fail('desktop shows the phone citizen pill');
+  if (!deskChron.boxes.power) fail('desktop power bar is hidden while possessing');
+  assertNoOverlap(deskChron, 'desktop');
+  await evaluate(cdp, `document.getElementById('chron-toggle').click()`);
   await frames(cdp, 2);
-  const phone = await evaluate(cdp, `(() => {
-    const bar = document.getElementById('powerbar');
-    const style = getComputedStyle(bar);
-    const button = document.querySelector('.power:not(.is-hidden)');
-    const rect = button ? button.getBoundingClientRect() : { width: 0, height: 0 };
-    return { display: style.display, width: rect.width, height: rect.height, overflow: document.documentElement.scrollWidth > window.innerWidth + 2 };
-  })()`);
-  if (phone.display === 'none') fail('power bar is hidden at 390px');
-  if (!(phone.width >= 40 && phone.height >= 40)) fail('power button is not touch-sized on a phone — ' + JSON.stringify(phone));
-  else console.log('phone', phone.display, Math.round(phone.width) + 'x' + Math.round(phone.height));
+  const deskOpen = await layoutBoxes(cdp);
+  if (deskOpen.collapsed || deskOpen.expanded !== 'true' || !deskOpen.boxes.log) fail('desktop chronicle did not expand');
+  assertNoOverlap(deskOpen, 'desktop open');
+  await evaluate(cdp, `document.getElementById('chron-toggle').click()`);
+  await frames(cdp, 1);
+  console.log('chronicle', deskChron.lines.length, 'lines', 'desktop collapsed');
+
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await setViewport(cdp, 390, 844);
+  await evaluate(cdp, `document.getElementById('assume-btn').click()`);
+  await frames(cdp, 3);
+  const portrait = await layoutBoxes(cdp);
+  if (portrait.play === 'possess') fail('phone release did not leave possession — ' + portrait.play);
+  if (!portrait.collapsed || portrait.expanded !== 'false') fail('chronicle is not collapsed at 390×844');
+  if (portrait.legacy !== 0) fail('legacy touch power buttons are still on screen');
+  if (portrait.boxes.stick) fail('walking stick is visible in god view');
+  if (!portrait.boxes.life || portrait.assume !== 'Assume') fail('god view citizen pill was ' + portrait.assume);
+  if (!portrait.boxes.power) fail('power bar is hidden in phone god view');
+  if (!(portrait.powerH && portrait.powerH.width >= 40 && portrait.powerH.height >= 40)) fail('power button is not touch-sized on a phone');
+  const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs'];
+  assertInside(portrait, 'portrait 390×844', godKeys);
+  assertNoOverlap(portrait, 'portrait 390×844');
+  await saveShot(cdp, 'phone-portrait-390x844.png');
+  console.log('phone', '390×844', 'god', Math.round(portrait.powerH.width) + '×' + Math.round(portrait.powerH.height));
+
+  await evaluate(cdp, `document.querySelector('#speedbar [data-speed="0"]').click()`);
+  await frames(cdp, 2);
+  const beforeToggle = await simSnap(cdp);
+  await evaluate(cdp, `document.getElementById('chron-toggle').click()`);
+  await frames(cdp, 2);
+  const opened = await layoutBoxes(cdp);
+  if (opened.collapsed || !opened.boxes.log) fail('chronicle did not expand on the phone');
+  assertInside(opened, 'portrait open', ['top', 'chronicle', 'log', 'life', 'power', 'speed', 'camera', 'brush', 'tabs']);
+  assertNoOverlap(opened, 'portrait open');
+  const duringToggle = await simSnap(cdp);
+  if (duringToggle.speed !== 0 || duringToggle.pop !== beforeToggle.pop || duringToggle.faith !== beforeToggle.faith || duringToggle.mode !== beforeToggle.mode || duringToggle.era !== beforeToggle.era || duringToggle.brush !== beforeToggle.brush) {
+    fail('opening the chronicle changed the sim — ' + JSON.stringify({ before: beforeToggle, after: duringToggle }));
+  }
+  await evaluate(cdp, `document.getElementById('chron-toggle').click()`);
+  await frames(cdp, 2);
+  const closed = await layoutBoxes(cdp);
+  if (!closed.collapsed || closed.boxes.log) fail('chronicle did not collapse on the phone');
+  const afterToggle = await simSnap(cdp);
+  if (afterToggle.speed !== 0 || afterToggle.pop !== beforeToggle.pop || afterToggle.mode !== beforeToggle.mode) {
+    fail('closing the chronicle changed the sim — ' + JSON.stringify(afterToggle));
+  }
+  await evaluate(cdp, `document.querySelector('#speedbar [data-speed="1"]').click()`);
+  await frames(cdp, 2);
+  console.log('chronicle', 'expand and collapse', 'sim unchanged');
+
+  await evaluate(cdp, `document.getElementById('assume-btn').click()`);
+  await frames(cdp, 3);
+  const held = await layoutBoxes(cdp);
+  if (held.play !== 'possess' || held.assume !== 'Release') fail('Assume did not enter possession — ' + held.play + ' ' + held.assume);
+  if (held.boxes.power) fail('power bar still covers possession controls');
+  if (!held.boxes.stick) fail('possession did not show the walking stick');
+  if (!held.boxes.life) fail('possession did not show Gather / Release');
+  assertInside(held, 'portrait possess', ['top', 'chronicle', 'life', 'stick']);
+  assertNoOverlap(held, 'portrait possess');
+  await saveShot(cdp, 'phone-portrait-possess-390x844.png');
+  console.log('phone', '390×844', 'possess');
+
+  await evaluate(cdp, `document.getElementById('assume-btn').click()`);
+  await frames(cdp, 3);
+  await setViewport(cdp, 844, 390);
+  const land = await layoutBoxes(cdp);
+  if (land.play === 'possess') fail('landscape did not return to god view');
+  if (!land.collapsed) fail('landscape chronicle is not collapsed');
+  if (land.boxes.stick) fail('landscape god view shows the walking stick');
+  if (!land.boxes.power || !land.boxes.life) fail('landscape god view lost the power bar or citizen pill');
+  assertInside(land, 'landscape 844×390', godKeys);
+  assertNoOverlap(land, 'landscape 844×390');
+  await evaluate(cdp, `document.getElementById('assume-btn').click()`);
+  await frames(cdp, 3);
+  const landHeld = await layoutBoxes(cdp);
+  if (landHeld.play !== 'possess' || landHeld.boxes.power || !landHeld.boxes.stick) fail('landscape possession layout is wrong');
+  assertInside(landHeld, 'landscape possess', ['top', 'chronicle', 'life', 'stick']);
+  assertNoOverlap(landHeld, 'landscape possess');
+  console.log('phone', '844×390', 'god and possess');
 
   if (pageErrors.length) {
     for (const err of pageErrors) fail(err);

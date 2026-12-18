@@ -36,13 +36,13 @@ const fx = createFX({ scene, camera, world, phone: touchDevice });
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
   moveY: { axis: { negative: ['KeyS', 'ArrowDown'], positive: ['KeyW', 'ArrowUp'], gamepadAxis: 1 } },
-  possess: { keys: ['KeyE'], gamepadButtons: [0], touch: 'Assume' },
-  interact: { keys: ['KeyF'], gamepadButtons: [1], touch: 'Gather' },
-  cycle: { keys: ['Tab', 'KeyQ'], gamepadButtons: [4], touch: 'Next' },
-  bless: { keys: ['Digit1'], touch: 'Bless' },
-  harvest: { keys: ['Digit2'], touch: 'Harvest' },
-  meteor: { keys: ['Digit3'], touch: 'Meteor' },
-  rain: { keys: ['Digit4'], touch: 'Rain' },
+  possess: { keys: ['KeyE'], gamepadButtons: [0] },
+  interact: { keys: ['KeyF'], gamepadButtons: [1] },
+  cycle: { keys: ['Tab', 'KeyQ'], gamepadButtons: [4] },
+  bless: { keys: ['Digit1'] },
+  harvest: { keys: ['Digit2'] },
+  meteor: { keys: ['Digit3'] },
+  rain: { keys: ['Digit4'] },
 }, { focusHint: false });
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
@@ -71,6 +71,8 @@ const ui = {
   card: $('card'), orb: $('card-orb'), cardName: $('card-name'), cardRole: $('card-role'), cardStatus: $('card-status'),
   cardMoodFill: $('card-mood-fill'), cardMoodText: $('card-mood-text'), cardHint: $('card-hint'),
   armed: $('armed'), armedText: $('armed-text'), chronicle: $('chronicle'), chronText: $('chron-text'),
+  chronToggle: $('chron-toggle'), chronLog: $('chron-log'), chronList: $('chron-list'), chronCount: $('chron-count'),
+  assumeBtn: $('assume-btn'),
   toast: $('toast'), bigtoast: $('bigtoast'), bigKicker: document.querySelector('#bigtoast .bt-kicker'), bigTitle: document.querySelector('#bigtoast .bt-title'), bigSub: document.querySelector('#bigtoast .bt-sub'),
   flash: $('flash'),
 };
@@ -240,12 +242,69 @@ function noteCamera() {
   seenSelected = sel;
 }
 
+const CHRON_CAP = 50;
+const chronEntries = [];
+let chronUnread = 0;
+let chronOpen = false;
+function paintChronCount() {
+  const badge = ui.chronCount;
+  if (!badge) return;
+  if (chronUnread > 0 && !chronOpen) {
+    badge.hidden = false;
+    badge.textContent = chronUnread > CHRON_CAP ? CHRON_CAP + '+' : String(chronUnread);
+  } else {
+    badge.hidden = true;
+    badge.textContent = '';
+  }
+}
+function renderChronicle() {
+  const list = ui.chronList;
+  if (!list) return;
+  list.replaceChildren();
+  for (let i = 0; i < chronEntries.length; i++) {
+    const entry = chronEntries[i];
+    const li = document.createElement('li');
+    if (i === 0) li.className = 'is-latest';
+    const when = document.createElement('span');
+    when.className = 'chron-when';
+    when.textContent = entry.stamp;
+    const line = document.createElement('span');
+    line.className = 'chron-line';
+    line.textContent = entry.text;
+    li.append(when, line);
+    list.appendChild(li);
+  }
+}
+function setChronicleOpen(open) {
+  chronOpen = !!open;
+  if (ui.chronicle) {
+    ui.chronicle.classList.toggle('is-collapsed', !chronOpen);
+    ui.chronicle.classList.toggle('is-open', chronOpen);
+  }
+  if (ui.chronToggle) ui.chronToggle.setAttribute('aria-expanded', chronOpen ? 'true' : 'false');
+  if (ui.chronLog) ui.chronLog.hidden = !chronOpen;
+  if (chronOpen) chronUnread = 0;
+  paintChronCount();
+}
+function recordChronicle(text) {
+  const ci = clockInfo(sim.tod);
+  chronEntries.unshift({ text, stamp: 'Day ' + sim.day + ' · ' + ci.name });
+  if (chronEntries.length > CHRON_CAP) chronEntries.length = CHRON_CAP;
+  if (!chronOpen) chronUnread += 1;
+  renderChronicle();
+  paintChronCount();
+}
 function say(text, opts = {}) {
   lastEvent = text;
+  recordChronicle(text);
   setText(ui.chronText, text);
   ui.chronicle.classList.remove('pulse'); void ui.chronicle.offsetWidth; ui.chronicle.classList.add('pulse');
   if (opts.toast) showToast(text, opts.tone);
 }
+chronEntries.push({ text: 'The world sleeps before its first dawn.', stamp: 'Day 1 · Morning' });
+renderChronicle();
+setChronicleOpen(false);
+if (ui.chronToggle) ui.chronToggle.addEventListener('click', (e) => { e.stopPropagation(); setChronicleOpen(!chronOpen); });
 function showToast(text) {
   setText(ui.toast, text); ui.toast.classList.add('show'); toastTime = 2.8;
 }
@@ -392,6 +451,15 @@ function groundPointAt(lx, ly, w, h) {
   if (t < 0.1) return null;
   return { x: o.x + d.x * t, z: o.z + d.z * t };
 }
+function nearestCitizenId() {
+  let bd = 1e9;
+  let best = null;
+  for (const k of sim.citizens) {
+    const d = Math.hypot(k.x - cam.god.focus.x, k.z - cam.god.focus.z);
+    if (d < bd) { bd = d; best = k; }
+  }
+  return best ? best.id : 0;
+}
 function cycleCommand() {
   if (sim.phase !== 'playing') return null;
   if (sim.mode === 'possess') { showToast('Return to watching first — press Assume again'); return null; }
@@ -400,22 +468,31 @@ function cycleCommand() {
   const idx = list.findIndex((c) => c.id === sim.selectedId);
   return { type: 'pick', citizenId: list[(idx + 1) % list.length].id };
 }
+function watchCommand() {
+  if (sim.phase !== 'playing' || sim.mode === 'possess') return null;
+  if (sim.mode === 'watch' && citizenById(sim.selectedId)) return null;
+  const id = citizenById(sim.selectedId) ? sim.selectedId : nearestCitizenId();
+  if (!id) return null;
+  return { type: 'pick', citizenId: id };
+}
 function assumeCommand() {
   if (sim.phase !== 'playing') return null;
   if (sim.mode === 'possess' && sim.possessedId) return { type: 'release' };
-  let id = sim.selectedId;
-  if (!citizenById(id)) {
-    let bd = 1e9;
-    let best = null;
-    for (const k of sim.citizens) {
-      const d = Math.hypot(k.x - cam.god.focus.x, k.z - cam.god.focus.z);
-      if (d < bd) { bd = d; best = k; }
-    }
-    id = best ? best.id : 0;
-  }
+  const id = citizenById(sim.selectedId) ? sim.selectedId : nearestCitizenId();
   if (!id) return null;
   return { type: 'possess', citizenId: id };
 }
+function bindLifeBar() {
+  const watch = $('watch-btn');
+  const assume = $('assume-btn');
+  const next = $('next-btn');
+  const gather = $('gather-btn');
+  if (watch) watch.addEventListener('click', () => { const cmd = watchCommand(); if (cmd) queue(cmd); });
+  if (assume) assume.addEventListener('click', () => { const cmd = assumeCommand(); if (cmd) queue(cmd); });
+  if (next) next.addEventListener('click', () => { const cmd = cycleCommand(); if (cmd) queue(cmd); });
+  if (gather) gather.addEventListener('click', () => { if (sim.phase === 'playing' && sim.mode === 'possess') queue({ type: 'interact' }); });
+}
+bindLifeBar();
 
 const pointers = new Map();
 let dragInfo = null;
@@ -587,6 +664,9 @@ function clockInfo(t) {
   return { phase: 'night', name: 'Night' };
 }
 function updateHud() {
+  const play = sim.phase === 'playing' ? sim.mode : 'intro';
+  if (document.body.dataset.play !== play) document.body.dataset.play = play;
+  if (ui.assumeBtn) setText(ui.assumeBtn, sim.mode === 'possess' ? 'Release' : 'Assume');
   const era = ERAS[sim.eraIndex];
   setText(ui.eraName, era.name); setText(ui.eraSub, era.sub);
   const pct = progressPct() * 100, pctStr = Math.round(pct) + '%';
