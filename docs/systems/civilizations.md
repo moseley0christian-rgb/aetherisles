@@ -1,6 +1,6 @@
 # Civilizations, wars, and disasters
 
-Issue `#18`. The rules live in `sim/civs.js` and `sim/disasters.js`. Every new number is in `data/civs.json` and `data/disasters.json`. Baseline food, faith, cooldowns, and `DAY_LENGTH` are unchanged. `sim/` still steps at `1/60` and draws only on `state.societyRng` (citizen seed plus `rngSalt`). It does not draw on the citizen generator, so the two-minute world-health runs keep the same walks.
+Issue `#18`, [PR #28](https://github.com/moseley0christian-rgb/aetherisles/pull/28). The rules live in `sim/civs.js` and `sim/disasters.js`. Every new number is in `data/civs.json` and `data/disasters.json`. Baseline food, faith, cooldowns, and `DAY_LENGTH` are unchanged. `sim/` still steps at `1/60` and draws only on `state.societyRng` (citizen seed plus `rngSalt`). It does not draw on the citizen generator, so the two-minute world-health runs keep the same walks.
 
 The page reads this state and draws it. Banners, claim rings, militia, flames, quake cracks, blight haze, and scorched houses are in `src/civ-view.js` and `src/world.js`. They do not decide casualties.
 
