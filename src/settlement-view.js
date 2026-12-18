@@ -1,0 +1,307 @@
+/**
+ * Roads, river bridges, and the five architectural families.
+ * Positions come from sim records. This file does not place them.
+ */
+import * as THREE from 'three';
+import rules from '../data/buildings.json' with { type: 'json' };
+import { FAMILIES } from '../sim/architecture.js';
+import { createLayout } from '../sim/layout.js';
+import { groundHeight } from '../sim/terrain.js';
+
+const CAP = rules.growth.softCap;
+
+/**
+ * @param {THREE.Scene} scene
+ * @param {THREE.BufferGeometry} geo
+ * @param {THREE.Material} mat
+ */
+function meshOf(scene, geo, mat) {
+  const mesh = new THREE.InstancedMesh(geo, mat, CAP);
+  mesh.count = 0;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+  return mesh;
+}
+
+/**
+ * @param {{ scene: THREE.Scene }} opts
+ */
+export function createSettlementView({ scene }) {
+  const dummy = new THREE.Object3D();
+  const soot = new THREE.Color('#3a241c');
+  const color = new THREE.Color();
+  const bannerColor = new THREE.Color();
+
+  const geos = {
+    hut: new THREE.CylinderGeometry(0.92, 1.05, 1, 9),
+    roof: new THREE.ConeGeometry(1, 1, 8),
+    steep: new THREE.ConeGeometry(1, 1, 4),
+    box: new THREE.BoxGeometry(1, 1, 1),
+    post: new THREE.CylinderGeometry(0.08, 0.1, 1, 5),
+    column: new THREE.CylinderGeometry(0.14, 0.16, 1, 6),
+    crystal: new THREE.OctahedronGeometry(0.45, 0),
+    window: new THREE.BoxGeometry(0.28, 0.36, 0.08),
+    plinth: new THREE.CylinderGeometry(0.7, 0.86, 0.35, 6),
+  };
+
+  /** @type {Record<string, { wall: THREE.InstancedMesh, roof: THREE.InstancedMesh, trim: THREE.InstancedMesh, glow: THREE.InstancedMesh }>} */
+  const families = {};
+  for (const family of FAMILIES) {
+    const wallMat = new THREE.MeshStandardMaterial({ color: family.wall, roughness: family.id === 'aether' ? 0.35 : 0.86, metalness: family.id === 'aether' ? 0.18 : 0.02 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: family.roof, roughness: 0.78, metalness: 0.04 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: family.trim, roughness: 0.7 });
+    const glowMat = new THREE.MeshStandardMaterial({
+      color: family.glow,
+      emissive: new THREE.Color(family.glow),
+      emissiveIntensity: family.id === 'aether' || family.id === 'brick' ? 0.45 : 0.12,
+      roughness: 0.4,
+    });
+    const wallGeo = family.id === 'thatch' ? geos.hut : family.id === 'aether' ? geos.plinth : geos.box;
+    const roofGeo = family.id === 'hall' || family.id === 'aether' ? geos.steep : geos.roof;
+    const trimGeo = family.id === 'cottage' || family.id === 'hall' ? geos.column : family.id === 'aether' ? geos.crystal : geos.post;
+    const glowGeo = family.id === 'brick' || family.id === 'aether' ? geos.window : geos.crystal;
+    families[family.id] = {
+      wall: meshOf(scene, wallGeo, wallMat),
+      roof: meshOf(scene, roofGeo, roofMat),
+      trim: meshOf(scene, trimGeo, trimMat),
+      glow: meshOf(scene, glowGeo, glowMat),
+    };
+  }
+
+  const accent = meshOf(scene, new THREE.BoxGeometry(0.16, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }));
+
+  const roadMat = new THREE.MeshStandardMaterial({ color: 0xa89062, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.84 });
+  const roadGroup = new THREE.Group();
+  const bridgeGroup = new THREE.Group();
+  scene.add(roadGroup, bridgeGroup);
+  let roadKey = '';
+  let bridgeKey = '';
+
+  /**
+   * @param {THREE.InstancedMesh} mesh
+   * @param {number} i
+   * @param {number} x
+   * @param {number} y
+   * @param {number} z
+   * @param {number} sx
+   * @param {number} sy
+   * @param {number} sz
+   * @param {number} ry
+   * @param {THREE.Color} tint
+   */
+  function setPart(mesh, i, x, y, z, sx, sy, sz, ry, tint) {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setColorAt(i, tint);
+  }
+
+  function ribbon(points) {
+    const halfW = rules.road.width;
+    const n = points.length;
+    if (n < 2) return;
+    const pos = [];
+    const idx = [];
+    const across = 2;
+    for (let i = 0; i < n; i++) {
+      const a = points[Math.max(0, i - 1)];
+      const b = points[Math.min(n - 1, i + 1)];
+      let tx = b.x - a.x;
+      let tz = b.z - a.z;
+      const l = Math.hypot(tx, tz) || 1;
+      tx /= l;
+      tz /= l;
+      const nx = -tz;
+      const nz = tx;
+      for (const side of [-1, 1]) {
+        const x = points[i].x + nx * halfW * side;
+        const z = points[i].z + nz * halfW * side;
+        pos.push(x, groundHeight(x, z) + 0.07, z);
+      }
+    }
+    for (let i = 0; i < n - 1; i++) {
+      const a = i * across;
+      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, roadMat);
+    mesh.receiveShadow = true;
+    roadGroup.add(mesh);
+  }
+
+  function drawBridge(bridge) {
+    const y = groundHeight(bridge.x, bridge.z) + 0.5;
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.26, rules.road.width * 2.6), deckMat);
+    deck.position.set(bridge.x, y, bridge.z);
+    deck.rotation.y = bridge.yaw;
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    bridgeGroup.add(deck);
+    for (const side of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.42, 0.12), deckMat);
+      rail.position.set(
+        bridge.x + bridge.tx * side * rules.road.width * 1.15,
+        y + 0.36,
+        bridge.z + bridge.tz * side * rules.road.width * 1.15,
+      );
+      rail.rotation.y = bridge.yaw;
+      rail.castShadow = true;
+      bridgeGroup.add(rail);
+    }
+  }
+
+  function clearGroup(group) {
+    for (const child of group.children) {
+      child.geometry.dispose();
+    }
+    group.clear();
+  }
+
+  /**
+   * @param {object} st
+   */
+  function present(st) {
+    const layout = createLayout();
+    const era = typeof st.eraIndex === 'number' ? st.eraIndex : 0;
+    const roads = st.roads || layout.roads;
+    const bridges = st.bridges || layout.bridges;
+    const roadSig = roads.map((r) => r.id + ':' + r.points.length).join('|');
+    if (roadSig !== roadKey) {
+      clearGroup(roadGroup);
+      for (const road of roads) ribbon(road.points);
+      roadKey = roadSig;
+    }
+    const bridgeSig = bridges.map((b) => b.id + ':' + b.riverIndex).join('|');
+    if (bridgeSig !== bridgeKey) {
+      clearGroup(bridgeGroup);
+      for (const bridge of bridges) drawBridge(bridge);
+      bridgeKey = bridgeSig;
+    }
+
+    /** @type {Map<number, { wear: number, collapsed: boolean, civId: string }>} */
+    const wearOf = new Map();
+    for (const s of st.structures || []) {
+      if (s.kind !== 'building') continue;
+      const integrity = s.integrity == null ? 1 : s.integrity;
+      wearOf.set(s.layoutIndex, {
+        wear: s.collapsed ? 1 : Math.max(0, Math.min(1, 1 - integrity)),
+        collapsed: !!s.collapsed,
+        civId: s.civId,
+      });
+    }
+    /** @type {Map<string, string>} */
+    const banners = new Map();
+    for (const civ of st.civs || []) banners.set(civ.id, civ.banner && civ.banner.color);
+
+    /** @type {object[]} */
+    const list = [];
+    for (const b of layout.buildings) {
+      if (b.unlockEra > era) continue;
+      list.push(b);
+    }
+    for (const b of st.grownBuildings || []) list.push(b);
+
+    /** @type {Record<string, number>} */
+    const cursor = {};
+    for (const family of FAMILIES) cursor[family.id] = 0;
+    let accentI = 0;
+
+    for (const b of list) {
+      const mark = wearOf.get(b.layoutIndex != null ? b.layoutIndex : b.idx);
+      if (mark && mark.collapsed) continue;
+      const family = FAMILIES.find((row) => row.id === b.tierId) || FAMILIES[(b.tier || 1) - 1];
+      const slot = families[family.id];
+      if (!slot) continue;
+      const i = cursor[family.id]++;
+      const wear = mark ? mark.wear : 0;
+      const rot = b.rot || 0;
+      const y = b.y == null ? groundHeight(b.x, b.z) : b.y;
+      const scale = 0.92 + (b.variant || 0) * 0.28;
+      const civId = (mark && mark.civId) || b.civId;
+      const banner = civId ? banners.get(civId) : null;
+      color.set(family.wall);
+      if (banner) {
+        bannerColor.set(banner);
+        color.lerp(bannerColor, 0.2);
+      }
+      color.lerp(soot, wear);
+      const roof = new THREE.Color(family.roof).lerp(soot, Math.min(1, wear * 0.92));
+      const trim = new THREE.Color(family.trim);
+      if (banner) trim.lerp(bannerColor, 0.55);
+      const glow = new THREE.Color(family.glow);
+      const hx = b.x;
+      const hz = b.z;
+      if (family.id === 'thatch') {
+        setPart(slot.wall, i, hx, y + 0.85, hz, scale, 1.65, scale, rot, color);
+        setPart(slot.roof, i, hx, y + 1.95, hz, scale * 1.35, 1.15, scale * 1.35, rot, roof);
+        setPart(slot.trim, i, hx + Math.sin(rot) * scale, y + 0.75, hz + Math.cos(rot) * scale, 1, 1.5, 1, rot, trim);
+        setPart(slot.glow, i, hx, y + 1.15, hz, 0.35, 0.35, 0.35, rot, glow);
+      } else if (family.id === 'cottage') {
+        setPart(slot.wall, i, hx, y + 0.85, hz, 1.7 * scale, 1.55, 1.35 * scale, rot, color);
+        setPart(slot.roof, i, hx, y + 1.9, hz, 1.15 * scale, 0.95, 1.35 * scale, rot, roof);
+        setPart(slot.trim, i, hx + Math.sin(rot) * 0.7, y + 0.8, hz + Math.cos(rot) * 0.7, 1, 1.7, 1, rot, trim);
+        setPart(slot.glow, i, hx + Math.sin(rot) * 0.2, y + 1.05, hz + Math.cos(rot) * 0.2, 0.7, 0.55, 0.7, rot, glow);
+      } else if (family.id === 'hall') {
+        setPart(slot.wall, i, hx, y + 1.15, hz, 1.85 * scale, 2.2, 1.45 * scale, rot, color);
+        setPart(slot.roof, i, hx, y + 2.55, hz, 1.05 * scale, 1.7, 1.25 * scale, rot + 0.2, roof);
+        setPart(slot.trim, i, hx - Math.sin(rot) * 0.55, y + 2.15, hz - Math.cos(rot) * 0.55, 0.7, 1.3, 0.7, rot, trim);
+        setPart(slot.glow, i, hx + Math.sin(rot) * 0.4, y + 1.4, hz + Math.cos(rot) * 0.4, 0.45, 0.7, 0.45, rot, glow);
+      } else if (family.id === 'brick') {
+        setPart(slot.wall, i, hx, y + 1.35, hz, 1.55 * scale, 2.5, 1.35 * scale, rot, color);
+        setPart(slot.roof, i, hx, y + 2.85, hz, 1.2 * scale, 0.7, 1.15 * scale, rot, roof);
+        setPart(slot.trim, i, hx, y + 2.15, hz, 1.35 * scale, 1.15, 1.15 * scale, rot, trim);
+        setPart(slot.glow, i, hx + Math.sin(rot) * 0.78 * scale, y + 1.55, hz + Math.cos(rot) * 0.78 * scale, 1, 1, 1,2, rot, glow);
+      } else {
+        setPart(slot.wall, i, hx, y + 0.2, hz, scale, 1, scale, rot, color);
+        setPart(slot.roof, i, hx, y + 2.4, hz, 0.42 * scale, 3.4, 0.42 * scale, rot, roof);
+        setPart(slot.trim, i, hx, y + 4.15, hz, 0.85, 1.3, 0.85, rot, trim);
+        setPart(slot.glow, i, hx + Math.sin(rot) * 0.35, y + 1.6, hz + Math.cos(rot) * 0.35, 1.1, 0.7, 1.1, rot, glow);
+      }
+      if (accentI < CAP) {
+        const ax = hx - Math.sin(rot) * 0.15;
+        const az = hz - Math.cos(rot) * 0.15;
+        bannerColor.set(banner || family.trim);
+        setPart(accent, accentI, ax, y + (family.id === 'aether' ? 2.2 : 1.55), az, 1, family.id === 'hall' ? 1.3 : 0.85, 1, rot, bannerColor);
+        accentI++;
+      }
+    }
+
+    for (const family of FAMILIES) {
+      const slot = families[family.id];
+      const n = cursor[family.id];
+      for (const mesh of [slot.wall, slot.roof, slot.trim, slot.glow]) {
+        mesh.count = n;
+        mesh.visible = n > 0;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    }
+    accent.count = accentI;
+    accent.visible = accentI > 0;
+    accent.instanceMatrix.needsUpdate = true;
+    if (accent.instanceColor) accent.instanceColor.needsUpdate = true;
+  }
+
+  /**
+   * @param {number} bio
+   */
+  function setNight(bio) {
+    for (const family of FAMILIES) {
+      const glow = families[family.id].glow.material;
+      if (glow && 'emissiveIntensity' in glow) {
+        const base = family.id === 'aether' ? 0.55 : family.id === 'brick' ? 0.35 : 0.08;
+        glow.emissiveIntensity = base + bio * (family.id === 'aether' ? 1.15 : 0.55);
+      }
+    }
+  }
+
+  return { present, setNight };
+}

@@ -111,20 +111,20 @@ Where the baseline already does part of the feature, the note says so. The rest 
 
 **Preference.** Placement follows the ground: a bridge crosses a river, and a bridge is not dropped in an open field. Visible roads link settlements. Buildings match the age and change form as the era changes, instead of recoloring and rescaling one house. Cities grow organically, without a pre-authored stop.
 
-**Baseline.** One bridge mesh sits on the river, and fixed path ribbons link the plaza to the named sites. Both are authored in `createWorld`. They do not grow, and citizen movement ignores them. Houses are one cylinder-and-cone mesh. `refreshEra` lerps palette and scale. Era index 9 and 10 only add height. Building spots are chosen once from `mulberry32(90210)` with rejection around the river, sites, plaza, and bridge. Births stop at the prototype cap `min(90, 18 + era * 6)`, and the citizen mesh cap is 96. Those caps are observations. They are not the growth rule for this feature.
+**Baseline.** One bridge mesh sat on the river, and fixed path ribbons linked the plaza to the named sites. Houses were one cylinder-and-cone mesh. Building spots are still chosen once from `mulberry32(90210)`. Births still stop at the prototype cap `min(90, 18 + era * 6)`, and the citizen mesh cap is 96. Those caps stay. They are not the house-growth rule.
 
 **Simulation (`sim/`).** Placement reads terrain queries (height, river distance, obstacles) and emits building, bridge, and road records. A road record links two settlements and can be a walk target. New buildings appear because a settlement grew, not because a later age unhides a spot chosen at boot. The seeded generator places them so a replay matches.
 
 **Renderer.** One mesh family per era the owner approves, plus bridge and road meshes from the sim records. Age index still comes from `sim/`.
 
-**Extraction boundary.** The reusable piece is the placement rule and the era-to-form table, as data. Do not import the reference building library, its textures, or its coordinates. Baseline ribbons and the single bridge stay in the page until a Phase 5 change replaces them. Phase 1 must not delete them and must not raise the birth cap.
+**Extraction boundary.** The reusable piece is the placement rule and the era-to-form table, as data. Do not import the reference building library, its textures, or its coordinates. Issue `#17` replaces the baseline ribbons and the single bridge with sim records. The birth cap stays.
 
-**Open decisions.**
+**Owner choices (issue `#17`).** The numbers are `data/buildings.json` and `data/architecture.json`. [Buildings](systems/building.md) is the table.
 
-- River width, slope, and clearance that make a site a bridge rather than a house: `[OWNER DECISION]`.
-- When a road is built, and whether citizens are required to walk it: `[OWNER DECISION]`.
-- Which of the 11 ages get a distinct form, and which share one: `[OWNER DECISION]`.
-- The growth rule that replaces the prototype birth cap, including any ceiling the browser prototype needs: `[OWNER DECISION]`. “Unbounded” is the preference. The number, if the owner wants a ceiling, is not chosen here.
+- A bridge is a road crossing with opposite banks, span `5.2..14`, and slope at most `0.34`. A house pad needs slope at most `0.22` and `6.6` of river clearance.
+- Roads link Reedmark, Goldhollow, Mossveil, and the plaza at boot. Clusters can add a spur. Citizens prefer roads between districts. They are not required to stay on them. Gathering and militia marches cut the grass. The on-road step bonus is `1.12`.
+- Eleven ages share five families: thatch (Stone through Bronze), cottage (Iron, Classical), hall (Medieval, Renaissance), brick (Industrial, Modern), aether (Sky Mastery, Future).
+- A new house is paid from a tribe’s population and stock onto a legal pad. The phone-safe soft cap is 96 houses. The prototype birth cap is unchanged.
 
 ### Autonomous civilizations, wars, and disasters
 
@@ -236,10 +236,10 @@ Path values mean:
 | Sky opens at Bronze | Phase 1 for the single isle; Phase 5 for “any civilization” | `sim/` | keep baseline, then new build | Civ count. Whether all four isles open together. |
 | Inhabited sky islands | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Civs per isle, starting population, whether shrines stay. |
 | Ships, airships, trade routes | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Cargo, capacity, sail period, build cost, ship versus airship, coin versus goods. |
-| Context-aware placement and bridges | Phase 5 | `sim/` | extract from Lumenwild ref | River, slope, and clearance tests. |
-| Roads that link settlements | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | When a road is built. Whether pathfinding must use it. Baseline ribbons stay until this replaces them. |
-| Age-matched building forms | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Which ages get a new form. |
-| Organic city growth | Phase 5 | `sim/` | extract from Lumenwild ref | The growth rule and any ceiling. Leave the prototype birth cap and mesh cap alone in Phase 1. |
+| Context-aware placement and bridges | Phase 5, issue `#17` | `sim/` | owner-approved terrain tests | Span, slope, and clearance live in `data/buildings.json`. |
+| Roads that link settlements | Phase 5, issue `#17` | `sim/`, renderer | owner-approved hubs | Reedmark, Goldhollow, Mossveil, and the plaza. Preference, not a requirement. |
+| Age-matched building forms | Phase 5, issue `#17` | `sim/`, renderer | owner-approved five families | `data/architecture.json`. |
+| Organic city growth | Phase 5, issue `#17` | `sim/` | owner-approved soft cap | Population and stock. Soft cap 96. Birth cap unchanged. |
 | Autonomous expand, trade, ally, war | Phase 5, issue `#18`, [PR #28](https://github.com/moseley0christian-rgb/aetherisles/pull/28) | `sim/` | owner-approved civ roster | Thresholds, squads, and stock live in `data/civs.json`. |
 | Wars and disasters that resolve in state | Phase 5, issue `#18`, [PR #28](https://github.com/moseley0christian-rgb/aetherisles/pull/28) | `sim/`, renderer | owner-approved list | Wildfire, quake, and blight. Casualties and duration are in `data/civs.json` and `data/disasters.json`. |
 | God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |

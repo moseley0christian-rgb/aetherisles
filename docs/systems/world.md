@@ -27,7 +27,7 @@ A cast is inside the isle when `hypot(x, z)` is at most `radiusAt(atan2(z, x)) �
 
 `RIVER_LINE` is 113 samples of the prototype river (the control points run from `(39, −90)` to `(1, 102)`). `distToRiver` is the distance to the nearest sample, checking every other point. `riverHalfW(i)` = `2.35 + 0.62·sin(i·0.21+0.4)`.
 
-`BRIDGE` is the sample closest to `z = 31`: about `(22.37, 30.83)`. One bridge exists because that sample exists. The sim does not grow a second bridge, and it does not test slope or clearance. Those tests are Phase 5, and the numbers are `[OWNER DECISION]`.
+`BRIDGE` is still the sample closest to `z = 31`: about `(22.37, 30.83)`. The seeded house and field loops keep using that point so their coordinates do not move. The bridges the isle actually draws are the records from [Buildings](building.md). A bridge is emitted only where a road changes bank through the channel. Seed `90210` emits two. The numbers are `bridge` in `data/buildings.json`.
 
 | Key | Name | x | z | r |
 | --- | --- | ---: | ---: | ---: |
@@ -49,7 +49,7 @@ Path ribbons in the view are not walkable records. Citizen steps do not follow t
 - Up to 44 forest work spots. This seed fills all 44.
 - Blooms from 22 candidates, stopping at 18. This seed keeps 14. Their ids, positions, and `y` are copied onto the state at boot. After that, bloom timers live on the state. See [Resources](resources.md).
 
-`obstaclesFor(era)` is the tree (radius 2.9), the altar (radius 1.6), every site, and each house whose `unlockEra` is at most the current age. A revealed house has obstacle radius `(1.55 + variant·0.55) · growth + 0.55`, where `growth = 1 + min(0.66, (era − unlockEra)·0.12)`. `resolveObstacles` pushes a point out of those circles for two passes. Later ages make the same houses bigger obstacles. They do not add new house records, and they do not change the mesh family. Age-matched building forms are Phase 5. Which ages get a distinct form is `[OWNER DECISION]`.
+`obstaclesFor(era)` is the tree (radius 2.9), the altar (radius 1.6), every site, and each seeded house whose `unlockEra` is at most the current age. A revealed house has obstacle radius `(1.55 + variant·0.55) · growth + 0.55`, where `growth = 1 + min(0.66, (era − unlockEra)·0.12)`. `resolveObstacles` pushes a point out of those circles for two passes. Later ages make those seeded houses bigger obstacles. Houses grown after boot are extra circles of radius `2.15` on the walk step. Their mesh family is the tier of the age that built them. See [Buildings](building.md).
 
 Work spots the callings use (`workSpots`) are the forest list, the field centers, water samples along the river, 18 plaza points, 8 altar points, 14 rim points, and a ring around each site. The market list also takes the first 8 plaza points. Farmers and herders use the forest list until age index 1, because fields are gated on `eraIndex < 1`.
 

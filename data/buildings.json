@@ -1,0 +1,50 @@
+{
+  "placement": {
+    "maxSlope": 0.22,
+    "riverClearance": 6.6,
+    "buildingClearance": 5.05,
+    "treeClearance": 3.4,
+    "fieldClearance": 6.2,
+    "siteClearance": 3.8,
+    "bridgeClearance": 4.2,
+    "plazaClearance": 10.4,
+    "treeLandmark": 8.8,
+    "altarClearance": 4.4,
+    "rimMargin": 7.5,
+    "footprint": 2.15
+  },
+  "bridge": {
+    "minSpan": 5.2,
+    "maxSpan": 14,
+    "maxSlope": 0.34,
+    "bankClearance": 1.45,
+    "search": 8,
+    "axisDot": 0.28
+  },
+  "road": {
+    "width": 1.15,
+    "sampleStep": 3.2,
+    "speedBonus": 1.12,
+    "onRoad": 2.15,
+    "joinRadius": 8,
+    "localCut": 12,
+    "clusterGap": 16,
+    "grassSpots": ["forest", "fields", "water", "rim"]
+  },
+  "growth": {
+    "interval": 36,
+    "popPerHouse": 4,
+    "foodCost": 6,
+    "woodCost": 5,
+    "stoneCost": 3,
+    "foodReserve": 18,
+    "woodReserve": 4,
+    "stoneReserve": 2,
+    "softCap": 96,
+    "popSoftCap": 90,
+    "tries": 48,
+    "ringMin": 6.5,
+    "ringMax": 22,
+    "rngSalt": 17017
+  }
+}

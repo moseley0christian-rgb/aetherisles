@@ -7,6 +7,7 @@ import islandTable from '../data/islands.json' with { type: 'json' };
 import siteTable from '../data/sites.json' with { type: 'json' };
 import { SKY_GROVE_SEED_BASE, SKY_GROVE_SEED_STRIDE, WORLD_SEED } from '../sim/constants.js';
 import { ALTAR, createLayout } from '../sim/layout.js';
+import { createSettlementView } from './settlement-view.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
@@ -427,32 +428,12 @@ export function createWorld({ scene, renderer, phone = false }) {
     fall.renderOrder = 3;
     scene.add(fall);
   }
-  // Bridge
-  {
-    const deckY = groundHeight(bridge.x, bridge.z) + 0.58;
-    const ry = Math.atan2(-bridge.nz, bridge.nx);
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.28, 3.3), woodMat);
-    deck.position.set(bridge.x, deckY, bridge.z); deck.rotation.y = ry; deck.castShadow = true; deck.receiveShadow = true;
-    scene.add(deck);
-    for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.55, 0.16), woodMat);
-        rail.position.set(bridge.x + bridge.tx * side * 1.55, deckY + 0.46, bridge.z + bridge.tz * side * 1.55);
-      rail.rotation.y = ry; rail.castShadow = true; scene.add(rail);
-    }
-  }
+  const settlementView = createSettlementView({ scene });
     // Landmark sites (positions shared by landmarks, buildings, flora and jobs)
     const siteList = siteTable.map((s) => ({ key: s.key, x: s.x, z: s.z, r: s.r, name: s.name }));
     const sites = {}; siteList.forEach((s) => { sites[s.key] = s; });
     const distToSites = (x, z) => { let m = 1e9; for (const s of siteList) { const d = Math.hypot(s.x - x, s.z - z) - s.r; if (d < m) m = d; } return m; };
-  // Roads
-  makeRibbon([{ x: plaza.x, z: plaza.z }, { x: 1.2, z: 5.6 }, { x: -4.8, z: 2.2 }, { x: -9.2, z: -2.2 }], 1.05, 0.055, pathMat);
-  makeRibbon([{ x: plaza.x, z: plaza.z }, { x: 7.2, z: 12 }, { x: 8.6, z: 16.2 }, { x: bridge.x, z: bridge.z }, { x: bridge.x + bridge.nx * 5, z: bridge.z + bridge.nz * 5 }], 0.95, 0.06, pathMat);
-    makeRibbon([{ x: plaza.x, z: plaza.z }, { x: 0.5, z: 13.5 }, { x: -8, z: 19 }, { x: -19, z: 23 }, { x: -27, z: 24.5 }, { x: sites.workshop.x + 4.2, z: sites.workshop.z - 1.6 }], 0.9, 0.06, pathMat);
-    makeRibbon([{ x: plaza.x, z: plaza.z }, { x: 2.6, z: 0 }, { x: -0.5, z: -11 }, { x: 1.5, z: -23 }, { x: 1, z: -38 }, { x: 0, z: sites.skyport.z + 4.6 }], 0.9, 0.06, pathMat);
-    makeRibbon([{ x: plaza.x, z: plaza.z }, { x: 2.6, z: 0 }, { x: -5, z: -8 }, { x: -17, z: -14 }, { x: -27, z: -21 }, { x: sites.market.x + 5.2, z: sites.market.z + 1.4 }], 0.82, 0.06, pathMat);
-    makeRibbon([{ x: bridge.x + bridge.nx * 5, z: bridge.z + bridge.nz * 5 }, { x: 18, z: 44 }, { x: 26, z: 43 }, { x: sites.harbor.x - 4.4, z: sites.harbor.z - 1.2 }], 0.78, 0.06, pathMat);
-    makeRibbon([{ x: plaza.x, z: plaza.z }, { x: 12, z: 6 }, { x: 26, z: 1 }, { x: 40, z: -4 }, { x: sites.mine.x - 5.2, z: sites.mine.z + 1.8 }], 0.82, 0.06, pathMat);
-    makeRibbon([{ x: plaza.x, z: plaza.z }, { x: 2.6, z: 0 }, { x: -0.5, z: -11 }, { x: 3, z: -28 }, { x: 9, z: -42 }, { x: sites.lookout.x - 1.8, z: sites.lookout.z + 4.4 }], 0.82, 0.06, pathMat);
+  // Roads and bridges are sim records. settlementView draws them.
   // Plaza
   {
     const ring = new THREE.Mesh(new THREE.RingGeometry(6.2, 7.5, 56), pathMat);
@@ -565,9 +546,12 @@ export function createWorld({ scene, renderer, phone = false }) {
       }
       obstacles.push({ x: b.x, z: b.z, r: rBase + 0.55 });
     }
-    for (const [mesh, cnt] of [[wallMesh, wc], [roofMesh, wc], [windowMesh, wc], [hearthMesh, wc], [spireMesh, sc2], [beaconMesh, sc2]]) {
-      mesh.count = cnt; mesh.visible = cnt > 0; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    for (const mesh of [wallMesh, roofMesh, windowMesh, hearthMesh, spireMesh, beaconMesh]) {
+      mesh.count = 0;
+      mesh.visible = false;
     }
+    void wc;
+    void sc2;
     fieldMesh.count = era >= 1 ? fields.length : 0; fieldMesh.visible = era >= 1;
     fieldMesh.instanceMatrix.needsUpdate = true; if (fieldMesh.instanceColor) fieldMesh.instanceColor.needsUpdate = true;
   }
@@ -1366,6 +1350,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     fog.density = lerp(0.0034, 0.0038, dayW) + duskW * 0.0006 + night * 0.0004;
     // Bioluminescence eases in with the existing dusk and night weights. It only draws.
     const bio = clamp(Math.max(night, duskW * 0.5), 0, 1);
+    settlementView.setNight(bio);
     const pulse = 0.9 + 0.1 * Math.sin(elapsed * 1.15);
     glowCyan.emissiveIntensity = (0.08 + bio * 0.95) * pulse;
     glowRose.emissiveIntensity = (0.07 + bio * 0.92) * pulse;
@@ -1401,6 +1386,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
     bloomOrb.instanceMatrix.needsUpdate = true;
     applyWear(st.structures, typeof st.eraIndex === 'number' ? st.eraIndex : shownEra);
+    settlementView.present(st);
     cloudMesh.rotation.y = elapsed * 0.0035;
     if (typeof st.skyBlend === 'number') {
       skyBlend = st.skyBlend;
