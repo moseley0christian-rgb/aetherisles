@@ -21,7 +21,7 @@ Current state of the public Aether Isles repository. Update this file when statu
 | PR #9 | Merged at `c93e5c7` (`c93e5c7415c20c3482d2eff698363cbd607031c8`). Phase 2 step 2: headless world-health tests in `test/sim/`. |
 | PR #23 | Merged at `45ca30b` (`45ca30bfcd270ab7416bb47635939e7afd7780c1`). While the roster is on the birth cap, `spawnTimer` holds at `0`. A possessed citizen standing still on a sky isle tracks that isle's bobbing height. |
 | Phase 2 | Complete. Specs, world-health tests, and the two edge-case rules are on `main`. The issues backlog is `#10`–`#22`. |
-| Issue #19 | In review on this branch. Twelve god powers, WorldBox-style arm/paint/brush controls, and speed `0` / `1×` / `2×` / `5×`. Do not merge without owner approval. |
+| Issue #19 | [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) is open for review. Twelve god powers, WorldBox-style arm/paint/brush controls, and speed `0` / `1×` / `2×` / `5×`. Do not merge without owner approval. |
 
 PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rules under `sim/` and changed `src/` so the page reads that state. `assets/` is untouched. Phase 2 step 1 was docs only. Phase 2 step 2 added tests only. PR #23 floors `spawnTimer` at the birth cap and resamples sky-isle `y` for a possessed citizen who is standing still. [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) moves tables into `data/` and adds a browser smoke check. No balance number changes.
 
@@ -43,7 +43,7 @@ PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rul
 
 ## What is next
 
-1. Owner reviews the pull request for issue `#19` (expanded god powers, WorldBox controls, and speed `0` / `1×` / `2×` / `5×`). Do not merge it without that review. A merge to `main` publishes GitHub Pages. The starting cooldowns, Faith costs, and radii are in `docs/systems/powers.md` for that review.
+1. Owner reviews [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) for issue `#19` (expanded god powers, WorldBox controls, and speed `0` / `1×` / `2×` / `5×`). Do not merge it without that review. A merge to `main` publishes GitHub Pages. The starting cooldowns, Faith costs, and radii are in `docs/systems/powers.md` for that review.
 2. The rest of Phase 5 (issues `#16`–`#18` and `#20`–`#21`) is still open. Phase 3 (6-player multiplayer, issues `#13`–`#14`) runs after Phase 5. `sim/` is already separate from the renderer, so these rules can plug into the later server.
 3. Phase 4 (repo and automation, issue `#15`) is still not started. It is not pulled ahead of Phase 5.
 4. A tighter stable band for population, economy, climate, or war is still `[OWNER DECISION]`. There is no war system in `sim/`.

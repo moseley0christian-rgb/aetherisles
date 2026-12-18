@@ -242,8 +242,8 @@ Path values mean:
 | Organic city growth | Phase 5 | `sim/` | extract from Lumenwild ref | The growth rule and any ceiling. Leave the prototype birth cap and mesh cap alone in Phase 1. |
 | Autonomous expand, trade, ally, war | Phase 5 | `sim/` | extract from Lumenwild ref | Relation triggers. How an army is represented. |
 | Wars and disasters that resolve in state | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Disaster types. Casualties, destruction, duration. |
-| God powers beyond the four | Phase 5, issue `#19` in review | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
-| Speed control up to 5× | Phase 5, issue `#19` in review | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
+| God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
+| Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
 | Collapsible chronicle and phone layout | Phase 5 | HUD | keep baseline, then new build | Collapsed-by-default on a narrow screen. |
 | Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
 | Jungle light and night bioluminescence | Phase 5 | renderer | extract from Lumenwild ref | New light levels and whether the night curve changes. `sim/` keeps only `tod`. |
