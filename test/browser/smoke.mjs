@@ -152,6 +152,9 @@ async function readPage(cdp) {
         name: el.dataset.power,
         armed: el.classList.contains('armed'),
         cooling: el.classList.contains('cooling'),
+        poor: el.classList.contains('poor'),
+        hidden: el.classList.contains('is-hidden'),
+        cost: el.querySelector('.pf') ? el.querySelector('.pf').textContent : '',
       })),
     };
   })()`);
@@ -345,6 +348,107 @@ try {
     }
   }
 
+  const controls = await evaluate(cdp, `(() => {
+    const speeds = Array.from(document.querySelectorAll('#speedbar [data-speed]')).map((el) => ({
+      speed: el.dataset.speed,
+      text: el.textContent,
+      on: el.classList.contains('on'),
+    }));
+    const brushes = Array.from(document.querySelectorAll('#brushbar [data-brush]')).map((el) => el.dataset.brush);
+    const tabs = Array.from(document.querySelectorAll('#power-tabs [data-cat]')).map((el) => ({
+      cat: el.dataset.cat,
+      text: el.textContent,
+      on: el.classList.contains('on'),
+    }));
+    const bar = getComputedStyle(document.getElementById('powerbar'));
+    return {
+      speeds,
+      brushes,
+      tabs,
+      display: bar.display,
+      hand: document.getElementById('hand-btn') ? document.getElementById('hand-btn').textContent : '',
+      lightning: document.querySelector('.power[data-power="lightning"] .pf') ? document.querySelector('.power[data-power="lightning"] .pf').textContent : '',
+    };
+  })()`);
+  const speedValues = (controls.speeds || []).map((row) => row.speed);
+  if (speedValues.join(',') !== '0,1,2,5') fail('speed controls were ' + JSON.stringify(controls.speeds));
+  else console.log('speed controls', controls.speeds.map((row) => row.text).join(' '));
+  if ((controls.brushes || []).join(',') !== 'S,M,L') fail('brush controls were ' + JSON.stringify(controls.brushes));
+  const tabNames = (controls.tabs || []).map((row) => row.text).join(',');
+  if (tabNames !== 'Miracles,Nature,Wrath,Tools') fail('power tabs were ' + tabNames);
+  if (controls.lightning !== '16') fail('lightning faith cost label was ' + controls.lightning);
+  if (controls.display === 'none') fail('power bar is hidden on the desktop layout');
+
+  async function simNow() {
+    return evaluate(cdp, `({ speed: window.AuraSlice.values.speed(), brush: window.AuraSlice.values.brush(), armed: window.AuraSlice.values.armedPower() })`);
+  }
+  await evaluate(cdp, `document.querySelector('#speedbar [data-speed="2"]').click()`);
+  await frames(cdp, 2);
+  let simNowState = await simNow();
+  if (simNowState.speed !== 2) fail('2× did not set speed — ' + JSON.stringify(simNowState));
+  await evaluate(cdp, `document.querySelector('#speedbar [data-speed="5"]').click()`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.speed !== 5) fail('5× did not set speed — ' + JSON.stringify(simNowState));
+  await evaluate(cdp, `document.querySelector('#speedbar [data-speed="0"]').click()`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.speed !== 0) fail('Pause did not set speed 0 — ' + JSON.stringify(simNowState));
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true }))`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.speed !== 5) fail('Space did not resume 5× — ' + JSON.stringify(simNowState));
+  await evaluate(cdp, `document.querySelector('#speedbar [data-speed="1"]').click()`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.speed !== 1) fail('1× did not restore speed — ' + JSON.stringify(simNowState));
+  else console.log('speed', 'pause', '1×', '2×', '5×', 'space resume');
+
+  await evaluate(cdp, `document.querySelector('#brushbar [data-brush="L"]').click()`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.brush !== 'L') fail('brush L did not apply — ' + JSON.stringify(simNowState));
+  await evaluate(cdp, `document.querySelector('#brushbar [data-brush="S"]').click()`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.brush !== 'S') fail('brush S did not apply — ' + JSON.stringify(simNowState));
+  await evaluate(cdp, `document.querySelector('#brushbar [data-brush="M"]').click()`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.brush !== 'M') fail('brush M did not apply — ' + JSON.stringify(simNowState));
+  else console.log('brush', 'S', 'M', 'L');
+
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="wrath"]').click()`);
+  const wrath = await readPage(cdp);
+  const shown = wrath.powers.filter((p) => !p.hidden).map((p) => p.name);
+  if (shown.join(',') !== 'lightning,meteor,quake,blight') fail('Wrath tab showed ' + shown.join(','));
+  else console.log('tabs', 'Wrath', shown.join(' '));
+  await evaluate(cdp, `document.querySelector('.power[data-power="lightning"]').click()`);
+  await frames(cdp, 2);
+  const armedBolt = await readPage(cdp);
+  if (!armedBolt.powers.find((p) => p.name === 'lightning' && p.armed)) fail('lightning did not arm');
+  await evaluate(cdp, `(() => {
+    const canvas = document.querySelector('#app canvas');
+    const r = canvas.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0 }));
+  })()`);
+  await frames(cdp, 3);
+  const bolted = await readPage(cdp);
+  if (!bolted.powers.find((p) => p.name === 'lightning' && p.cooling)) fail('lightning cast did not start its cooldown — ' + JSON.stringify(bolted.powers));
+  else console.log('cast', 'lightning');
+  await evaluate(cdp, `document.getElementById('hand-btn').click()`);
+  await frames(cdp, 2);
+  simNowState = await simNow();
+  if (simNowState.armed) fail('Camera did not disarm — ' + simNowState.armed);
+  else console.log('camera', 'disarmed');
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+  const miracles = await readPage(cdp);
+  const miracleNames = miracles.powers.filter((p) => !p.hidden).map((p) => p.name);
+  if (miracleNames.join(',') !== 'bless,inspire,calm') fail('Miracles tab showed ' + miracleNames.join(','));
+
   const advanced = await evaluate(cdp, `(() => {
     const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.addProgress;
     if (typeof fn !== 'function') return 'missing';
@@ -373,6 +477,24 @@ try {
   if (!arrived.possessed || !/Verdant Reach/.test(arrived.status + ' ' + arrived.chron)) {
     fail('arrival did not name Verdant Reach — ' + arrived.status + ' / ' + arrived.chron);
   } else console.log('isle', arrived.status);
+
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await frames(cdp, 2);
+  const phone = await evaluate(cdp, `(() => {
+    const bar = document.getElementById('powerbar');
+    const style = getComputedStyle(bar);
+    const button = document.querySelector('.power:not(.is-hidden)');
+    const rect = button ? button.getBoundingClientRect() : { width: 0, height: 0 };
+    return { display: style.display, width: rect.width, height: rect.height, overflow: document.documentElement.scrollWidth > window.innerWidth + 2 };
+  })()`);
+  if (phone.display === 'none') fail('power bar is hidden at 390px');
+  if (!(phone.width >= 40 && phone.height >= 40)) fail('power button is not touch-sized on a phone — ' + JSON.stringify(phone));
+  else console.log('phone', phone.display, Math.round(phone.width) + 'x' + Math.round(phone.height));
 
   if (pageErrors.length) {
     for (const err of pageErrors) fail(err);

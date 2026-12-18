@@ -1,4 +1,4 @@
-import { FIXED_DT, INITIAL_DAY, INITIAL_TOD, POWER_LIST, POWERS, SKY_ISLE_COUNT } from './constants.js';
+import { BRUSH_LIST, FIXED_DT, INITIAL_DAY, INITIAL_TOD, POWER_LIST, POWERS, SKY_ISLE_COUNT, SPEED_LIST } from './constants.js';
 import { findCitizen, movePlayer, setPlayer } from './citizens.js';
 import { interact, travelTo } from './interact.js';
 import { applyCast, castFailure } from './powers.js';
@@ -71,7 +71,19 @@ import { cloneState } from './state.js';
  */
 
 /**
- * @typedef {BeginCommand|MoveCommand|TapCommand|PickCommand|ArmCommand|CastCommand|InteractCommand|PossessCommand|ReleaseCommand|TravelCommand} Command
+ * @typedef {Object} SetSpeedCommand
+ * @property {'setSpeed'} type
+ * @property {number} multiplier `0` pause, or `1`, `2`, `5`.
+ */
+
+/**
+ * @typedef {Object} SetBrushCommand
+ * @property {'setBrush'} type
+ * @property {string} size `S`, `M`, or `L`.
+ */
+
+/**
+ * @typedef {BeginCommand|MoveCommand|TapCommand|PickCommand|ArmCommand|CastCommand|InteractCommand|PossessCommand|ReleaseCommand|TravelCommand|SetSpeedCommand|SetBrushCommand} Command
  */
 
 /**
@@ -89,7 +101,7 @@ import { cloneState } from './state.js';
  * @property {object[]} events
  */
 
-const COMMAND_TYPES = ['begin', 'move', 'tap', 'pick', 'arm', 'cast', 'interact', 'possess', 'release', 'travel'];
+const COMMAND_TYPES = ['begin', 'move', 'tap', 'pick', 'arm', 'cast', 'interact', 'possess', 'release', 'travel', 'setSpeed', 'setBrush'];
 
 /**
  * @param {unknown} value
@@ -119,6 +131,10 @@ export function validateCommand(command) {
     if (row.power !== null && !POWER_LIST.includes(/** @type {'bless'} */ (row.power))) return { ok: false, reason: 'bad-power' };
   } else if (type === 'cast') {
     if (!POWER_LIST.includes(/** @type {'bless'} */ (row.power))) return { ok: false, reason: 'bad-power' };
+  } else if (type === 'setSpeed') {
+    if (!SPEED_LIST.includes(/** @type {number} */ (row.multiplier))) return { ok: false, reason: 'bad-speed' };
+  } else if (type === 'setBrush') {
+    if (!BRUSH_LIST.includes(/** @type {string} */ (row.size))) return { ok: false, reason: 'bad-brush' };
   } else if (type === 'travel') {
     const isle = row.isle;
     const onSky = typeof isle === 'number' && Number.isInteger(isle) && isle >= 0 && isle < SKY_ISLE_COUNT;
@@ -178,6 +194,14 @@ export function applyCommand(state, command, dt = FIXED_DT) {
     }
     if (fail === 'cooldown') {
       events.push({ type: 'toast', text: POWERS[cmd.power].label + ' is gathering strength…' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'faith') {
+      events.push({ type: 'toast', text: 'Not enough Faith for ' + POWERS[cmd.power].label });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'full') {
+      events.push({ type: 'toast', text: 'The isle cannot hold more life' });
       return { ok: true, applied: false, state, events };
     }
     if (fail) return { ok: true, applied: false, state, events };
@@ -274,6 +298,25 @@ export function applyCommand(state, command, dt = FIXED_DT) {
     const next = cloneState(state);
     const c = findCitizen(next, next.possessedId);
     if (!c || !movePlayer(next, c, cmd.dx, cmd.dy, dt)) return { ok: true, applied: false, state, events };
+    return { ok: true, applied: true, state: next, events };
+  }
+
+  if (cmd.type === 'setSpeed') {
+    if (state.phase !== 'playing') return { ok: true, applied: false, state, events };
+    if (state.speed === cmd.multiplier) return { ok: true, applied: false, state, events };
+    const next = cloneState(state);
+    next.speed = cmd.multiplier;
+    const text = cmd.multiplier === 0 ? 'The world holds its breath' : 'Time moves at ' + cmd.multiplier + '×';
+    say(events, text, true);
+    return { ok: true, applied: true, state: next, events };
+  }
+
+  if (cmd.type === 'setBrush') {
+    if (state.phase !== 'playing') return { ok: true, applied: false, state, events };
+    if (state.brush === cmd.size) return { ok: true, applied: false, state, events };
+    const next = cloneState(state);
+    next.brush = cmd.size;
+    say(events, 'Brush ' + cmd.size, true);
     return { ok: true, applied: true, state: next, events };
   }
 

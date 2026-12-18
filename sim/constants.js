@@ -40,17 +40,65 @@ export const INITIAL_CARRIED = constants.initialCarried;
 export const INITIAL_TOD = constants.initialTod;
 export const INITIAL_DAY = constants.initialDay;
 
+/** Host speed at boot. `0` pauses. The page runs this many `1/60` steps per frame. */
+export const INITIAL_SPEED = constants.initialSpeed;
+
+/** Brush at boot. `M` is scale 1, so baseline radii stay the prototype's. */
+export const INITIAL_BRUSH = constants.initialBrush;
+
+/**
+ * Allowed host multipliers. `0` is pause. `5` is the ceiling.
+ * @type {readonly number[]}
+ */
+export const SPEED_LIST = constants.speeds;
+
 /**
  * Eleven named ages. `need` is the progress fill copied from the prototype.
  * @type {ReadonlyArray<{ name: string, sub: string, need: number }>}
  */
 export const ERAS = eras;
 
-/** @type {readonly ['bless', 'harvest', 'meteor', 'rain']} */
+/** Every god power, baseline first. */
 export const POWER_LIST = powers.order;
 
+/** Bless, Harvest, Meteor, Rain. Their cooldowns are prototype observations. */
+export const BASELINE_POWER_LIST = powers.baseline;
+
 /**
- * Cooldowns and copy for the four god powers. Prototype observation.
- * @type {Readonly<Record<'bless'|'harvest'|'meteor'|'rain', { label: string, cd: number, hint: string }>>}
+ * @type {ReadonlyArray<{ id: string, label: string, powers: string[] }>}
+ */
+export const POWER_CATEGORIES = powers.categories;
+
+/**
+ * Brush sizes. `scale.M` is 1. Area radii clamp to `radiusMin`..`radiusMax`.
+ * @type {{ order: string[], scale: Record<string, number>, radiusMin: number, radiusMax: number }}
+ */
+export const BRUSH = powers.brush;
+
+/** @type {readonly string[]} */
+export const BRUSH_LIST = powers.brush.order;
+
+/**
+ * Cooldowns, faith costs, radii, and copy. Baseline `cd` and `faithCost: 0` are prototype observations.
+ * @type {Readonly<Record<string, {
+ *   label: string,
+ *   cd: number,
+ *   faithCost: number,
+ *   radius: number,
+ *   area: boolean,
+ *   hint: string,
+ *   smiteRadius?: number,
+ *   mood?: number,
+ *   faithGain?: number,
+ *   faithDrain?: number,
+ *   progress?: number,
+ *   push?: number,
+ *   pull?: number,
+ *   pullMax?: number,
+ *   phase?: number,
+ *   spawnCitizens?: number,
+ *   spawnBlooms?: number,
+ *   bloomCap?: number
+ * }>>}
  */
 export const POWERS = powers.powers;

@@ -11,8 +11,14 @@ import {
   INITIAL_FOOD,
   INITIAL_PROGRESS,
   INITIAL_TOD,
+  BASELINE_POWER_LIST,
+  BRUSH,
+  BRUSH_LIST,
+  INITIAL_BRUSH,
+  INITIAL_SPEED,
   POWER_LIST,
   POWERS,
+  SPEED_LIST,
   SKY_GROVE_SEED_BASE,
   SKY_GROVE_SEED_STRIDE,
   SKY_ISLE_COUNT,
@@ -41,11 +47,21 @@ describe('prototype constants', () => {
     ]);
     assert.deepEqual(ERAS.map((era) => era.need), [5.2, 6.4, 7.8, 9.2, 10.6, 12, 13.6, 15.4, 17.4, 19.6, 24]);
     assert.equal(ERAS[2].name, 'Bronze');
-    assert.deepEqual(POWER_LIST, ['bless', 'harvest', 'meteor', 'rain']);
+    assert.deepEqual(BASELINE_POWER_LIST, ['bless', 'harvest', 'meteor', 'rain']);
+    assert.deepEqual(POWER_LIST.slice(0, 4), ['bless', 'harvest', 'meteor', 'rain']);
     assert.equal(POWERS.bless.cd, 4.2);
     assert.equal(POWERS.harvest.cd, 5.5);
     assert.equal(POWERS.meteor.cd, 7);
     assert.equal(POWERS.rain.cd, 9);
+    assert.equal(POWERS.bless.faithCost, 0);
+    assert.equal(POWERS.harvest.faithCost, 0);
+    assert.equal(POWERS.meteor.faithCost, 0);
+    assert.equal(POWERS.rain.faithCost, 0);
+    assert.deepEqual(SPEED_LIST, [0, 1, 2, 5]);
+    assert.equal(INITIAL_SPEED, 1);
+    assert.equal(INITIAL_BRUSH, 'M');
+    assert.deepEqual(BRUSH_LIST, ['S', 'M', 'L']);
+    assert.equal(BRUSH.scale.M, 1);
   });
 
   it('boots the serializable state from those numbers', () => {
@@ -62,7 +78,12 @@ describe('prototype constants', () => {
     assert.equal(state.carried, 0);
     assert.deepEqual(state.skyShrines, [false, false, false, false]);
     assert.deepEqual(state.eraMilestones, [false, false, false]);
-    assert.deepEqual(state.cooldowns, { bless: 0, harvest: 0, meteor: 0, rain: 0 });
+    assert.equal(state.cooldowns.bless, 0);
+    assert.equal(state.cooldowns.harvest, 0);
+    assert.equal(state.cooldowns.meteor, 0);
+    assert.equal(state.cooldowns.rain, 0);
+    assert.equal(state.speed, 1);
+    assert.equal(state.brush, 'M');
     assert.equal(state.armedPower, null);
   });
 });

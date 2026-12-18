@@ -4,13 +4,13 @@ import { createAudio } from 'aura-kit/media.js';
 import { createWorld } from './world.js';
 import { createCitizens } from './citizens.js';
 import { createFX } from './fx.js';
-import { ERAS, FIXED_DT, POWER_LIST, POWERS } from '../sim/constants.js';
+import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
 import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
-import { METEOR_DELAY, gainProgress } from '../sim/powers.js';
+import { METEOR_DELAY, gainProgress, powerRadius } from '../sim/powers.js';
 import { skyPoses } from '../sim/sky.js';
 import { createInitialState } from '../sim/state.js';
-import { stepSim } from '../sim/step.js';
+import { stepHost, stepSim } from '../sim/step.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -50,6 +50,9 @@ canvas.style.touchAction = 'none';
 let sim = createInitialState();
 const commandQueue = [];
 let simAcc = 0;
+let resumeSpeed = sim.speed || 1;
+let paintLatched = false;
+let aimClient = null;
 /** @type {object[]} */
 let pendingEdges = [];
 let introLeave = 0;
@@ -72,8 +75,67 @@ const ui = {
   flash: $('flash'),
 };
 const powerEls = {};
-document.querySelectorAll('.power').forEach((el) => { powerEls[el.dataset.power] = { root: el, fill: el.querySelector('.pc i') }; });
-Object.keys(powerEls).forEach((name) => { powerEls[name].root.addEventListener('click', () => queue({ type: 'arm', power: name })); });
+const categoryOf = {};
+const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff };
+let activeCategory = POWER_CATEGORIES[0] ? POWER_CATEGORIES[0].id : 'miracles';
+const POWER_KEYS = { bless: '1', harvest: '2', meteor: '3', rain: '4' };
+function showCategory(id) {
+  activeCategory = id;
+  document.querySelectorAll('#power-tabs [data-cat]').forEach((tab) => {
+    tab.classList.toggle('on', tab.dataset.cat === id);
+  });
+  for (const name of POWER_LIST) {
+    const el = powerEls[name];
+    if (!el) continue;
+    el.root.classList.toggle('is-hidden', categoryOf[name] !== id);
+  }
+}
+function buildPowerbar() {
+  const tabs = $('power-tabs');
+  const powers = $('powers');
+  if (!tabs || !powers) return;
+  for (const cat of POWER_CATEGORIES) {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'tab';
+    tab.dataset.cat = cat.id;
+    tab.textContent = cat.label;
+    tab.addEventListener('click', () => showCategory(cat.id));
+    tabs.appendChild(tab);
+    for (const name of cat.powers) {
+      categoryOf[name] = cat.id;
+      const def = POWERS[name];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'power';
+    button.dataset.power = name;
+    button.dataset.cat = categoryOf[name] || '';
+    const key = POWER_KEYS[name] ? '<span class="pk">' + POWER_KEYS[name] + '</span>' : '';
+    button.innerHTML = key + '<span class="pn">' + def.label + '</span><span class="pf">' + (def.faithCost || 0) + '</span><span class="pc"><i></i></span>';
+    button.addEventListener('click', () => {
+      if (categoryOf[name]) showCategory(categoryOf[name]);
+      queue({ type: 'arm', power: name });
+    });
+    powers.appendChild(button);
+      powerEls[name] = { root: button, fill: button.querySelector('.pc i') };
+    }
+  }
+  document.querySelectorAll('#speedbar [data-speed]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const multiplier = Number(button.dataset.speed);
+      if (multiplier === 0) { if (sim.speed !== 0) resumeSpeed = sim.speed; }
+      else resumeSpeed = multiplier;
+      queue({ type: 'setSpeed', multiplier });
+    });
+  });
+  document.querySelectorAll('#brushbar [data-brush]').forEach((button) => {
+    button.addEventListener('click', () => queue({ type: 'setBrush', size: button.dataset.brush }));
+  });
+  const hand = $('hand-btn');
+  if (hand) hand.addEventListener('click', () => queue({ type: 'arm', power: null }));
+  showCategory(activeCategory);
+}
+buildPowerbar();
 function setText(el, v) { if (el && el.__t !== v) { el.__t = v; el.textContent = v; } }
 function queue(command) { commandQueue.push(command); }
 function citizenById(id) {
@@ -91,6 +153,15 @@ const cam = {
 };
 const tmpFocus = new THREE.Vector3(), tmpPos = new THREE.Vector3(), tmpLook = new THREE.Vector3(), tmpNdc = new THREE.Vector2(), tmpV = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
+const aimRing = new THREE.Mesh(
+  new THREE.RingGeometry(0.985, 1, 72),
+  new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
+);
+aimRing.rotation.x = -Math.PI / 2;
+aimRing.visible = false;
+aimRing.frustumCulled = false;
+aimRing.renderOrder = 5;
+scene.add(aimRing);
 function layoutInfo() {
   const w = window.innerWidth || 1000, h = window.innerHeight || 640;
   return { w, h, aspect: w / Math.max(1, h), narrow: w / Math.max(1, h) < 0.82 };
@@ -202,6 +273,13 @@ const FLASH = {
   harvest: ['#c4ff9a', 0.16],
   meteor: ['#ff9a5c', 0.55],
   rain: ['#8fe6ff', 0.12],
+  lightning: ['#e7f7ff', 0.62],
+  inspire: ['#ffe3a4', 0.28],
+  new_life: ['#c8ffb0', 0.26],
+  quake: ['#e7d2b0', 0.34],
+  shift_sky: ['#9ad8ff', 0.3],
+  calm: ['#b7fff0', 0.18],
+  blight: ['#c9b6ff', 0.22],
   sky: ['#a9f4ff', 0.22],
   'sky-soft': ['#a9f4ff', 0.2],
   shrine: ['#bfe9ff', 0.22],
@@ -213,6 +291,14 @@ function playFx(ev) {
   else if (ev.kind === 'meteor') fx.count('meteor');
   else if (ev.kind === 'meteor-impact') fx.impactVisual(ev.x, ev.z, ev.radius);
   else if (ev.kind === 'rain') fx.count('rain');
+  else if (ev.kind === 'lightning') fx.lightning(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'inspire') fx.inspire(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'new_life') fx.newLife(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'quake') fx.quake(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'shift_sky') fx.shiftSky(ev.x, ev.z);
+  else if (ev.kind === 'calm') fx.calm(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'magnet') fx.magnet(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'blight') fx.blight(ev.x, ev.z, ev.radius);
   else if (ev.kind === 'pickup' || ev.kind === 'talk') fx.pickup(ev.x, ev.y, ev.z);
   else if (ev.kind === 'sky-return') {
     fx.addRing(ev.x, ev.y + 0.4, ev.z, 0.6, 4.4, 0x8ff4ff, 0.8);
@@ -345,6 +431,35 @@ function orbitBy(dx, dy) {
     cam.close.pitch = clamp(cam.close.pitch + dy * 0.0034, 0.05, 1.05);
   }
 }
+function rememberAim(e) {
+  const r = canvas.getBoundingClientRect();
+  aimClient = { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height };
+}
+function paintAt(lx, ly, w, h) {
+  if (!sim.armedPower || sim.phase !== 'playing' || paintLatched) return false;
+  const def = POWERS[sim.armedPower];
+  if (!def) return false;
+  if ((sim.cooldowns[sim.armedPower] || 0) > 0.02) return false;
+  if ((def.faithCost || 0) > 0 && sim.faith + 1e-6 < def.faithCost) return false;
+  const gp = groundPointAt(lx, ly, w, h);
+  if (!gp) return false;
+  paintLatched = true;
+  queue({ type: 'cast', power: sim.armedPower, x: gp.x, z: gp.z });
+  return true;
+}
+function updateAimRing() {
+  if (!aimClient || sim.phase !== 'playing' || !sim.armedPower) {
+    aimRing.visible = false;
+    return;
+  }
+  const gp = groundPointAt(aimClient.x, aimClient.y, aimClient.w, aimClient.h);
+  if (!gp) { aimRing.visible = false; return; }
+  const radius = powerRadius(sim.armedPower, sim.brush);
+  aimRing.scale.setScalar(radius > 0 ? radius : 2.2);
+  aimRing.position.set(gp.x, world.groundHeight(gp.x, gp.z) + 0.2, gp.z);
+  aimRing.material.color.setHex(CATEGORY_COLOR[categoryOf[sim.armedPower]] || 0xffd98a);
+  aimRing.visible = true;
+}
 function handleTap(lx, ly, w, h, button) {
   if (sim.phase !== 'playing') return;
   if (button === 2) {
@@ -353,8 +468,7 @@ function handleTap(lx, ly, w, h, button) {
     return;
   }
   if (sim.armedPower) {
-    const gp = groundPointAt(lx, ly, w, h);
-    if (gp) queue({ type: 'cast', power: sim.armedPower, x: gp.x, z: gp.z });
+    paintAt(lx, ly, w, h);
     return;
   }
   const hit = pickCitizen(lx, ly, w, h);
@@ -370,16 +484,22 @@ function handleTap(lx, ly, w, h, button) {
 }
 canvas.addEventListener('pointerdown', (e) => {
   if (sim.phase !== 'playing') return;
+  rememberAim(e);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   if (pointers.size === 1) {
-    dragInfo = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, button: e.button };
+    dragInfo = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, button: e.button, painted: false };
+    if (sim.armedPower && e.button === 0) {
+      const r = canvas.getBoundingClientRect();
+      if (paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) dragInfo.painted = true;
+    }
   } else if (pointers.size === 2) {
     dragInfo = null;
     pinch.d0 = ptDist(); pinch.cam0 = sim.mode === 'god' ? cam.god.dist : cam.close.dist;
   }
 });
 canvas.addEventListener('pointermove', (e) => {
+  rememberAim(e);
   if (!pointers.has(e.pointerId)) return;
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2 && pinch.d0 > 0) {
@@ -392,15 +512,19 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - dragInfo.lx, dy = e.clientY - dragInfo.ly;
   dragInfo.lx = e.clientX; dragInfo.ly = e.clientY;
   if (Math.hypot(e.clientX - dragInfo.sx, e.clientY - dragInfo.sy) > 7) dragInfo.moved = true;
-  if (dragInfo.moved) orbitBy(dx, dy);
+  if (dragInfo.moved && sim.armedPower && dragInfo.button !== 2) {
+    const r = canvas.getBoundingClientRect();
+    if (paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) dragInfo.painted = true;
+  } else if (dragInfo.moved) orbitBy(dx, dy);
 });
+canvas.addEventListener('pointerleave', () => { aimClient = null; });
 function endPointer(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
   if (pointers.size < 2) pinch.d0 = 0;
   if (dragInfo && dragInfo.id === e.pointerId) {
     const d = dragInfo; dragInfo = null;
-    if (!d.moved && performance.now() - d.t < 700) {
+    if (!d.moved && !d.painted && performance.now() - d.t < 700) {
       const r = canvas.getBoundingClientRect();
       handleTap(e.clientX - r.left, e.clientY - r.top, r.width, r.height, d.button);
     }
@@ -424,10 +548,10 @@ function readFrameCommands(frameDt) {
   if (input.pressed('cycle')) { const cmd = cycleCommand(); if (cmd) edges.push(cmd); }
   if (input.pressed('possess')) { const cmd = assumeCommand(); if (cmd) edges.push(cmd); }
   if (input.pressed('interact')) edges.push({ type: 'interact' });
-  if (input.pressed('bless')) edges.push({ type: 'arm', power: 'bless' });
-  if (input.pressed('harvest')) edges.push({ type: 'arm', power: 'harvest' });
-  if (input.pressed('meteor')) edges.push({ type: 'arm', power: 'meteor' });
-  if (input.pressed('rain')) edges.push({ type: 'arm', power: 'rain' });
+  if (input.pressed('bless')) { showCategory(categoryOf.bless || activeCategory); edges.push({ type: 'arm', power: 'bless' }); }
+  if (input.pressed('harvest')) { showCategory(categoryOf.harvest || activeCategory); edges.push({ type: 'arm', power: 'harvest' }); }
+  if (input.pressed('meteor')) { showCategory(categoryOf.meteor || activeCategory); edges.push({ type: 'arm', power: 'meteor' }); }
+  if (input.pressed('rain')) { showCategory(categoryOf.rain || activeCategory); edges.push({ type: 'arm', power: 'rain' }); }
   const mx = input.axis('moveX') || 0, my = input.axis('moveY') || 0;
   if (Math.abs(mx) + Math.abs(my) < 0.02) return { edges, move: null };
   if (sim.mode === 'possess' && sim.possessedId) {
@@ -519,16 +643,31 @@ function updateHud() {
   if (armed) {
     const p = POWERS[sim.armedPower], cd = sim.cooldowns[sim.armedPower];
     if (ui.armed.dataset.power !== sim.armedPower) ui.armed.dataset.power = sim.armedPower;
-    setText(ui.armedText, (cd > 0.05 ? p.label + ' recharging — tap the world' : p.label + ' armed — tap the world'));
+    const cost = p.faithCost || 0;
+    const afford = cost > 0 ? ' · ' + cost + ' Faith' : '';
+    setText(ui.armedText, (cd > 0.05 ? p.label + ' recharging — hold to paint' : p.label + ' armed — tap or drag' + afford));
   }
+  const hand = $('hand-btn');
+  if (hand && hand.__on !== !armed) { hand.__on = !armed; hand.classList.toggle('on', !armed); }
+  document.querySelectorAll('#speedbar [data-speed]').forEach((button) => {
+    const on = Number(button.dataset.speed) === sim.speed;
+    if (button.__on !== on) { button.__on = on; button.classList.toggle('on', on); }
+  });
+  document.querySelectorAll('#brushbar [data-brush]').forEach((button) => {
+    const on = button.dataset.brush === sim.brush;
+    if (button.__on !== on) { button.__on = on; button.classList.toggle('on', on); }
+  });
   for (const name of POWER_LIST) {
     const el = powerEls[name]; if (!el) continue;
-    const cd = sim.cooldowns[name], frac = cd > 0 ? 1 - cd / POWERS[name].cd : 1;
+    const def = POWERS[name];
+    const cd = sim.cooldowns[name] || 0, frac = cd > 0 ? 1 - cd / def.cd : 1;
     el.fill.style.transform = 'scaleX(' + clamp(frac, 0, 1).toFixed(3) + ')';
     const armedNow = sim.armedPower === name;
     if (el.root.__armed !== armedNow) { el.root.__armed = armedNow; el.root.classList.toggle('armed', armedNow); }
     const cooling = cd > 0.05;
     if (el.root.__cool !== cooling) { el.root.__cool = cooling; el.root.classList.toggle('cooling', cooling); }
+    const poor = (def.faithCost || 0) > 0 && sim.faith + 1e-6 < def.faithCost;
+    if (el.root.__poor !== poor) { el.root.__poor = poor; el.root.classList.toggle('poor', poor); }
   }
 }
 function tickOverlays(dt) {
@@ -564,20 +703,34 @@ function tick(rawDt) {
   const frameDt = clamp(rawDt || 0.016, 0.0001, 0.25);
   const frame = readFrameCommands(frameDt);
   pendingEdges.push(...frame.edges);
-  simAcc = Math.min(0.25, simAcc + frameDt);
-  let first = true;
-  while (simAcc >= FIXED_DT) {
-    const cmds = [];
-    if (first) { cmds.push(...pendingEdges); pendingEdges = []; }
-    if (frame.move) cmds.push(frame.move);
-    const stepped = stepSim(sim, cmds, FIXED_DT);
-    sim = stepped.state;
-    for (const ev of stepped.events) applyViewEvent(ev);
-    simAcc -= FIXED_DT;
-    first = false;
+  const speed = SPEED_LIST.includes(sim.speed) ? sim.speed : 0;
+  if (speed === 0) {
+    const held = stepHost(sim, pendingEdges, null);
+    pendingEdges = [];
+    sim = held.state;
+    for (const ev of held.events) applyViewEvent(ev);
+  } else {
+    // One steady 60 Hz frame is `speed` steps. A slow frame catches up the
+    // same way, still in fixed 1/60 steps, and the burst is clamped.
+    simAcc = Math.min(0.25 * speed, simAcc + frameDt * speed);
+    let first = true;
+    let guard = 0;
+    const guardMax = Math.ceil((0.25 * speed) / FIXED_DT) + 1;
+    while (simAcc >= FIXED_DT && guard < guardMax) {
+      const cmds = [];
+      if (first) { cmds.push(...pendingEdges); pendingEdges = []; first = false; }
+      if (frame.move) cmds.push(frame.move);
+      const stepped = stepSim(sim, cmds, FIXED_DT);
+      sim = stepped.state;
+      for (const ev of stepped.events) applyViewEvent(ev);
+      simAcc -= FIXED_DT;
+      guard++;
+    }
   }
+  paintLatched = false;
   noteCamera();
   updateCamera(frameDt);
+  updateAimRing();
   presentWorld(frameDt);
   updateHud();
   tickOverlays(frameDt);
@@ -602,7 +755,14 @@ function ensurePossessed() {
 }
 function begin() { if (sim.phase === 'intro') queue({ type: 'begin' }); }
 $('begin').addEventListener('click', begin);
-window.addEventListener('keydown', (e) => { if (sim.phase === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); begin(); } });
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' && e.code !== 'Enter') return;
+  if (sim.phase === 'intro' && (e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); begin(); return; }
+  if (e.code !== 'Space' || sim.phase !== 'playing' || e.repeat) return;
+  e.preventDefault();
+  if (sim.speed === 0) queue({ type: 'setSpeed', multiplier: resumeSpeed || 1 });
+  else { resumeSpeed = sim.speed; queue({ type: 'setSpeed', multiplier: 0 }); }
+});
 
 AS.expose('state', () => sim.phase);
 AS.expose('mode', () => sim.mode);
@@ -625,6 +785,8 @@ AS.expose('possessedSky', () => { const c = currentCitizen(); return c ? c.skyIs
 AS.expose('selectedRole', () => { const c = currentCitizen(); return c ? c.role : ''; });
 AS.expose('food', () => sim.food);
 AS.expose('faith', () => sim.faith);
+AS.expose('speed', () => sim.speed);
+AS.expose('brush', () => sim.brush);
 AS.expose('carried', () => sim.carried);
 AS.expose('armedPower', () => sim.armedPower || '');
 AS.expose('bloomsActive', () => sim.blooms.filter((b) => b.active).length);

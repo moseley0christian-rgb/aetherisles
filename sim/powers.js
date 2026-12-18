@@ -1,17 +1,67 @@
-import { POWERS } from './constants.js';
+import { BRUSH, ERAS, POWERS } from './constants.js';
 import { applyProgress } from './clock.js';
-import { applyArea, onEra, strikeAt } from './citizens.js';
+import { CITIZEN_CAP, applyArea, makeCitizen, onEra, pickRole, strikeAt, targetPopulation } from './citizens.js';
 import { clamp } from './math.js';
-import { radiusAt } from './terrain.js';
+import { rngNext } from './rng.js';
+import { clampToIsland, groundHeight, radiusAt } from './terrain.js';
 
 /** Flight time copied from the effect rock (`dur: 0.58`). */
 export const METEOR_DELAY = 0.58;
 
-/** Impact radius copied from the effect's impact call. */
+/** Impact radius copied from the effect's impact call. Brush `M` keeps this. */
 export const METEOR_RADIUS = 6.5;
 
 /** Duration the cast passes into the rain effect. */
 export const RAIN_DURATION = 15;
+
+/**
+ * @param {string} brush
+ * @returns {number}
+ */
+export function brushScale(brush) {
+  const scale = BRUSH.scale[brush];
+  return typeof scale === 'number' ? scale : BRUSH.scale.M;
+}
+
+/**
+ * Scale a base radius by the brush and clamp it. `0` stays `0` (not an area).
+ * @param {number} base
+ * @param {string} brush
+ * @returns {number}
+ */
+export function scaledRadius(base, brush) {
+  const raw = (Number(base) || 0) * brushScale(brush);
+  if (raw <= 0) return 0;
+  return clamp(raw, BRUSH.radiusMin, BRUSH.radiusMax);
+}
+
+/**
+ * Live radius for an area power. Non-area powers return `0`.
+ * @param {string} power
+ * @param {string} brush
+ * @returns {number}
+ */
+export function powerRadius(power, brush) {
+  const def = POWERS[power];
+  if (!def || !def.area) return 0;
+  return scaledRadius(def.radius || 0, brush);
+}
+
+/**
+ * Tight smite radius. It scales with the brush and never exceeds the outer radius.
+ * @param {string} power
+ * @param {string} brush
+ * @returns {number}
+ */
+export function powerSmiteRadius(power, brush) {
+  const def = POWERS[power];
+  if (!def || !def.smiteRadius) return 0;
+  const outer = powerRadius(power, brush);
+  const raw = def.smiteRadius * brushScale(brush);
+  const hi = outer > 0 ? outer : BRUSH.radiusMax;
+  const lo = Math.min(BRUSH.radiusMin, hi);
+  return clamp(raw, lo, hi);
+}
 
 /**
  * @param {import('./state.js').SimState} state
@@ -32,33 +82,162 @@ export function gainProgress(state, amount, events) {
 
 /**
  * @param {import('./state.js').SimState} state
+ * @returns {boolean}
+ */
+function lifeRoom(state) {
+  const def = POWERS.new_life;
+  const people = state.citizens.length < targetPopulation(state.eraIndex) && state.citizens.length < CITIZEN_CAP;
+  const blooms = state.blooms.length < (def.bloomCap || 0);
+  return people || blooms;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
  * @param {string} power
  * @param {number} x
  * @param {number} z
- * @returns {'inactive'|'edge'|'cooldown'|null}
+ * @returns {'inactive'|'edge'|'cooldown'|'faith'|'full'|null}
  */
 export function castFailure(state, power, x, z) {
-  if (state.phase !== 'playing' || !POWERS[/** @type {'bless'} */ (power)]) return 'inactive';
+  if (state.phase !== 'playing' || !POWERS[power]) return 'inactive';
   const lim = radiusAt(Math.atan2(z, x)) - 1.2;
   if (Math.hypot(x, z) > lim) return 'edge';
-  if (state.cooldowns[/** @type {'bless'} */ (power)] > 0.02) return 'cooldown';
+  if ((state.cooldowns[power] || 0) > 0.02) return 'cooldown';
+  const cost = POWERS[power].faithCost || 0;
+  if (cost > 0 && state.faith + 1e-6 < cost) return 'faith';
+  if (power === 'new_life' && !lifeRoom(state)) return 'full';
   return null;
 }
 
 /**
  * @param {import('./state.js').SimState} state
- * @param {'bless'|'harvest'|'meteor'|'rain'} power
+ * @param {Record<string, any>[]} killed
+ */
+function noteCasualties(state, killed) {
+  if (!killed.length) return;
+  if (killed.some((c) => c.id === state.possessedId)) {
+    state.possessedId = 0;
+    state.selectedId = 0;
+    state.mode = 'god';
+  } else if (killed.some((c) => c.id === state.selectedId)) {
+    state.selectedId = 0;
+    if (state.mode === 'watch') state.mode = 'god';
+  }
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ * @param {number} push
+ * @param {number} mood
+ */
+function scatterCitizens(state, x, z, radius, push, mood) {
+  let count = 0;
+  for (const c of state.citizens) {
+    if (c.skyIsle >= 0) continue;
+    let dx = c.x - x;
+    let dz = c.z - z;
+    let dist = Math.hypot(dx, dz);
+    if (dist > radius) continue;
+    if (dist < 0.2) {
+      const angle = (c.id * 2.399963229728653) % (Math.PI * 2);
+      dx = Math.cos(angle);
+      dz = Math.sin(angle);
+      dist = 1;
+    }
+    const strength = push * (1 - Math.min(dist, radius) / radius);
+    const q = clampToIsland(c.x + (dx / dist) * strength, c.z + (dz / dist) * strength, 2.5);
+    c.x = q.x;
+    c.z = q.z;
+    c.y = groundHeight(q.x, q.z);
+    c.tx = q.x;
+    c.tz = q.z;
+    c.mood = clamp(c.mood + mood, 5, 100);
+    count++;
+  }
+  return count;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ * @param {number} pull
+ * @param {number} pullMax
+ */
+function pullCitizens(state, x, z, radius, pull, pullMax) {
+  let count = 0;
+  for (const c of state.citizens) {
+    if (c.skyIsle >= 0) continue;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > radius || dist < 0.35) continue;
+    const step = Math.min(dist * pull, pullMax, dist - 0.35);
+    if (step <= 0) continue;
+    const q = clampToIsland(c.x + (dx / dist) * step, c.z + (dz / dist) * step, 2.5);
+    c.x = q.x;
+    c.z = q.z;
+    c.y = groundHeight(q.x, q.z);
+    c.tx = q.x;
+    c.tz = q.z;
+    count++;
+  }
+  return count;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {number} x
+ * @param {number} z
+ * @param {number} count
+ * @param {number} cap
+ * @param {number} radius
+ */
+function spawnBlooms(state, rng, x, z, count, cap, radius) {
+  let nextId = 0;
+  for (const bloom of state.blooms) if (bloom.id >= nextId) nextId = bloom.id + 1;
+  let made = 0;
+  const spread = Math.max(1.2, radius * 0.55);
+  while (made < count && state.blooms.length < cap) {
+    const angle = rngNext(rng) * Math.PI * 2;
+    const ring = rngNext(rng) * spread;
+    const q = clampToIsland(x + Math.cos(angle) * ring, z + Math.sin(angle) * ring, 2.4);
+    state.blooms.push({
+      id: nextId++,
+      x: q.x,
+      z: q.z,
+      y: groundHeight(q.x, q.z),
+      active: true,
+      timer: 0,
+    });
+    made++;
+  }
+  return made;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {string} power
  * @param {number} x
  * @param {number} z
  * @param {object[]} events
  */
 export function applyCast(state, power, x, z, events) {
-  state.cooldowns[power] = POWERS[power].cd;
+  const def = POWERS[power];
+  state.cooldowns[power] = def.cd;
+  const cost = def.faithCost || 0;
+  if (cost > 0) state.faith = clamp(state.faith - cost, 0, 100);
+  const radius = powerRadius(power, state.brush);
   if (power === 'bless') {
-    const n = applyArea(state, x, z, 14, { mood: 24 });
+    const n = applyArea(state, x, z, radius, { mood: 24 });
     state.faith = clamp(state.faith + 8, 0, 100);
     gainProgress(state, 0.26, events);
-    events.push({ type: 'fx', kind: 'bless', x, z });
+    events.push({ type: 'fx', kind: 'bless', x, z, radius });
     events.push({ type: 'sound', name: 'bless' });
     events.push({ type: 'flash', kind: 'bless' });
     events.push({ type: 'chronicle', text: 'A golden blessing washes over the land — ' + n + ' souls feel their spirit lift' });
@@ -74,8 +253,8 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'toast', text: 'Harvest — food store rises' });
   } else if (power === 'meteor') {
     state.meteorCasts++;
-    state.pendingMeteors.push({ x, z, remaining: METEOR_DELAY, radius: METEOR_RADIUS });
-    events.push({ type: 'fx', kind: 'meteor', x, z });
+    state.pendingMeteors.push({ x, z, remaining: METEOR_DELAY, radius: radius || METEOR_RADIUS });
+    events.push({ type: 'fx', kind: 'meteor', x, z, radius });
     events.push({ type: 'chronicle', text: 'A star is falling…' });
     events.push({ type: 'toast', text: 'Meteor — brace the world' });
   } else if (power === 'rain') {
@@ -87,6 +266,108 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'sound', name: 'gather' });
     events.push({ type: 'chronicle', text: 'Gentle rain sweeps across the isle — the fields drink deep' });
     events.push({ type: 'toast', text: 'Rain — harvests and spirits rise for a while' });
+  } else if (power === 'lightning') {
+    const smiteR = powerSmiteRadius(power, state.brush);
+    /** @type {Record<string, any>[]} */
+    const killed = [];
+    let witnesses = 0;
+    for (let i = state.citizens.length - 1; i >= 0; i--) {
+      const c = state.citizens[i];
+      if (c.skyIsle >= 0) continue;
+      const dist = Math.hypot(c.x - x, c.z - z);
+      if (dist <= smiteR) {
+        killed.push(c);
+        state.citizens.splice(i, 1);
+      } else if (dist <= radius) {
+        c.mood = clamp(c.mood + (def.mood || 0), 5, 100);
+        witnesses++;
+      }
+    }
+    noteCasualties(state, killed);
+    state.faith = clamp(state.faith + (def.faithGain || 0), 0, 100);
+    gainProgress(state, def.progress || 0, events);
+    events.push({ type: 'fx', kind: 'lightning', x, z, radius });
+    events.push({ type: 'flash', kind: 'lightning' });
+    events.push({ type: 'sound', name: 'meteor' });
+    if (killed.length) {
+      events.push({ type: 'chronicle', text: 'Lightning strikes — ' + killed.length + ' lost, among them ' + killed[0].name + '. ' + witnesses + ' witnesses stand in awe.' });
+      events.push({ type: 'toast', text: 'Lightning — ' + killed.length + ' smitten', tone: 'fire' });
+    } else {
+      events.push({ type: 'chronicle', text: 'Lightning strikes the open ground — ' + witnesses + ' mortals stare in awe' });
+      events.push({ type: 'toast', text: 'Lightning — the sky answers', tone: 'fire' });
+    }
+  } else if (power === 'inspire') {
+    const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
+    gainProgress(state, def.progress || 0, events);
+    events.push({ type: 'fx', kind: 'inspire', x, z, radius });
+    events.push({ type: 'flash', kind: 'inspire' });
+    events.push({ type: 'sound', name: 'bless' });
+    events.push({ type: 'chronicle', text: 'Inspiration floods the circle — ' + n + ' spirits surge and the age leaps forward' });
+    events.push({ type: 'toast', text: 'Inspire — spirits and the age surge' });
+  } else if (power === 'new_life') {
+    const rng = { s: state.citizenRng | 0 };
+    const cap = targetPopulation(state.eraIndex);
+    let born = 0;
+    const wantPeople = def.spawnCitizens || 0;
+    while (born < wantPeople && state.citizens.length < cap && state.citizens.length < CITIZEN_CAP) {
+      const c = makeCitizen(state, rng, { near: { x, z }, spread: Math.max(2.4, radius * 0.7) });
+      c.role = pickRole(state.citizens.length, state.eraIndex);
+      c.status = 'Called into the world';
+      c.routine = '';
+      born++;
+      events.push({
+        type: 'birth',
+        name: c.name,
+        role: c.role,
+        eraName: ERAS[state.eraIndex].name,
+      });
+    }
+    const blooms = spawnBlooms(state, rng, x, z, def.spawnBlooms || 0, def.bloomCap || 0, radius);
+    state.citizenRng = rng.s;
+    events.push({ type: 'fx', kind: 'new_life', x, z, radius });
+    events.push({ type: 'flash', kind: 'new_life' });
+    events.push({ type: 'sound', name: 'gather' });
+    events.push({ type: 'chronicle', text: 'New life answers — ' + born + ' souls and ' + blooms + ' spirit blooms' });
+    events.push({ type: 'toast', text: 'New Life — ' + born + ' souls, ' + blooms + ' blooms' });
+  } else if (power === 'quake') {
+    const n = scatterCitizens(state, x, z, radius, def.push || 0, def.mood || 0);
+    events.push({ type: 'fx', kind: 'quake', x, z, radius });
+    events.push({ type: 'flash', kind: 'quake' });
+    events.push({ type: 'sound', name: 'meteor' });
+    events.push({ type: 'chronicle', text: 'The isle shudders — ' + n + ' souls are thrown back' });
+    events.push({ type: 'toast', text: 'Quake — the ground heaves', tone: 'fire' });
+  } else if (power === 'shift_sky') {
+    const phase = def.phase || 0.5;
+    let tod = state.tod + phase;
+    if (tod >= 1) {
+      tod -= 1;
+      state.day += 1;
+    }
+    state.tod = tod;
+    events.push({ type: 'fx', kind: 'shift_sky', x, z });
+    events.push({ type: 'flash', kind: 'shift_sky' });
+    events.push({ type: 'chronicle', text: 'The heavens shift half a day' });
+    events.push({ type: 'toast', text: 'Shift Sky — day and night trade places' });
+  } else if (power === 'calm') {
+    const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
+    state.faith = clamp(state.faith + (def.faithGain || 0), 0, 100);
+    events.push({ type: 'fx', kind: 'calm', x, z, radius });
+    events.push({ type: 'flash', kind: 'calm' });
+    events.push({ type: 'sound', name: 'bless' });
+    events.push({ type: 'chronicle', text: 'A calm washes wide — ' + n + ' spirits ease' });
+    events.push({ type: 'toast', text: 'Calm — the isle breathes' });
+  } else if (power === 'magnet') {
+    const n = pullCitizens(state, x, z, radius, def.pull || 0, def.pullMax || 0);
+    events.push({ type: 'fx', kind: 'magnet', x, z, radius });
+    events.push({ type: 'chronicle', text: 'A pull gathers ' + n + ' souls toward one point' });
+    events.push({ type: 'toast', text: 'Magnet — ' + n + ' drawn in' });
+  } else if (power === 'blight') {
+    const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
+    state.faith = clamp(state.faith - (def.faithDrain || 0), 0, 100);
+    events.push({ type: 'fx', kind: 'blight', x, z, radius });
+    events.push({ type: 'flash', kind: 'blight' });
+    events.push({ type: 'chronicle', text: 'Blight creeps through the brush — ' + n + ' spirits dim' });
+    events.push({ type: 'toast', text: 'Blight — spirit and faith drain', tone: 'fire' });
   }
 }
 
@@ -119,14 +400,7 @@ export function stepMeteors(state, dt, events) {
     state.food = clamp(state.food - 8, 0, 120);
     state.meteorImpacts++;
     state.armedPower = null;
-    if (killed.some((c) => c.id === state.possessedId)) {
-      state.possessedId = 0;
-      state.selectedId = 0;
-      state.mode = 'god';
-    } else if (killed.some((c) => c.id === state.selectedId)) {
-      state.selectedId = 0;
-      if (state.mode === 'watch') state.mode = 'god';
-    }
+    noteCasualties(state, killed);
     events.push({ type: 'fx', kind: 'meteor-impact', x: m.x, z: m.z, radius: m.radius });
     events.push({ type: 'flash', kind: 'meteor' });
     events.push({ type: 'sound', name: 'meteor' });

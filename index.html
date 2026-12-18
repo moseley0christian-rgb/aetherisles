@@ -60,16 +60,28 @@
     </aside>
     <div id="armed" class="armed"><span id="armed-text">Bless armed — tap the world</span></div>
     <div id="chronicle" class="chronicle glass"><span class="chron-mark"></span><span id="chron-text">The world sleeps before its first dawn.</span></div>
-    <div id="powerbar" class="powerbar" aria-hidden="true">
-      <div class="power" data-power="bless"><span class="pk">1</span><span class="pn">Bless</span><span class="pc"><i></i></span></div>
-      <div class="power" data-power="harvest"><span class="pk">2</span><span class="pn">Harvest</span><span class="pc"><i></i></span></div>
-      <div class="power" data-power="meteor"><span class="pk">3</span><span class="pn">Meteor</span><span class="pc"><i></i></span></div>
-      <div class="power" data-power="rain"><span class="pk">4</span><span class="pn">Rain</span><span class="pc"><i></i></span></div>
+    <div id="powerbar" class="powerbar" aria-label="God powers">
+      <div class="god-row">
+        <div id="speedbar" class="seg" role="group" aria-label="Simulation speed">
+          <button type="button" data-speed="0" aria-label="Pause">⏸</button>
+          <button type="button" data-speed="1">1×</button>
+          <button type="button" data-speed="2">2×</button>
+          <button type="button" data-speed="5">5×</button>
+        </div>
+        <button type="button" id="hand-btn" class="hand-btn">Camera</button>
+        <div id="brushbar" class="seg" role="group" aria-label="Brush size">
+          <button type="button" data-brush="S" aria-label="Small brush">S</button>
+          <button type="button" data-brush="M" aria-label="Medium brush">M</button>
+          <button type="button" data-brush="L" aria-label="Large brush">L</button>
+        </div>
+      </div>
+      <div id="power-tabs" class="tabs" role="tablist"></div>
+      <div id="powers" class="powers"></div>
     </div>
     <div id="legend" class="legend glass">
-      <div><b>WASD</b> pan world &nbsp; <b>Drag</b> orbit &nbsp; <b>Wheel</b> zoom</div>
-        <div><b>Tab</b> next citizen &nbsp; <b>E</b> assume life &nbsp; <b>F</b> gather / offer / skyway</div>
-      <div><b>1</b> Bless &nbsp; <b>2</b> Harvest &nbsp; <b>3</b> Meteor &nbsp; <b>4</b> Rain</div>
+      <div><b>WASD</b> pan &nbsp; <b>Drag</b> orbit, or paint when armed &nbsp; <b>Wheel</b> zoom</div>
+      <div><b>Space</b> pause &nbsp; <b>Camera</b> disarms &nbsp; <b>S M L</b> brush</div>
+      <div><b>Tab</b> next &nbsp; <b>E</b> assume &nbsp; <b>F</b> gather &nbsp; <b>1–4</b> Bless Harvest Meteor Rain</div>
     </div>
   </div>
   <div id="toast" class="toast"></div>

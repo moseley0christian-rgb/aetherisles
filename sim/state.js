@@ -6,7 +6,10 @@ import {
   INITIAL_FAITH,
   INITIAL_FOOD,
   INITIAL_PROGRESS,
+  INITIAL_BRUSH,
+  INITIAL_SPEED,
   INITIAL_TOD,
+  POWER_LIST,
   WORLD_SEED,
 } from './constants.js';
 import { spawnPopulation } from './citizens.js';
@@ -33,9 +36,11 @@ import { createRng } from './rng.js';
  * @property {number} skyShrineCount
  * @property {boolean} pilgrimDone
  * @property {boolean[]} eraMilestones Quarter, half, and three-quarter lines for the current age.
- * @property {{ bless: number, harvest: number, meteor: number, rain: number }} cooldowns
+ * @property {Record<string, number>} cooldowns Seconds left, one key per power.
+ * @property {number} speed Host multiplier. `0` pauses. `1`, `2`, or `5` run that many fixed steps.
+ * @property {string} brush `S`, `M`, or `L`. Scales area-power radius.
  * @property {'god'|'watch'|'possess'} mode
- * @property {'bless'|'harvest'|'meteor'|'rain'|null} armedPower
+ * @property {string|null} armedPower
  * @property {number} meteorCasts
  * @property {number} meteorImpacts
  * @property {number} rainTime Seconds of rain left. Food and faith read this, not the effect clock.
@@ -75,7 +80,9 @@ export function createInitialState(seed = CITIZEN_SEED) {
     skyShrineCount: 0,
     pilgrimDone: false,
     eraMilestones: [false, false, false],
-    cooldowns: { bless: 0, harvest: 0, meteor: 0, rain: 0 },
+    cooldowns: Object.fromEntries(POWER_LIST.map((name) => [name, 0])),
+    speed: INITIAL_SPEED,
+    brush: INITIAL_BRUSH,
     mode: 'god',
     armedPower: null,
     meteorCasts: 0,
