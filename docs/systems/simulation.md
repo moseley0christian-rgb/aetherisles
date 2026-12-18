@@ -73,7 +73,7 @@ Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm
 
 Events (`chronicle`, `toast`, `fx`, `sound`, `flash`, `big`, `era`, `milestone`, `birth`, `began`) are data for that view. `sim/` appends them and does not draw them.
 
-Issue `#20`. The page keeps the latest 50 chronicle lines in the view, newest first. Each line is stamped with the day and the clock name already on the state. The pill starts collapsed. Opening or closing it does not queue a command and does not change speed, brush, population, faith, or mode. On a phone the status card spans the width and the pill sits under it. God view shows Watch, Assume, and Next above the power bar and hides the walking stick. Possession hides the power bar and shows the stick with Gather and Release. The power buttons are the only power UI. Bless, Harvest, Meteor, and Rain stay on the keyboard. None of this is a rule in `sim/`.
+Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27). The page keeps the latest 50 chronicle lines in the view, newest first. Each line is stamped with the day and the clock name already on the state. The pill starts collapsed. Opening or closing it does not queue a command and does not change speed, brush, population, faith, or mode. On a phone the status card spans the width and the pill sits under it. God view shows Watch, Assume, and Next above the power bar and hides the walking stick. Possession hides the power bar and shows the stick with Gather and Release. The power buttons are the only power UI. Bless, Harvest, Meteor, and Rain stay on the keyboard. None of this is a rule in `sim/`.
 
 ## Later
 
