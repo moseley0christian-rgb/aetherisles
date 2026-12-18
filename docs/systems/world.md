@@ -92,3 +92,9 @@ Citizen AI never sets `skyIsle`. Bless and meteor skip any citizen with `skyIsle
 No citizen lives on a sky isle. Pads, shrines, groves, and ponds are sites. Settlements, ships, and trade routes are Phase 5. How many civilizations a sky isle starts with, whether shrines remain once someone lives there, and every cargo and ship number are `[OWNER DECISION]`.
 
 The god-camera focus clamp (112 when the sky is open, otherwise the isle edge) lives in `src/main.js`. It is not a sim rule. Whether that clamp stays is `[OWNER DECISION]`.
+
+## Renderer look
+
+Issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26). The view draws an Enchanted Forest. `src/world.js` reads `state.tod` with the same sun-elevation curve it already had and sets sun, fog, and emissive weights. `src/jungle.js` adds riverbank reeds, ferns, mossy stones, emerald and teal mushrooms, luminous ferns, shoreline glow, and river mist. Those meshes use a separate seed (`0x15a21e`), so they do not move houses, fields, forest spots, or blooms. `src/fx.js` drifts fireflies and spores in the same palette. Sky-isle undersides, ponds, shrines, windows, lanterns, the altar, and hearth sparks use the same weights.
+
+Day is deeper green, warm sun, and a slightly denser golden haze. Dusk and night ease in soft emerald, teal, and warm gold. The weights are not rules. Nothing in this look writes food, faith, population, age, or `tod`. `DAY_LENGTH` stays 170. `assets/` is unchanged. Phone mode places fewer of the extra plants. The page does not add a point light for the new glow. Shift Sky still adds `0.5` to `tod` in `sim/`, and the view follows on the next frame.

@@ -796,6 +796,8 @@ AS.expose('lastEvent', () => lastEvent);
 AS.expose('day', () => sim.day);
 AS.expose('clock', () => clockInfo(sim.tod).name);
 AS.expose('tod', () => sim.tod);
+AS.expose('night', () => world.env.night);
+AS.expose('golden', () => world.env.golden);
 AS.expose('view', () => { const r = canvas.getBoundingClientRect(); return { w: window.innerWidth, h: window.innerHeight, left: r.left, top: r.top, cw: r.width, ch: r.height }; });
 AS.expose('audioReady', () => audioReady);
 AS.expose('musicLoaded', () => musicLoaded);

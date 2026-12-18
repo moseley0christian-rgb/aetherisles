@@ -12,6 +12,7 @@ import { mulberry32 } from '../sim/rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
 import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
+import { createJungle } from './jungle.js';
 
 const TAU = Math.PI * 2;
 const col = (hex) => new THREE.Color(hex);
@@ -29,10 +30,10 @@ function canvasTex(size, draw) {
 
 function makeGroundFallback() {
   return canvasTex(256, (g, s) => {
-    g.fillStyle = '#2f6b45'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#1c5a38'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 2600; i++) {
       const x = Math.random() * s, y = Math.random() * s, r = 1 + Math.random() * 4;
-      const palette = ['#3f8a52', '#28604a', '#56a05d', '#256f5a', '#7aa85f', '#4c8f8a'];
+      const palette = ['#1f6b3e', '#14543c', '#2f8a48', '#0f5c50', '#3d7a3a', '#1a6a58'];
       g.fillStyle = palette[(Math.random() * palette.length) | 0];
       g.globalAlpha = 0.22 + Math.random() * 0.35;
       g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
@@ -43,10 +44,10 @@ function makeGroundFallback() {
 
 function makeCanopyFallback() {
   return canvasTex(256, (g, s) => {
-    g.fillStyle = '#1d6a58'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#14543c'; g.fillRect(0, 0, s, s);
     for (let i = 0; i < 260; i++) {
       const x = Math.random() * s, y = Math.random() * s, r = 6 + Math.random() * 18;
-      g.fillStyle = ['#2f9a74', '#45b97c', '#1d7f79', '#63cc8b', '#26736b'][(Math.random() * 5) | 0];
+      g.fillStyle = ['#1c7a48', '#2f9a58', '#146858', '#3aaa62', '#0f5e48'][(Math.random() * 5) | 0];
       g.globalAlpha = 0.6;
       g.beginPath(); g.ellipse(x, y, r, r * 0.55, Math.random() * TAU, 0, TAU); g.fill();
     }
@@ -68,7 +69,7 @@ function makeBarkTexture() {
     }
     g.globalAlpha = 0.9;
     for (let i = 0; i < 46; i++) {
-      g.fillStyle = Math.random() < 0.5 ? '#5ff2dc' : '#9a7bff';
+      g.fillStyle = Math.random() < 0.5 ? '#3dcaa0' : '#e8b15a';
       g.beginPath(); g.arc(Math.random() * s, Math.random() * s, 1 + Math.random() * 2.4, 0, TAU); g.fill();
     }
     g.globalAlpha = 1;
@@ -156,15 +157,16 @@ export function createWorld({ scene, renderer, phone = false }) {
   [groundTex, canopyTex].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; });
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 0.95, metalness: 0 });
   const underMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide });
-  const canopyMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: 0xffffff, roughness: 0.82, metalness: 0, emissive: 0x2bb596, emissiveMap: canopyTex, emissiveIntensity: 0.12 });
-  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92, metalness: 0, color: 0xd9c7b4, emissive: 0x1e6a63, emissiveIntensity: 0.08 });
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x72867f, roughness: 0.9, metalness: 0.05, flatShading: true });
+  const canopyMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: 0xe7ffe8, roughness: 0.84, metalness: 0, emissive: 0x1f8a52, emissiveMap: canopyTex, emissiveIntensity: 0.06 });
+  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92, metalness: 0, color: 0xd9c7b4, emissive: 0x1a6a48, emissiveIntensity: 0.04 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6d8474, roughness: 0.92, metalness: 0.04, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.85 });
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0x99886a, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0xa89062, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const plazaMat = new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.82, metalness: 0.05 });
-  const glowCyan = new THREE.MeshStandardMaterial({ color: 0xc9ffff, emissive: 0x42e3ff, emissiveIntensity: 2.3, roughness: 0.2 });
-  const glowRose = new THREE.MeshStandardMaterial({ color: 0xffd1f0, emissive: 0xff5fc8, emissiveIntensity: 2.1, roughness: 0.25 });
-  const glowGold = new THREE.MeshStandardMaterial({ color: 0xfff0c2, emissive: 0xffb347, emissiveIntensity: 2.1, roughness: 0.25 });
+  // Soft teal, emerald, and warm gold. Intensities follow `tod` in `update`.
+  const glowCyan = new THREE.MeshStandardMaterial({ color: 0xdffaf4, emissive: 0x1a8f84, emissiveIntensity: 0.2, roughness: 0.38 });
+  const glowRose = new THREE.MeshStandardMaterial({ color: 0xe5ffe8, emissive: 0x1c8a54, emissiveIntensity: 0.18, roughness: 0.4 });
+  const glowGold = new THREE.MeshStandardMaterial({ color: 0xfff3d4, emissive: 0xe8a84a, emissiveIntensity: 0.28, roughness: 0.32 });
   function addInstanced(geo, mat, cap, opts = {}) {
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.castShadow = !!opts.cast;
@@ -182,7 +184,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     mesh.setMatrixAt(i, dummy.matrix);
   };
   // ---------------------------------------------------------------- lighting, sky & fog
-  const hemi = new THREE.HemisphereLight(0xbfe9ff, 0x3a4b38, 1.25);
+  const hemi = new THREE.HemisphereLight(0xd7f0c8, 0x1a3d2c, 1.15);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d2, 3.0);
   sun.castShadow = true;
@@ -194,16 +196,16 @@ export function createWorld({ scene, renderer, phone = false }) {
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.045;
   sun.target.position.set(0, 2, 0);
   scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight(0x7fd6ff, 0.55);
+  const fill = new THREE.DirectionalLight(0x9ed4a8, 0.42);
   fill.position.set(-40, 30, -30);
   scene.add(fill);
-  const fog = new THREE.FogExp2(0x9fe0e6, 0.0042);
+  const fog = new THREE.FogExp2(0xb7dcc0, 0.0036);
   scene.fog = fog;
-  scene.background = new THREE.Color(0x9fe0e6);
+  scene.background = new THREE.Color(0xb7dcc0);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
-      uTop: { value: new THREE.Color('#1a63a8') }, uHorizon: { value: new THREE.Color('#9fe0e6') },
+      uTop: { value: new THREE.Color('#1a6870') }, uHorizon: { value: new THREE.Color('#c5e6c4') },
       uSunColor: { value: new THREE.Color('#fff1cf') }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uNight: { value: 0 }, uTime: { value: 0 },
     },
@@ -249,9 +251,14 @@ export function createWorld({ scene, renderer, phone = false }) {
         const y = groundHeight(x, z) - (i === RINGS ? 0.22 : 0);
         pos.push(x, y, z);
         uv.push(x / 13, z / 13);
-        const v = 0.97 + 0.06 * Math.sin(x * 0.31 + z * 0.17) + 0.04 * Math.cos(z * 0.4 - x * 0.13);
+        const v = 0.94 + 0.07 * Math.sin(x * 0.31 + z * 0.17) + 0.04 * Math.cos(z * 0.4 - x * 0.13);
         const rimMix = sstep(0.82, 1.0, t);
-        colr.push(lerp(1.0, 0.72, rimMix) * v, lerp(1.0, 0.84, rimMix) * v, lerp(0.93, 0.82, rimMix) * v);
+        const bank = 1 - sstep(3.2, 18, distToRiver(x, z));
+        colr.push(
+          lerp(0.74, 0.58, rimMix) * lerp(1, 0.82, bank) * v,
+          lerp(0.98, 0.74, rimMix) * lerp(1, 1.05, bank) * v,
+          lerp(0.78, 0.62, rimMix) * lerp(1, 0.92, bank) * v,
+        );
       }
     }
     for (let i = 0; i < RINGS; i++) for (let s = 0; s < SEG; s++) {
@@ -272,7 +279,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     const SEG = 68;
     const levels = [[1.0, -0.25, 0], [0.99, -2.4, 0.02], [0.87, -7.2, 0.07], [0.7, -14.2, 0.1], [0.48, -23.0, 0.12], [0.26, -33.0, 0.14], [0.05, -43.0, 0.06]];
     const pos = [], colr = [], idx = [];
-    const cTop = col('#55695b'), cMid = col('#4b3f55'), cLow = col('#242541'), cMoss = col('#3a8c79');
+    const cTop = col('#3e6a52'), cMid = col('#3a4550'), cLow = col('#1a2438'), cMoss = col('#1f7a56');
     for (let j = 0; j < levels.length; j++) {
       const [rf, depth, jag] = levels[j];
       for (let s = 0; s < SEG; s++) {
@@ -284,7 +291,8 @@ export function createWorld({ scene, renderer, phone = false }) {
         const y = (j === 0 ? groundHeight(Math.cos(th) * R, Math.sin(th) * R) - 0.15 : 0.55 + depth + 0.8 * Math.sin(s * 0.8 + j * 1.6) * Math.min(1, j * 0.4));
         pos.push(x, y, z);
         const c = new THREE.Color().copy(cTop).lerp(cMid, clamp(j / 3, 0, 1)).lerp(cLow, clamp((j - 2) / 4, 0, 1));
-        if (j === 0) c.lerp(cMoss, 0.45);
+        if (j === 0) c.lerp(cMoss, 0.72);
+        else if (j > 2 && (s + j) % 5 === 0) c.lerp(col('#1a6a62'), 0.4);
         const sh = 0.82 + 0.28 * Math.abs(Math.sin(s * 0.63 + j * 1.9));
         colr.push(c.r * sh, c.g * sh, c.b * sh);
       }
@@ -297,6 +305,8 @@ export function createWorld({ scene, renderer, phone = false }) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
     g.setIndex(idx); g.computeVertexNormals();
+    underMat.emissive = col('#14624a');
+    underMat.emissiveIntensity = 0;
     const m = new THREE.Mesh(g, underMat);
     scene.add(m);
   }
@@ -317,7 +327,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
     lmesh.count = 78; lmesh.instanceMatrix.needsUpdate = true; lmesh.instanceColor.needsUpdate = true;
     const lp = [], lc = [];
-    const lightCols = [new THREE.Color('#ffd27a'), new THREE.Color('#78f0ff'), new THREE.Color('#ff9ae0')];
+    const lightCols = [new THREE.Color('#ffd27a'), new THREE.Color('#7ee0c8'), new THREE.Color('#3dcaa0')];
     for (let i = 0; i < 160; i++) {
       const a = rng() * TAU, r = 108 + rng() * 300;
       lp.push(Math.cos(a) * r, lowerY - 1 + rng() * 3, Math.sin(a) * r);
@@ -361,7 +371,7 @@ export function createWorld({ scene, renderer, phone = false }) {
   makeRibbon(riverLine, (i) => riverHalfW(i) + 0.85, 0.045, new THREE.MeshStandardMaterial({ color: 0x143f47, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   const waterMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#0a5a7d') }, uShallow: { value: new THREE.Color('#3cd0d6') }, uGlow: { value: new THREE.Color('#b5fbff') } },
+    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#0a3e42') }, uShallow: { value: new THREE.Color('#2f9a86') }, uGlow: { value: new THREE.Color('#d7fff4') } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       varying vec2 vUv; uniform float uTime; uniform float uNight; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uGlow;
@@ -370,9 +380,10 @@ export function createWorld({ scene, renderer, phone = false }) {
         vec3 c = mix(uDeep, uShallow, edge * 0.85 + 0.1);
         float rip = sin(vUv.y * 92.0 - uTime * 2.6 + sin(vUv.x * 11.0 + uTime * 0.7) * 2.0) * 0.5 + 0.5;
         float s = smoothstep(0.76, 0.98, rip) * edge;
-        c += uGlow * s * (0.35 + uNight * 0.85);
-        float foam = smoothstep(0.68, 0.98, 1.0 - edge) * 0.35;
-        c += vec3(0.85, 1.0, 1.0) * foam;
+        c += uGlow * s * (0.16 + uNight * 0.42);
+        c += vec3(1.0, 0.86, 0.55) * s * uNight * 0.2;
+        float foam = smoothstep(0.68, 0.98, 1.0 - edge) * 0.28;
+        c += vec3(0.9, 0.98, 0.94) * foam;
         gl_FragColor = vec4(c, mix(0.68, 0.93, edge));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -382,7 +393,7 @@ export function createWorld({ scene, renderer, phone = false }) {
   riverMesh.renderOrder = 2;
   const wfMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
-    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uTint: { value: new THREE.Color('#9df5ff') } },
+    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uTint: { value: new THREE.Color('#c8f3e4') } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       varying vec2 vUv; uniform float uTime; uniform float uNight; uniform vec3 uTint;
@@ -394,7 +405,8 @@ export function createWorld({ scene, renderer, phone = false }) {
         float fade = smoothstep(1.0, 0.28, vUv.y) * smoothstep(0.0, 0.06, vUv.y);
         vec3 c = mix(vec3(0.35, 0.82, 0.9), uTint, st);
         c += vec3(0.55, 0.75, 0.8) * pow(st, 3.0) * 0.4;
-        c += vec3(0.2, 0.55, 0.7) * uNight * 0.5;
+        c += vec3(0.45, 0.75, 0.62) * uNight * 0.28;
+        c += vec3(1.0, 0.84, 0.5) * uNight * st * 0.08;
         gl_FragColor = vec4(c, side * fade * (0.55 + st * 0.35));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -500,7 +512,8 @@ export function createWorld({ scene, renderer, phone = false }) {
   const roofTints = ['#3f8b70', '#b1774d', '#4d8f9a', '#7c6bb5', '#c59a4e', '#3e7d7e'].map(col);
   const wallMesh = addInstanced(new THREE.CylinderGeometry(0.86, 1.0, 1, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.03 }), buildings.length, { cast: true, receive: true });
   const roofMesh = addInstanced(new THREE.ConeGeometry(1, 1, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.05 }), buildings.length, { cast: true });
-  const windowMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xfff0c0, emissive: 0xffb347, emissiveIntensity: 2.0, roughness: 0.3 }), buildings.length);
+  const windowMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffc56a, emissiveIntensity: 0.35, roughness: 0.34 }), buildings.length);
+  const hearthMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), glowGold, buildings.length);
   const spireMesh = addInstanced(new THREE.ConeGeometry(1, 1, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.25 }), buildings.length, { cast: true });
   const beaconMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), glowCyan, buildings.length);
   const obstacles = [{ x: treePos.x, z: treePos.z, r: 2.9 }, { x: altar.x, z: altar.z, r: 1.6 }];
@@ -528,6 +541,8 @@ export function createWorld({ scene, renderer, phone = false }) {
       roofMesh.setColorAt(wc, roofC);
       const fx = b.x + Math.sin(r) * rBase * 0.94, fz = b.z + Math.cos(r) * rBase * 0.94;
       setInst(windowMesh, wc, fx, b.y + hBase * 0.56, fz, 0.24 + b.variant * 0.07, 0.32 + b.variant * 0.08, 0.2, r);
+      const hx = b.x - Math.sin(r) * rBase * 0.42, hz = b.z - Math.cos(r) * rBase * 0.42;
+      setInst(hearthMesh, wc, hx, b.y + 0.2, hz, 0.18, 0.11, 0.18, r);
       wc++;
       const tall = b.unlockEra >= 6 || (era >= 4 && b.variant > 0.66);
       if (tall) {
@@ -541,7 +556,7 @@ export function createWorld({ scene, renderer, phone = false }) {
       }
       obstacles.push({ x: b.x, z: b.z, r: rBase + 0.55 });
     }
-    for (const [mesh, cnt] of [[wallMesh, wc], [roofMesh, wc], [windowMesh, wc], [spireMesh, sc2], [beaconMesh, sc2]]) {
+    for (const [mesh, cnt] of [[wallMesh, wc], [roofMesh, wc], [windowMesh, wc], [hearthMesh, wc], [spireMesh, sc2], [beaconMesh, sc2]]) {
       mesh.count = cnt; mesh.visible = cnt > 0; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     fieldMesh.count = era >= 1 ? fields.length : 0; fieldMesh.visible = era >= 1;
@@ -584,7 +599,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     stones.count = si; stones.instanceMatrix.needsUpdate = true; stones.instanceColor.needsUpdate = true;
   }
   // ---------------------------------------------------------------- the World Tree
-  const treeLight = new THREE.PointLight(0xff7be0, 16, 38, 1.7);
+  const treeLight = new THREE.PointLight(0xffc56a, 6, 28, 2);
   treeLight.position.set(treePos.x, TREE_H + 12, treePos.z + 1);
   scene.add(treeLight);
   {
@@ -667,10 +682,10 @@ export function createWorld({ scene, renderer, phone = false }) {
     [vineMesh, bulbRose, bulbCyan, bulbGold].forEach((m) => { m.instanceMatrix.needsUpdate = true; });
   }
   // Altar
-  const altarLight = new THREE.PointLight(0x66eaff, 22, 15, 1.8);
+  const altarLight = new THREE.PointLight(0xffc56a, 8, 16, 2);
   altarLight.position.set(altar.x, groundHeight(altar.x, altar.z) + 2.2, altar.z);
   scene.add(altarLight);
-  const altarCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: 0xd6ffff, emissive: 0x3fe8ff, emissiveIntensity: 2.6, roughness: 0.1, metalness: 0.2 }));
+  const altarCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshStandardMaterial({ color: 0xfff1c8, emissive: 0xffc56a, emissiveIntensity: 0.8, roughness: 0.18, metalness: 0.12 }));
   {
     const ay = groundHeight(altar.x, altar.z);
     const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.65, 0.72, 10), stoneMat);
@@ -679,7 +694,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     top.position.set(altar.x, ay + 0.8, altar.z); top.castShadow = true; scene.add(top);
     altarCrystal.position.set(altar.x, ay + 2.55, altar.z);
     altarCrystal.scale.set(1, 1.65, 1); altarCrystal.castShadow = true; scene.add(altarCrystal);
-    const mini = addInstanced(new THREE.OctahedronGeometry(0.14, 0), glowCyan, 3);
+    const mini = addInstanced(new THREE.OctahedronGeometry(0.14, 0), glowGold, 3);
     for (let i = 0; i < 3; i++) {
       const a = 0.6 + i * 2.09;
       setInst(mini, i, altar.x + Math.cos(a) * 1.12, ay + 1.12, altar.z + Math.sin(a) * 1.12, 1, 1.5, 1);
@@ -710,7 +725,7 @@ export function createWorld({ scene, renderer, phone = false }) {
       const rockMat2 = new THREE.MeshStandardMaterial({ color: 0x5f6d72, roughness: 0.95, flatShading: true });
       const trimMat = new THREE.MeshStandardMaterial({ color: 0x8ea6a0, roughness: 0.72 });
       const sailMat = new THREE.MeshStandardMaterial({ color: 0xe6dcc0, roughness: 0.9, side: THREE.DoubleSide });
-      const starMat = new THREE.MeshStandardMaterial({ color: 0xe8f6ff, emissive: 0x7fd8ff, emissiveIntensity: 2.2, roughness: 0.1 });
+      const starMat = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffc56a, emissiveIntensity: 1.1, roughness: 0.18 });
       // Artisan Workshop
       {
         const s = sites.workshop, g = new THREE.Group(), y = groundHeight(s.x, s.z); g.position.set(s.x, y, s.z); scene.add(g);
@@ -788,7 +803,7 @@ export function createWorld({ scene, renderer, phone = false }) {
         const pad = new THREE.Mesh(new THREE.CircleGeometry(2.8, 32), new THREE.MeshBasicMaterial({ color: 0x66ecff, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide }));
         pad.rotation.x = -Math.PI / 2; pad.position.y = 0.14; g.add(pad);
         const ring = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.1, 6, 40), glowCyan); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.16; g.add(ring);
-        skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.15, 90, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0x8ff4ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+        skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.15, 90, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xb7f0d8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
         skyBeam.position.set(0, 46, 0); skyBeam.visible = false; g.add(skyBeam);
         siteGroups.skyport = g;
       }
@@ -816,9 +831,10 @@ export function createWorld({ scene, renderer, phone = false }) {
   {
       const MAXT = 240;
     const trunkMesh = addInstanced(new THREE.CylinderGeometry(0.72, 1.0, 1, 6), barkMat, MAXT, { cast: true, receive: true });
-    const canMesh = addInstanced(new THREE.IcosahedronGeometry(1, 1), canopyMat, MAXT * 2, { cast: true, receive: true });
-    const trunkTints = ['#ffffff', '#e6fff1', '#f1e7ff', '#dffcf3'].map(col);
-    const leafTints = ['#ffffff', '#e2fff0', '#f2e9ff', '#d7fff1', '#eaffdf', '#c9f7e8'].map(col);
+    const canMesh = addInstanced(new THREE.IcosahedronGeometry(1, 1), canopyMat, MAXT * 3, { cast: true, receive: true });
+    const trunkTints = ['#ffffff', '#e6fff1', '#f4ffe8', '#dffcf3'].map(col);
+    const leafTints = ['#e9fff0', '#f3ffe6', '#e4fff4', '#f7ffe8', '#dff8ea', '#eefae0'].map(col);
+    const leafDeep = col('#c6efd4');
     let ti = 0, ci = 0, tries = 0;
       while (ti < MAXT && tries < 5600) {
       tries++;
@@ -837,6 +853,11 @@ export function createWorld({ scene, renderer, phone = false }) {
       const cs2 = cs * 0.66;
       setInst(canMesh, ci, x + (rng() - 0.5) * cs * 0.9, y + h + cs * 0.62, z + (rng() - 0.5) * cs * 0.9, cs2, cs2 * 0.8, cs2, rng() * TAU);
       canMesh.setColorAt(ci, leafTints[ci % leafTints.length]); ci++;
+      const cs3 = cs * 0.46;
+      const ox = Math.sin(ti * 2.17) * cs * 0.42;
+      const oz = Math.cos(ti * 1.63) * cs * 0.42;
+      setInst(canMesh, ci, x + ox, y + h + cs * 0.98, z + oz, cs3, cs3 * 0.58, cs3, ti * 0.37);
+      canMesh.setColorAt(ci, leafDeep); ci++;
         if (ti % 3 === 0 && forestSpots.length < 44) {
         const sa = rng() * TAU;
         forestSpots.push({ x: x + Math.cos(sa) * (cs + 0.6), z: z + Math.sin(sa) * (cs + 0.6) });
@@ -850,7 +871,7 @@ export function createWorld({ scene, renderer, phone = false }) {
       const MAXF = 310;
     const fernMesh = addInstanced(new THREE.ConeGeometry(0.9, 1, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), MAXF);
     fernMesh.receiveShadow = true;
-    const tints = ['#3f9b62', '#2f8c76', '#59b36b', '#2c7f82', '#6fbf6c', '#3a9a8d'].map(col);
+    const tints = ['#1f7a42', '#14684c', '#2f8a48', '#0f6158', '#3d8a40', '#1a6e56'].map(col);
     let fi = 0, tries = 0;
       while (fi < MAXF && tries < 3800) {
       tries++;
@@ -867,7 +888,7 @@ export function createWorld({ scene, renderer, phone = false }) {
   {
       const MAXG = 520;
     const grassMesh = addInstanced(new THREE.ConeGeometry(0.5, 1, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), MAXG);
-    const tints = ['#5fb35f', '#3f9c74', '#82c96a', '#3a937f', '#a4cf6c'].map(col);
+    const tints = ['#2f8a48', '#1d7a58', '#4a9a44', '#176858', '#6aaa48'].map(col);
     let gi = 0, tries = 0;
       while (gi < MAXG && tries < 4000) {
       tries++;
@@ -884,7 +905,7 @@ export function createWorld({ scene, renderer, phone = false }) {
   {
       const MAXR = 96;
     const rockMesh = addInstanced(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }), MAXR, { cast: true, receive: true });
-    const tints = ['#7d8c88', '#6c7880', '#8b9a90', '#6d877f', '#8f8f9c'].map(col);
+    const tints = ['#6d8474', '#5a7064', '#7a907c', '#4e6e62', '#849484'].map(col);
     let ri = 0, tries = 0;
       while (ri < MAXR && tries < 1500) {
       tries++;
@@ -895,7 +916,8 @@ export function createWorld({ scene, renderer, phone = false }) {
       if (fields.some((f) => Math.hypot(f.x - x, f.z - z) < 4)) continue;
       const s = 0.35 + rng() * 0.75;
       setInst(rockMesh, ri, x, groundHeight(x, z) + s * 0.32, z, s * (0.8 + rng() * 0.5), s * (0.55 + rng() * 0.45), s * (0.8 + rng() * 0.5), rng() * TAU, rng() * 0.4, rng() * 0.4);
-      rockMesh.setColorAt(ri, tints[ri % tints.length]); ri++;
+      const moss = distToRiver(x, z) < 16 ? 0.48 : 0.18;
+      rockMesh.setColorAt(ri, tints[ri % tints.length].clone().lerp(col('#2f6b48'), moss)); ri++;
     }
     rockMesh.count = ri; rockMesh.instanceMatrix.needsUpdate = true; rockMesh.instanceColor.needsUpdate = true;
   }
@@ -926,6 +948,19 @@ export function createWorld({ scene, renderer, phone = false }) {
     stemMesh.count = mi; capR.count = cr; capC.count = cc;
     [stemMesh, capR, capC].forEach((m) => { m.instanceMatrix.needsUpdate = true; });
   }
+  const jungle = createJungle({
+    scene,
+    phone,
+    blocked(x, z) {
+      if (Math.hypot(x - plaza.x, z - plaza.z) < 9) return true;
+      if (Math.hypot(x - treePos.x, z - treePos.z) < 6.2) return true;
+      if (Math.hypot(x - altar.x, z - altar.z) < 3.4) return true;
+      if (Math.hypot(x - bridge.x, z - bridge.z) < 4.6) return true;
+      if (distToSpots(x, z, allSpots) < 1.15) return true;
+      if (fields.some((f) => Math.hypot(f.x - x, f.z - z) < 3.6)) return true;
+      return false;
+    },
+  });
   // ---------------------------------------------------------------- spirit blooms (gatherable)
   const blooms = [];
   for (const [cx, cz] of bloomCands) {
@@ -940,8 +975,8 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
     if (ok) { const y = groundHeight(px, pz); blooms.push({ x: px, z: pz, y, active: true, timer: 0, id: blooms.length }); }
   }
-  const bloomStem = addInstanced(new THREE.CylinderGeometry(0.035, 0.06, 1, 5), new THREE.MeshStandardMaterial({ color: 0x7de6c4, roughness: 0.5, emissive: 0x1b7f73, emissiveIntensity: 0.5 }), blooms.length);
-  const bloomOrb = addInstanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xd8ffff, emissive: 0x5ff4ff, emissiveIntensity: 2.7, roughness: 0.15 }), blooms.length);
+  const bloomStem = addInstanced(new THREE.CylinderGeometry(0.035, 0.06, 1, 5), new THREE.MeshStandardMaterial({ color: 0x7de6c4, roughness: 0.5, emissive: 0x1a7a58, emissiveIntensity: 0.35 }), blooms.length);
+  const bloomOrb = addInstanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xe8fff4, emissive: 0x3dcaa0, emissiveIntensity: 1.1, roughness: 0.2 }), blooms.length);
   function setBloomActive(i, active) {
     const b = blooms[i]; if (!b) return;
     b.active = active;
@@ -991,7 +1026,7 @@ export function createWorld({ scene, renderer, phone = false }) {
         const y = 0.035 + 0.06 * (1 - t * t) + 0.012 * Math.sin(x * 5 + z * 3);
       pos.push(x, y, z); uv.push(x * 2.5, z * 2.5);
       const shade = 0.82 + 0.25 * Math.cos(x * 3 + 1) * Math.sin(z * 2);
-      colr.push(shade, shade, shade);
+      colr.push(shade * 0.82, shade, shade * 0.86);
     }
     for (let i = 0; i < RINGS; i++) for (let s = 0; s < SEG; s++) {
       const a = i * SEG + s, b = i * SEG + ((s + 1) % SEG), c = (i + 1) * SEG + s, d = (i + 1) * SEG + ((s + 1) % SEG);
@@ -1007,12 +1042,13 @@ export function createWorld({ scene, renderer, phone = false }) {
       const SEG = 52;
       const levels = [[1.01, -0.01, 0], [1.0, -0.1, 0.04], [0.82, -0.3, 0.1], [0.6, -0.58, 0.14], [0.38, -0.9, 0.16], [0.16, -1.22, 0.12], [0.03, -1.5, 0.05]];
     const pos = [], colr = [], idx = [];
-    const cA = col('#6a5a72'), cB = col('#252441'), cM = col('#3b8f7f');
+    const cA = col('#4e6a58'), cB = col('#1c2438'), cM = col('#1f7a56');
     for (let j = 0; j < levels.length; j++) for (let s = 0; s < SEG; s++) {
       const th = (s / SEG) * TAU, [rf, depth, jag] = levels[j];
       const R = (1 + 0.08 * Math.sin(3 * th + 0.5) + 0.04 * Math.cos(5 * th)) * rf * (1 + jag * Math.sin(s * 1.9 + j * 2.2));
         pos.push(Math.cos(th) * R, 0.06 + depth + (j > 1 ? 0.05 * Math.sin(s * 0.9 + j * 1.7) : 0), Math.sin(th) * R);
-      const c = new THREE.Color().copy(cA).lerp(cB, clamp(j / 3.5, 0, 1)); if (j === 0) c.lerp(cM, 0.5);
+      const c = new THREE.Color().copy(cA).lerp(cB, clamp(j / 3.5, 0, 1)); if (j === 0) c.lerp(cM, 0.72);
+      else if (j > 2 && (s + j) % 4 === 0) c.lerp(col('#1a6a66'), 0.45);
       const sh = 0.8 + 0.3 * Math.abs(Math.sin(s * 0.7 + j * 1.3));
       colr.push(c.r * sh, c.g * sh, c.b * sh);
     }
@@ -1025,15 +1061,20 @@ export function createWorld({ scene, renderer, phone = false }) {
     g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
     g.setIndex(idx); g.computeVertexNormals(); return g;
   })();
+  const ISLE_GLOW = [0x3dcaa0, 0x2eb8b0, 0xe8b15a, 0x49c4b0];
+  const isleMossMat = new THREE.MeshStandardMaterial({ color: 0x1d6a48, emissive: 0x2fbf86, emissiveIntensity: 0.05, roughness: 0.75 });
+  const isleMistMat = new THREE.MeshBasicMaterial({ map: cloudTex, color: 0xd5f0dc, transparent: true, opacity: 0.16, depthWrite: false, fog: false, side: THREE.DoubleSide });
   const islands = [];
     for (let di = 0; di < islandDefs.length; di++) {
       const def = islandDefs[di];
+      const isleGlow = ISLE_GLOW[di % ISLE_GLOW.length];
     const g = new THREE.Group();
-    const topMat = new THREE.MeshStandardMaterial({ map: groundTex, color: col(def.topA).lerp(col('#ffffff'), 0.52), vertexColors: true, roughness: 0.9 });
-    const underM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide });
+    const topMat = new THREE.MeshStandardMaterial({ map: groundTex, color: col(def.topA).lerp(col('#e7ffe4'), 0.22), vertexColors: true, roughness: 0.9 });
+    const underM = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide, emissive: isleGlow, emissiveIntensity: 0 });
+      def.underMat = underM;
       const top = new THREE.Mesh(islandTopGeo, topMat); top.scale.set(def.r, def.r, def.r); top.receiveShadow = true; g.add(top);
     const under = new THREE.Mesh(islandUnderGeo, underM); under.scale.set(def.r, def.r, def.r); g.add(under);
-    const capMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: col(def.topB), emissive: def.accent, emissiveMap: canopyTex, emissiveIntensity: 0.35, roughness: 0.8 });
+    const capMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: col(def.topB), emissive: isleGlow, emissiveMap: canopyTex, emissiveIntensity: 0.1, roughness: 0.8 });
       def.capMat = capMat;
       const iRng = mulberry32(SKY_GROVE_SEED_BASE + di * SKY_GROVE_SEED_STRIDE);
       // giant ancestor tree
@@ -1075,7 +1116,7 @@ export function createWorld({ scene, renderer, phone = false }) {
         const pp = pg.attributes.position, py0 = topYLocal(def, def.pondLocal.x, def.pondLocal.z);
         for (let i = 0; i < pp.count; i++) pp.setY(i, topYLocal(def, def.pondLocal.x + pp.getX(i), def.pondLocal.z + pp.getZ(i)) - py0 + 0.08);
         pg.computeVertexNormals();
-        const pond = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: 0x2bb6cf, emissive: 0x1d7fa8, emissiveIntensity: 0.75, roughness: 0.18, metalness: 0.15 }));
+        const pond = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: 0x1a6a72, emissive: 0x8fd0c4, emissiveIntensity: 0.22, roughness: 0.16, metalness: 0.1 }));
         pond.position.set(def.pondLocal.x, py0, def.pondLocal.z); g.add(pond);
         def.pondMat = pond.material;
       }
@@ -1104,7 +1145,7 @@ export function createWorld({ scene, renderer, phone = false }) {
         vine.position.set(Math.cos(a) * skyShapeR(a) * def.r * 0.84, -len / 2 - 0.02 * def.r, Math.sin(a) * skyShapeR(a) * def.r * 0.84); g.add(vine);
     }
       // underside crystals
-    const cryMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: def.accent, emissiveIntensity: 2.1, roughness: 0.15, metalness: 0.15 });
+    const cryMat = new THREE.MeshStandardMaterial({ color: 0xe7fff8, emissive: isleGlow, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.08 });
       for (let k = 0; k < 3; k++) {
         const a = def.phase + 1.2 + k * 2.1;
       const cry = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), cryMat);
@@ -1115,7 +1156,8 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
       def.cryMat = cryMat;
       // glowing bulbs
-      const bulbMat = new THREE.MeshBasicMaterial({ color: def.accent, toneMapped: false });
+      const bulbMat = new THREE.MeshStandardMaterial({ color: 0xe9fff6, emissive: isleGlow, emissiveIntensity: 0.2, roughness: 0.32 });
+      def.bulbMat = bulbMat;
       const bulbGeo = new THREE.OctahedronGeometry(1, 0);
       def.bulbs = [];
       for (let k = 0; k < 6; k++) {
@@ -1128,9 +1170,10 @@ export function createWorld({ scene, renderer, phone = false }) {
       }
       // skyway pad
       const pl = def.padLocal, py = topYLocal(def, pl.x, pl.z);
-      const padDisc = new THREE.Mesh(new THREE.CircleGeometry(def.r * 0.13, 30), new THREE.MeshBasicMaterial({ color: def.accent, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+      const padDisc = new THREE.Mesh(new THREE.CircleGeometry(def.r * 0.13, 30), new THREE.MeshBasicMaterial({ color: isleGlow, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }));
+      def.padDisc = padDisc;
       padDisc.rotation.x = -Math.PI / 2; padDisc.position.set(pl.x, py + 0.1, pl.z); g.add(padDisc);
-      const padRing = new THREE.Mesh(new THREE.TorusGeometry(def.r * 0.135, 0.15, 6, 40), new THREE.MeshBasicMaterial({ color: def.accent, toneMapped: false }));
+      const padRing = new THREE.Mesh(new THREE.TorusGeometry(def.r * 0.135, 0.15, 6, 40), new THREE.MeshBasicMaterial({ color: isleGlow, toneMapped: true }));
       padRing.rotation.x = -Math.PI / 2; padRing.position.set(pl.x, py + 0.14, pl.z); g.add(padRing);
       for (let k = 0; k < 3; k++) {
         const a = (k / 3) * TAU + 0.5 + def.phase, pr2 = def.r * 0.17;
@@ -1146,15 +1189,30 @@ export function createWorld({ scene, renderer, phone = false }) {
       ped.position.set(shl.x, shy + def.r * 0.042, shl.z); ped.castShadow = true; g.add(ped);
       const shTop = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.05, def.r * 0.044, def.r * 0.016, 8), new THREE.MeshStandardMaterial({ color: 0x9ab5ac, roughness: 0.65 }));
       shTop.position.set(shl.x, shy + def.r * 0.092, shl.z); g.add(shTop);
-      const sMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: def.accent, emissiveIntensity: 2.6, roughness: 0.12, metalness: 0.2 });
+      const shrineEmit = col('#ffc56a').lerp(col(def.accent), 0.22);
+      const sMat = new THREE.MeshStandardMaterial({ color: 0xfff6e4, emissive: shrineEmit, emissiveIntensity: 0.7, roughness: 0.2, metalness: 0.1 });
       def.shrineMat = sMat;
       const shrineCry = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), sMat);
       const shScale = def.r * 0.05;
       shrineCry.position.set(shl.x, shy + def.r * 0.165, shl.z); shrineCry.scale.set(shScale, shScale * 2.3, shScale); g.add(shrineCry);
       def.shrineCrystal = shrineCry;
-      const shLight = new THREE.PointLight(def.accent, 14, def.r * 0.95, 1.8);
+      const shLight = new THREE.PointLight(shrineEmit, 4, def.r * 0.9, 2);
       shLight.position.set(shl.x, shy + def.r * 0.2, shl.z); g.add(shLight);
       def.shrineLight = shLight;
+      const mossGeo = new THREE.SphereGeometry(1, 6, 4);
+      for (let k = 0; k < 4; k++) {
+        const a = def.phase + k * 1.4;
+        const patch = new THREE.Mesh(mossGeo, isleMossMat);
+        const ms = def.r * (0.055 + (k % 3) * 0.016);
+        patch.position.set(Math.cos(a) * def.r * 0.52, -def.r * (0.16 + (k % 2) * 0.14), Math.sin(a) * def.r * 0.52);
+        patch.scale.set(ms * 1.7, ms * 0.42, ms * 1.35);
+        g.add(patch);
+      }
+      const mist = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), isleMistMat);
+      mist.rotation.x = -Math.PI / 2;
+      mist.position.y = -def.r * 0.42;
+      mist.scale.set(def.r * 2.5, def.r * 2.5, 1);
+      g.add(mist);
       g.userData.def = def; g.position.set(def.x, def.y + 58, def.z); g.scale.setScalar(0.72);
       g.rotation.y = def.phase;
     scene.add(g); islands.push(g);
@@ -1225,8 +1283,8 @@ export function createWorld({ scene, renderer, phone = false }) {
     return { x, z };
   }
   // ---------------------------------------------------------------- time-of-day + frame update
-  const DAY_TOP = col('#1a63a8'), DAY_HOR = col('#9fe0e6'), DUSK_TOP = col('#273a78'), DUSK_HOR = col('#ff9a5e'), NIGHT_TOP = col('#03081d'), NIGHT_HOR = col('#102c46');
-  const SUN_WARM = col('#ffb066'), SUN_NOON = col('#fff2d8'), MOON_COL = col('#9cc8ff');
+  const DAY_TOP = col('#1a6870'), DAY_HOR = col('#c5e6c4'), DUSK_TOP = col('#3a4560'), DUSK_HOR = col('#f0b56a'), NIGHT_TOP = col('#06141c'), NIGHT_HOR = col('#0c2e32');
+  const SUN_WARM = col('#ffc56a'), SUN_NOON = col('#fff3d4'), MOON_COL = col('#c5ddd4');
   const cTop = new THREE.Color(), cHor = new THREE.Color(), cSun = new THREE.Color(), cSunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), sunAim = new THREE.Vector3();
   const env = { night: 0, golden: 0, elev: 1, sunDir: new THREE.Vector3(0, 1, 0), skyBlend: 0 };
   let skyOpen = false, skyBlend = 0;
@@ -1261,26 +1319,36 @@ export function createWorld({ scene, renderer, phone = false }) {
     sun.intensity = sunI + moonI;
     sun.color.copy(elev >= -0.02 ? cSun : MOON_COL);
       sun.position.copy(cSunDir).multiplyScalar(170).add(sun.target.position);
-    hemi.intensity = 0.55 + dayW * 0.85 + duskW * 0.15;
-    hemi.color.copy(cHor).lerp(col('#e8f7ff'), 0.35);
-    hemi.groundColor.copy(col('#2c3d33')).lerp(col('#16304a'), night * 0.6 + duskW * 0.25);
-    fill.intensity = 0.25 + dayW * 0.35 + night * 0.25;
-    fill.color.copy(col('#8ad7ff')).lerp(col('#9b8cff'), duskW * 0.6);
-    fog.color.copy(cHor).lerp(cTop, 0.12);
+    hemi.intensity = 0.5 + dayW * 0.72 + duskW * 0.12;
+    hemi.color.copy(cHor).lerp(col('#e7f6df'), 0.28);
+    hemi.groundColor.copy(col('#1a3d2c')).lerp(col('#102830'), night * 0.55 + duskW * 0.2);
+    fill.intensity = 0.18 + dayW * 0.22 + night * 0.1;
+    fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#6eb8b0'), night * 0.45);
+    fog.color.copy(cHor).lerp(cTop, 0.14);
     scene.background.copy(fog.color);
-      fog.density = lerp(0.0027, 0.0032, dayW) + night * 0.0006;
-    const glow = 0.95 + night * 2.6 + duskW * 0.5;
-    glowCyan.emissiveIntensity = glow; glowRose.emissiveIntensity = glow * 0.95; glowGold.emissiveIntensity = glow * 0.95;
-    windowMesh.material.emissiveIntensity = 0.45 + night * 2.6 + duskW * 0.8;
-    altarCrystal.material.emissiveIntensity = 1.5 + night * 2.2;
-    canopyMat.emissiveIntensity = 0.1 + night * 0.72 + duskW * 0.06;
-    barkMat.emissiveIntensity = 0.06 + night * 0.35;
-    treeLight.intensity = 8 + night * 42 + duskW * 10;
-    altarLight.intensity = 10 + night * 34;
-    cloudMat.color.copy(col('#ffffff')).lerp(col('#ffd8c2'), duskW * 0.7).lerp(col('#2a3e6a'), night * 0.78);
-    cloudMat.opacity = 0.34 - night * 0.16;
-    waterMat.uniforms.uTime.value = elapsed; waterMat.uniforms.uNight.value = night;
-    wfMat.uniforms.uTime.value = elapsed; wfMat.uniforms.uNight.value = night;
+    fog.density = lerp(0.0034, 0.0038, dayW) + duskW * 0.0006 + night * 0.0004;
+    // Bioluminescence eases in with the existing dusk and night weights. It only draws.
+    const bio = clamp(Math.max(night, duskW * 0.5), 0, 1);
+    const pulse = 0.9 + 0.1 * Math.sin(elapsed * 1.15);
+    glowCyan.emissiveIntensity = (0.08 + bio * 0.95) * pulse;
+    glowRose.emissiveIntensity = (0.07 + bio * 0.92) * pulse;
+    glowGold.emissiveIntensity = 0.22 + bio * 1.15;
+    windowMesh.material.emissiveIntensity = 0.18 + bio * 1.45;
+    altarCrystal.material.emissiveIntensity = 0.45 + bio * 1.25;
+    bloomOrb.material.emissiveIntensity = 0.75 + bio * 0.65;
+    canopyMat.emissiveIntensity = 0.04 + bio * 0.4;
+    barkMat.emissiveIntensity = 0.03 + bio * 0.2;
+    underMat.emissiveIntensity = bio * 0.28;
+    treeLight.intensity = 4 + bio * 14;
+    altarLight.intensity = 5 + bio * 11;
+    isleMossMat.emissiveIntensity = 0.04 + bio * 0.7;
+    isleMistMat.color.copy(col('#d5f0dc')).lerp(col('#f0ddb8'), duskW).lerp(col('#163e3c'), night);
+    isleMistMat.opacity = 0.12 + duskW * 0.07 + night * 0.05;
+    jungle.update(elapsed, night, duskW);
+    cloudMat.color.copy(col('#ffffff')).lerp(col('#ffe4c4'), duskW * 0.65).lerp(col('#1a3040'), night * 0.72);
+    cloudMat.opacity = 0.32 - night * 0.12;
+    waterMat.uniforms.uTime.value = elapsed; waterMat.uniforms.uNight.value = bio;
+    wfMat.uniforms.uTime.value = elapsed; wfMat.uniforms.uNight.value = bio;
     altarCrystal.position.y = groundHeight(altar.x, altar.z) + 2.55 + Math.sin(elapsed * 1.5) * 0.18;
     altarCrystal.rotation.y = elapsed * 0.6;
     if (st.blooms) {
@@ -1314,12 +1382,15 @@ export function createWorld({ scene, renderer, phone = false }) {
         g.scale.setScalar(0.72 + 0.28 * ease);
         g.rotation.y = def.phase + elapsed * def.rotSpeed * (0.2 + 0.8 * ease);
       }
-        if (def.capMat) def.capMat.emissiveIntensity = 0.26 + night * 0.8;
-        if (def.pondMat) def.pondMat.emissiveIntensity = 0.55 + night * 1.1;
-        if (def.shrineMat) def.shrineMat.emissiveIntensity = 1.9 + night * 2.4 + 0.35 * Math.sin(elapsed * 2.2 + def.phase);
-        if (def.shrineLight) def.shrineLight.intensity = 9 + night * 22;
+        if (def.capMat) def.capMat.emissiveIntensity = 0.06 + bio * 0.42;
+        if (def.underMat) def.underMat.emissiveIntensity = bio * 0.38;
+        if (def.pondMat) def.pondMat.emissiveIntensity = 0.16 + bio * 0.72 + 0.06 * Math.sin(elapsed * 1.7 + def.phase);
+        if (def.shrineMat) def.shrineMat.emissiveIntensity = 0.4 + bio * 1.2 + 0.08 * Math.sin(elapsed * 1.6 + def.phase);
+        if (def.shrineLight) def.shrineLight.intensity = 2.2 + bio * 7.5;
         if (def.shrineCrystal) { def.shrineCrystal.position.y = topYLocal(def, def.shrineLocal.x, def.shrineLocal.z) + def.r * 0.175 + Math.sin(elapsed * 1.4 + def.phase) * 0.25; def.shrineCrystal.rotation.y = elapsed * 0.5 + def.phase; }
-        if (def.cryMat) def.cryMat.emissiveIntensity = 1.2 + night * 2.2;
+        if (def.cryMat) def.cryMat.emissiveIntensity = 0.2 + bio * 0.95;
+        if (def.bulbMat) def.bulbMat.emissiveIntensity = 0.1 + bio * 0.9;
+        if (def.padDisc) def.padDisc.material.opacity = 0.08 + bio * 0.16;
         if (def.padRing) { const ps = 1 + 0.045 * Math.sin(elapsed * 2.4 + def.phase); def.padRing.scale.setScalar(ps); }
     });
       if (skyBeam) {

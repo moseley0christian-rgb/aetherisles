@@ -5,7 +5,7 @@
 ## Invariants
 
 - The fixed step is `FIXED_DT` = `1/60` second of simulation time. `sim/` does not read wall-clock time. `Math.random`, `Date.now`, `performance.now`, and `requestAnimationFrame` stay out of `sim/`.
-- One in-game day is `DAY_LENGTH` = 170 seconds of simulation time. At `1/60`, that is 10,200 steps. Changing `DAY_LENGTH` is `[OWNER DECISION]`.
+- One in-game day is `DAY_LENGTH` = 170 seconds of simulation time. At `1/60`, that is 10,200 steps. The owner kept that length for the Enchanted Forest look (issue `#21`). The renderer reads `tod` and does not change it.
 - The same seed, the same commands, the same step count, and the same `dt` produce the same JSON state (`simulate` in `sim/step.js`).
 - State round-trips through `JSON.parse(JSON.stringify(state))`. The citizen generator resumes from the integer `citizenRng`. Layout is not stored on the state. `createLayout()` rebuilds it from `WORLD_SEED` (`90210`).
 - `state.seed` is the citizen seed the boot recorded (`CITIZEN_SEED` = `7` unless the caller passes another). Steps draw from `citizenRng`, which starts equal to that seed and then advances. `state.worldSeed` records `90210`. The layout cache keys off the constant, so writing a different `worldSeed` onto the state does not move houses.

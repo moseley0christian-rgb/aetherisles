@@ -115,4 +115,4 @@ There is no inventory beyond the carried count, and no purse. Trade that moves g
 
 Long-run thresholds for population, economy, climate, and war are the remaining Phase 2 tests. They are `[OWNER DECISION]` until the owner sets them. This page does not pick a “stable” band for food, faith, or the birth line.
 
-Climate in the sim is the rain timer and the time-of-day scalar. Lighting, fog, and night glow read `tod` in the view. They do not write food, faith, or progress. A new light level or a different night curve is `[OWNER DECISION]` and belongs in the renderer. `sim/` keeps the scalar.
+Climate in the sim is the rain timer and the time-of-day scalar. Lighting, fog, and night glow read `tod` in the view. They do not write food, faith, population, age, or progress. For issue `#21` the owner chose the Enchanted Forest palette (emerald, teal, and warm gold) and kept `DAY_LENGTH` at 170. The sun path is still the view’s existing elevation curve of `tod`. `sim/` keeps the scalar.
