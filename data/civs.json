@@ -1,0 +1,143 @@
+{
+  "rngSalt": 18018,
+  "diplomacyInterval": 45,
+  "warEarliest": 150,
+  "casualtyEarliest": 150,
+  "scoreMin": -100,
+  "scoreMax": 100,
+  "peaceDrift": 1.2,
+  "borderFriction": 9,
+  "scarcityFriction": 7,
+  "prosperityGift": 4.5,
+  "raidMemory": 6,
+  "tradeAt": 16,
+  "alliedAt": 42,
+  "warAt": -28,
+  "truceGap": 18,
+  "truceScore": -6,
+  "dropBand": 6,
+  "foodLow": 18,
+  "foodHigh": 36,
+  "stockMax": 80,
+  "upkeep": { "food": 2.5, "wood": 1, "stone": 0.4, "wealth": 0.8 },
+  "offIslandUpkeep": { "food": 1, "wood": 0.4, "stone": 0.2, "wealth": 1.2 },
+  "tradeFood": 4,
+  "tradeWealth": 2,
+  "expansion": {
+    "maxClaims": 3,
+    "step": 16,
+    "radius": 18,
+    "jitter": 0.7,
+    "minSeparation": 7,
+    "maxRadius": 26
+  },
+  "skirmish": {
+    "range": 40,
+    "scoreBelow": 12,
+    "pressurePerTick": 1,
+    "pressureAt": 3,
+    "stealFood": 3,
+    "damage": 0.1,
+    "chip": 0.05,
+    "claimShift": 1.6,
+    "minRadius": 10,
+    "members": 2,
+    "speed": 6,
+    "scoreHit": 4
+  },
+  "raid": {
+    "pressurePerTick": 1,
+    "pressureAt": 4,
+    "stealFood": 5,
+    "stealWealth": 2,
+    "damage": 0.14,
+    "chip": 0.06,
+    "claimShrink": 1.5,
+    "minRadius": 10,
+    "members": 3,
+    "speed": 7.5,
+    "scoreHit": 8
+  },
+  "war": {
+    "duration": 90,
+    "squadMembers": 4,
+    "squadSpeed": 4.2,
+    "clashRadius": 3.6,
+    "arriveRadius": 3.4,
+    "clashEvery": 12,
+    "maxKills": 3,
+    "buildingDamage": 0.22,
+    "chip": 0.08,
+    "moraleHit": 6
+  },
+  "repair": {
+    "perSecond": 0.035,
+    "ruinPerSecond": 0.012,
+    "collapseAt": 0.14,
+    "uncollapseAt": 0.42
+  },
+  "strength": { "population": 2, "food": 0.12, "wealth": 0.35, "offIsland": 6 },
+  "morale": { "start": 72, "min": 5, "max": 100, "bless": 10, "disaster": 4 },
+  "intervention": {
+    "calmScore": 48,
+    "blessRepair": 0.55,
+    "newLifeRepair": 0.4,
+    "meteorStructure": 0.28,
+    "lightningMembers": 3,
+    "quakeScatter": 5.5,
+    "magnetPull": 4.2,
+    "wrathPeace": 14
+  },
+  "health": {
+    "populationMinFraction": 0.4,
+    "populationFloor": 8,
+    "stockMin": 0,
+    "stockMax": 80,
+    "maxWars": 2,
+    "maxSquads": 8,
+    "maxDisasters": 2
+  },
+  "coastRadius": 8,
+  "tribes": [
+    {
+      "id": "reedmark",
+      "name": "Reedmark",
+      "location": "main-island",
+      "banner": { "color": "#c4513a", "emblem": "reed" },
+      "home": { "x": -43, "z": -33 },
+      "stock": { "food": 44, "wood": 22, "stone": 14, "wealth": 12 }
+    },
+    {
+      "id": "goldhollow",
+      "name": "Goldhollow",
+      "location": "main-island",
+      "banner": { "color": "#e2b143", "emblem": "sun" },
+      "home": { "x": 50, "z": 34 },
+      "stock": { "food": 40, "wood": 18, "stone": 16, "wealth": 15 }
+    },
+    {
+      "id": "mossveil",
+      "name": "Mossveil",
+      "location": "main-island",
+      "banner": { "color": "#2f8f62", "emblem": "leaf" },
+      "home": { "x": -36, "z": 42 },
+      "stock": { "food": 42, "wood": 24, "stone": 12, "wealth": 11 }
+    },
+    {
+      "id": "ashen-court",
+      "name": "Ashen Court",
+      "location": "off-island",
+      "banner": { "color": "#8d9096", "emblem": "ash" },
+      "home": { "x": 78, "z": 24 },
+      "stock": { "food": 36, "wood": 16, "stone": 20, "wealth": 22 }
+    },
+    {
+      "id": "stormreach",
+      "name": "Stormreach",
+      "location": "off-island",
+      "banner": { "color": "#3d6fbf", "emblem": "wave" },
+      "home": { "x": -70, "z": 40 },
+      "stock": { "food": 34, "wood": 14, "stone": 12, "wealth": 18 }
+    }
+  ]
+}

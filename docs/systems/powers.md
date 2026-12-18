@@ -43,7 +43,7 @@ The view draws the rock from `pendingMeteors`. The sim does not spawn the mesh. 
 
 `RAIN_DURATION` is 15 seconds of simulation time. A second cast while rain remains extends the timer only if 15 is longer than what is left (`max`). Each playing step after the clock subtracts `dt` from `rainTime`, floored at 0. The clock already sampled `rainTime > 0` at the start of the step, so the step on which rain expires still uses the wet food and faith formulas. Those formulas are in [Resources](resources.md): wet income is `×1.55`, and faith gains an extra `0.12 · dt`.
 
-Rain is a player power. It does not start by itself. A disaster that starts on its own is still later Phase 5 work. Which disaster types exist beyond this rain, the player’s meteor, and the powers in the table above is `[OWNER DECISION]`.
+Rain is still a player power. It does not start by itself. While `rainTime` is above 0, an autonomous wildfire loses intensity, stops spreading, and burns less. The food and faith formulas are unchanged. Wildfire, quake, and blight are the autonomous disasters in [Civilizations](civilizations.md). The player’s Blight power is still the mood curse in the table above. It does not spawn that disaster.
 
 ## Lightning, Quake, Magnet
 

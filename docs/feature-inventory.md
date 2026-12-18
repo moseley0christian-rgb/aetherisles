@@ -138,12 +138,7 @@ Where the baseline already does part of the feature, the note says so. The rest 
 
 **Extraction boundary.** Extract the relation and resolution rules as plain state transitions. Do not copy names, places, or narrative lines from outside this repo. Severity has to be numbers the owner sets; do not port a tuned table by guessing.
 
-**Open decisions.**
-
-- What pushes two civilizations from trade to alliance to war: `[OWNER DECISION]`.
-- How an army is represented (abstract strength, or citizens in a soldier role, or something else): `[OWNER DECISION]`.
-- Which disaster types exist beyond the player’s meteor and rain: `[OWNER DECISION]`.
-- Casualty, building loss, and how long a war lasts: `[OWNER DECISION]`. The word “brutal” is the preference that these events edit the sim. It is not a number.
+**Decided for issue `#18` ([PR #28](https://github.com/moseley0christian-rgb/aetherisles/pull/28)).** One `civ` record covers island tribes and off-island kingdoms (`location` is `main-island` or `off-island`). The main isle starts with Reedmark, Goldhollow, and Mossveil. Ashen Court and Stormreach raid from off the isle. Relations are `neutral`, `trade`, `allied`, or `war`. Armies are visible militia squads, not a soldier calling. Wars kill at most 3 citizens and scar houses; a long war can collapse one. Skirmishes and raids steal stock and move claims without killing. Autonomous disasters are wildfire, quake, and blight. Rain smothers wildfire. Calm ends a moderate war and breaks squads in the brush. Bless and New Life lift blight and repair. Every number is in `data/civs.json` and `data/disasters.json`. The write-up is [docs/systems/civilizations.md](systems/civilizations.md).
 
 ### Expanded god powers, time control, and a phone HUD
 
@@ -245,11 +240,11 @@ Path values mean:
 | Roads that link settlements | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | When a road is built. Whether pathfinding must use it. Baseline ribbons stay until this replaces them. |
 | Age-matched building forms | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Which ages get a new form. |
 | Organic city growth | Phase 5 | `sim/` | extract from Lumenwild ref | The growth rule and any ceiling. Leave the prototype birth cap and mesh cap alone in Phase 1. |
-| Autonomous expand, trade, ally, war | Phase 5 | `sim/` | extract from Lumenwild ref | Relation triggers. How an army is represented. |
-| Wars and disasters that resolve in state | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Disaster types. Casualties, destruction, duration. |
+| Autonomous expand, trade, ally, war | Phase 5, issue `#18`, [PR #28](https://github.com/moseley0christian-rgb/aetherisles/pull/28) | `sim/` | owner-approved civ roster | Thresholds, squads, and stock live in `data/civs.json`. |
+| Wars and disasters that resolve in state | Phase 5, issue `#18`, [PR #28](https://github.com/moseley0christian-rgb/aetherisles/pull/28) | `sim/`, renderer | owner-approved list | Wildfire, quake, and blight. Casualties and duration are in `data/civs.json` and `data/disasters.json`. |
 | God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
 | Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
-| Collapsible chronicle and phone layout | Phase 5, issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27) | HUD, input shim | new build | Starts collapsed on a phone and on the desktop. The owner can flip the desktop default. |
+| Collapsible chronicle and phone layout | Phase 5, issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27) merged at `b30dc7b` | HUD, input shim | new build | Starts collapsed on a phone and on the desktop. The owner can flip the desktop default. |
 | Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
 | Jungle light and night bioluminescence | Phase 5, issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) merged at `89ba848` | renderer | owner-approved Enchanted Forest palette | `DAY_LENGTH` stays 170. The view keeps its sun curve and reads `tod`. Further light levels are still `[OWNER DECISION]`. |
 | Possession, close follow, gather / offer / talk / skyway / shrine | Phase 1 | `sim/`, renderer, HUD | keep baseline | First-person camera. Whether a possessed citizen keeps a calling. |

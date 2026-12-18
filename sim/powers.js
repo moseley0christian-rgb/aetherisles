@@ -1,5 +1,7 @@
+import { CIV_RULES, calmArea, disruptSquads, repairArea } from './civs.js';
 import { BRUSH, ERAS, POWERS } from './constants.js';
 import { applyProgress } from './clock.js';
+import { cureBlight } from './disasters.js';
 import { CITIZEN_CAP, applyArea, makeCitizen, onEra, pickRole, strikeAt, targetPopulation } from './citizens.js';
 import { clamp } from './math.js';
 import { rngNext } from './rng.js';
@@ -242,6 +244,9 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'flash', kind: 'bless' });
     events.push({ type: 'chronicle', text: 'A golden blessing washes over the land — ' + n + ' souls feel their spirit lift' });
     events.push({ type: 'toast', text: 'Blessing — spirits, faith and the age advance' });
+    const cured = cureBlight(state, x, z, radius, events);
+    const mended = repairArea(state, x, z, radius, CIV_RULES.intervention.blessRepair);
+    if (cured || mended) events.push({ type: 'chronicle', text: 'The blessing steadies wounded ground' + (cured ? ' and lifts the blight' : '') });
   } else if (power === 'harvest') {
     state.food = clamp(state.food + 38, 0, 120);
     state.faith = clamp(state.faith + 2, 0, 100);
@@ -296,6 +301,7 @@ export function applyCast(state, power, x, z, events) {
       events.push({ type: 'chronicle', text: 'Lightning strikes the open ground — ' + witnesses + ' mortals stare in awe' });
       events.push({ type: 'toast', text: 'Lightning — the sky answers', tone: 'fire' });
     }
+    disruptSquads(state, x, z, radius, 'damage', events);
   } else if (power === 'inspire') {
     const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
     gainProgress(state, def.progress || 0, events);
@@ -329,6 +335,9 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'sound', name: 'gather' });
     events.push({ type: 'chronicle', text: 'New life answers — ' + born + ' souls and ' + blooms + ' spirit blooms' });
     events.push({ type: 'toast', text: 'New Life — ' + born + ' souls, ' + blooms + ' blooms' });
+    const curedLife = cureBlight(state, x, z, radius, events);
+    const mendedLife = repairArea(state, x, z, radius, CIV_RULES.intervention.newLifeRepair);
+    if (curedLife || mendedLife) events.push({ type: 'chronicle', text: 'New life knits what blight and battle tore' });
   } else if (power === 'quake') {
     const n = scatterCitizens(state, x, z, radius, def.push || 0, def.mood || 0);
     events.push({ type: 'fx', kind: 'quake', x, z, radius });
@@ -336,6 +345,7 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'sound', name: 'meteor' });
     events.push({ type: 'chronicle', text: 'The isle shudders — ' + n + ' souls are thrown back' });
     events.push({ type: 'toast', text: 'Quake — the ground heaves', tone: 'fire' });
+    disruptSquads(state, x, z, radius, 'scatter', events);
   } else if (power === 'shift_sky') {
     const phase = def.phase || 0.5;
     let tod = state.tod + phase;
@@ -356,11 +366,13 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'sound', name: 'bless' });
     events.push({ type: 'chronicle', text: 'A calm washes wide — ' + n + ' spirits ease' });
     events.push({ type: 'toast', text: 'Calm — the isle breathes' });
+    calmArea(state, x, z, radius, events);
   } else if (power === 'magnet') {
     const n = pullCitizens(state, x, z, radius, def.pull || 0, def.pullMax || 0);
     events.push({ type: 'fx', kind: 'magnet', x, z, radius });
     events.push({ type: 'chronicle', text: 'A pull gathers ' + n + ' souls toward one point' });
     events.push({ type: 'toast', text: 'Magnet — ' + n + ' drawn in' });
+    disruptSquads(state, x, z, radius, 'pull', events);
   } else if (power === 'blight') {
     const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
     state.faith = clamp(state.faith - (def.faithDrain || 0), 0, 100);
@@ -401,6 +413,7 @@ export function stepMeteors(state, dt, events) {
     state.meteorImpacts++;
     state.armedPower = null;
     noteCasualties(state, killed);
+    disruptSquads(state, m.x, m.z, m.radius, 'remove', events);
     events.push({ type: 'fx', kind: 'meteor-impact', x: m.x, z: m.z, radius: m.radius });
     events.push({ type: 'flash', kind: 'meteor' });
     events.push({ type: 'sound', name: 'meteor' });

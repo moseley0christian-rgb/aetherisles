@@ -1,0 +1,49 @@
+{
+  "firstAfter": 170,
+  "interval": 210,
+  "maxActive": 2,
+  "weights": { "wildfire": 1, "quake": 1, "blight": 1 },
+  "maxKills": 1,
+  "casualtyEarliest": 150,
+  "moodPerSecond": 0.85,
+  "wildfire": {
+    "duration": 26,
+    "radius": 11,
+    "maxRadius": 18,
+    "spread": 0.32,
+    "intensity": 1,
+    "damage": 0.02,
+    "fieldDamage": 0.034,
+    "treeDamage": 0.028,
+    "quench": 0.7,
+    "rainDamageScale": 0.1,
+    "pulseEvery": 16
+  },
+  "quake": {
+    "duration": 8,
+    "radius": 14,
+    "maxRadius": 14,
+    "spread": 0,
+    "intensity": 1,
+    "damage": 0.045,
+    "fieldDamage": 0.02,
+    "treeDamage": 0.018,
+    "quench": 0,
+    "rainDamageScale": 1,
+    "pulseEvery": 8,
+    "shake": 0.9
+  },
+  "blight": {
+    "duration": 32,
+    "radius": 13,
+    "maxRadius": 13,
+    "spread": 0,
+    "intensity": 1,
+    "damage": 0.008,
+    "fieldDamage": 0.02,
+    "treeDamage": 0.016,
+    "quench": 0,
+    "rainDamageScale": 1,
+    "pulseEvery": 20
+  }
+}

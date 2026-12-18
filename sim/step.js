@@ -3,6 +3,8 @@ import { applyCommand } from './commands.js';
 import { onEra, sampleSkyHeights, stepCitizens } from './citizens.js';
 import { stepClock } from './clock.js';
 import { stepBlooms } from './interact.js';
+import { stepCivs } from './civs.js';
+import { stepDisasters } from './disasters.js';
 import { stepMeteors, stepRain } from './powers.js';
 import { createInitialState } from './state.js';
 
@@ -53,6 +55,8 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   stepCitizens(next, dt, events);
   stepRain(next, dt);
   stepMeteors(next, dt, events);
+  stepCivs(next, dt, events);
+  stepDisasters(next, dt, events);
   if (next.skyOpen) next.skyBlend = Math.min(1, next.skyBlend + dt / 4.2);
   sampleSkyHeights(next);
   return { state: next, events };

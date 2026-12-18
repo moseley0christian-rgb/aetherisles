@@ -518,7 +518,14 @@ export function createWorld({ scene, renderer, phone = false }) {
   const beaconMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), glowCyan, buildings.length);
   const obstacles = [{ x: treePos.x, z: treePos.z, r: 2.9 }, { x: altar.x, z: altar.z, r: 1.6 }];
   let spirePositions = [];
+  const wallBases = [];
+  const roofBases = [];
+  const fieldBases = [];
+  const soot = new THREE.Color('#3a241c');
+  const fieldScorch = new THREE.Color('#6a5430');
+  let shownEra = 0;
   function refreshEra(era) {
+    shownEra = era;
     let wc = 0, sc2 = 0;
     obstacles.length = 0;
     obstacles.push({ x: treePos.x, z: treePos.z, r: 2.9 }, { x: altar.x, z: altar.z, r: 1.6 });
@@ -536,9 +543,11 @@ export function createWorld({ scene, renderer, phone = false }) {
       setInst(wallMesh, wc, b.x, b.y - 0.08 + hBase / 2, b.z, rBase, hBase, rBase, r);
       const wallC = wallTints[(b.idx + 1) % wallTints.length].clone().lerp(wallPal[era], 0.68);
       wallMesh.setColorAt(wc, wallC);
+      wallBases[wc] = wallC.clone();
       setInst(roofMesh, wc, b.x, b.y - 0.08 + hBase + roofH * 0.47, b.z, rBase * 1.24, roofH, rBase * 1.24, r + 0.2);
       const roofC = roofTints[(b.idx + 2) % roofTints.length].clone().lerp(roofPal[era], 0.72).multiplyScalar(0.9 + b.tint * 0.22);
       roofMesh.setColorAt(wc, roofC);
+      roofBases[wc] = roofC.clone();
       const fx = b.x + Math.sin(r) * rBase * 0.94, fz = b.z + Math.cos(r) * rBase * 0.94;
       setInst(windowMesh, wc, fx, b.y + hBase * 0.56, fz, 0.24 + b.variant * 0.07, 0.32 + b.variant * 0.08, 0.2, r);
       const hx = b.x - Math.sin(r) * rBase * 0.42, hz = b.z - Math.cos(r) * rBase * 0.42;
@@ -564,8 +573,36 @@ export function createWorld({ scene, renderer, phone = false }) {
   }
   fields.forEach((f, i) => {
     setInst(fieldMesh, i, f.x, groundHeight(f.x, f.z) + 0.1, f.z, 3.3 + (i % 2) * 0.7, 1, 2.5, f.rot);
-    fieldMesh.setColorAt(i, fieldTints[i % fieldTints.length].clone());
+    fieldBases[i] = fieldTints[i % fieldTints.length].clone();
+    fieldMesh.setColorAt(i, fieldBases[i]);
   });
+  function applyWear(structures, era) {
+    const wearOf = new Map();
+    if (structures) {
+      for (const s of structures) {
+        if (s.kind !== 'building' && s.kind !== 'field') continue;
+        const wear = s.collapsed ? 1 : Math.max(0, Math.min(1, 1 - (s.integrity == null ? 1 : s.integrity)));
+        wearOf.set(s.kind + ':' + s.layoutIndex, wear);
+      }
+    }
+    let wc = 0;
+    for (const b of buildings) {
+      if (b.unlockEra > era) continue;
+      const wear = wearOf.get('building:' + b.idx) || 0;
+      if (wallBases[wc]) wallMesh.setColorAt(wc, wallBases[wc].clone().lerp(soot, wear));
+      if (roofBases[wc]) roofMesh.setColorAt(wc, roofBases[wc].clone().lerp(soot, Math.min(1, wear * 0.92)));
+      wc++;
+    }
+    if (wallMesh.instanceColor) wallMesh.instanceColor.needsUpdate = true;
+    if (roofMesh.instanceColor) roofMesh.instanceColor.needsUpdate = true;
+    if (era >= 1) {
+      for (let i = 0; i < fields.length; i++) {
+        const wear = wearOf.get('field:' + i) || 0;
+        if (fieldBases[i]) fieldMesh.setColorAt(i, fieldBases[i].clone().lerp(fieldScorch, wear));
+      }
+      if (fieldMesh.instanceColor) fieldMesh.instanceColor.needsUpdate = true;
+    }
+  }
   // Lantern posts around the plaza
   const lanternSpots = [];
   for (let i = 0; i < 10; i++) {
@@ -1363,6 +1400,7 @@ export function createWorld({ scene, renderer, phone = false }) {
       bloomOrb.setMatrixAt(i, dummy.matrix);
     }
     bloomOrb.instanceMatrix.needsUpdate = true;
+    applyWear(st.structures, typeof st.eraIndex === 'number' ? st.eraIndex : shownEra);
     cloudMesh.rotation.y = elapsed * 0.0035;
     if (typeof st.skyBlend === 'number') {
       skyBlend = st.skyBlend;

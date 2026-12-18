@@ -30,8 +30,10 @@ import { PLAZA, groundHeight, radiusAt } from '../../sim/terrain.js';
 /**
  * Two simulated minutes. One in-game day is 170s, so this crosses work,
  * leisure, and sleep, and the active script has time to open the sky.
- * Thresholds that are not already caps in sim/ stay [OWNER DECISION].
- * There is no war system: the only death is a meteor impact.
+ * The two-minute window ends before warEarliest and the first disaster
+ * (150s and 170s in data/civs.json and data/disasters.json). Society deaths
+ * do not land in this run. A meteor impact is still the only removal here.
+ * The three-day band is test/sim/societies.test.js.
  * At the birth cap `spawnTimer` is held at 0. Under the cap it may still go
  * negative when a birth does not run, such as while food is at or under 18.
  */

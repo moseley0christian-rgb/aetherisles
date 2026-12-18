@@ -55,7 +55,7 @@ Work spots the callings use (`workSpots`) are the forest list, the field centers
 
 ## Sky isles
 
-The sky starts closed (`skyOpen` false, `skyBlend` 0). It opens when the age index first reaches 2 (Bronze). All four isles open together, for the one population on the main isle. There is one civilization. “Any civilization” and per-isle unlocks are Phase 5, and both are `[OWNER DECISION]`.
+The sky starts closed (`skyOpen` false, `skyBlend` 0). It opens when the age index first reaches 2 (Bronze). All four isles open together. Issue `#18` adds several civilizations, but the sky gate is still the one age index. Per-isle unlocks stay `[OWNER DECISION]`. Off-island kingdoms are roster entries with `location: "off-island"` so a later pass can bind them to a sky isle. They do not live on an isle yet.
 
 Once open, every step eases `skyBlend` toward 1 by `dt / 4.2`. A pose is:
 
