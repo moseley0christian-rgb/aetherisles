@@ -4,7 +4,7 @@ Working order for Aether Isles. Status here is the plan, not a promise that late
 
 Native ES modules and JSDoc are the approved module standard (`docs/decisions/0003-native-es-modules-and-jsdoc.md`). Headless `node --test` CI belongs to Phase 1. The owner moved that CI up from Phase 4.
 
-**Order.** On issue `#10` the owner chose Phase 5 (new gameplay and visuals, `#16`–`#21`) before Phase 3 (6-player multiplayer, `#13`–`#14`). That choice is next, after the Phase 1 leftovers. Phase 4 stays not started and is not pulled ahead of Phase 5. Phase 6 starts only when the owner explicitly calls the engine transition.
+**Order.** On issue `#10` the owner chose Phase 5 (new gameplay and visuals, `#16`–`#21`) before Phase 3 (6-player multiplayer, `#13`–`#14`). Phase 1’s leftovers merged in [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) at `ed09e9e`. Issue `#19` is the first Phase 5 change, in review as [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25). Phase 4 stays not started and is not pulled ahead of Phase 5. Phase 6 starts only when the owner explicitly calls the engine transition.
 
 Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECISION]`. This roadmap does not set any.
 
@@ -29,7 +29,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 1 — Simulation/renderer split & headless CI
 
-**Status:** Stage 1 and Stage 2 are on `main`. Stage 1 merged at `e7b69d6` ([PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5)): seeded RNG, terrain, clock, command validation, `npm test`, and `.github/workflows/sim.yml`. Stage 2 merged at `0e8a569` ([PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7)): citizens, powers, blooms, and sky-isle poses live in `sim/`, and the page steps at `1/60`. PR #6 closed without merging. The two leftovers are [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24), open for review and not merged: JSON content tables (audit stage 6, issue `#11`) and the browser smoke check (issue `#12`). Those leftovers are not Phase 2.
+**Status:** Complete. Stage 1 merged at `e7b69d6` ([PR #5](https://github.com/moseley0christian-rgb/aetherisles/pull/5)): seeded RNG, terrain, clock, command validation, `npm test`, and `.github/workflows/sim.yml`. Stage 2 merged at `0e8a569` ([PR #7](https://github.com/moseley0christian-rgb/aetherisles/pull/7)): citizens, powers, blooms, and sky-isle poses live in `sim/`, and the page steps at `1/60`. PR #6 closed without merging. [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) merged at `ed09e9e`: JSON content tables (audit stage 6, issue `#11`) and the browser smoke check (issue `#12`).
 
 **Scope:** Extract the pure simulation into `sim/`. The browser renderer consumes that module, with zero gameplay regressions. Add headless `node --test` tests and GitHub Actions CI that runs those tests on every pull request. That CI was moved up from Phase 4 by owner approval. The staged move is section k of `docs/architecture-audit.md`. Stage 1 is the foundation. Later stages each stay a small pull request.
 
@@ -94,7 +94,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 5 — Feature build-out
 
-**Status:** Next, after [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24). Issues `#16`–`#21`. The owner chose this phase before Phase 3 (issue `#10`).
+**Status:** Started. Issue `#19` (expanded god powers, WorldBox-style controls, and speed `0` / `1×` / `2×` / `5×`) is [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25), open for review. Issues `#16`–`#18` and `#20`–`#21` are still open. The owner chose this phase before Phase 3 (issue `#10`). [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) merged at `ed09e9e` before this phase began.
 
 **Scope:** Implement prioritized features from `docs/feature-inventory.md`, including simulation logic and visuals cleanly extracted from the Lumenwild reference, in small pull requests that leave the game playable. Extraction follows `docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md`: a clean boundary and owner approval.
 

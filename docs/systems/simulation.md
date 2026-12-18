@@ -14,7 +14,7 @@
 
 ## Boot state
 
-`createInitialState` starts in `phase: 'intro'`, `mode: 'god'`, age index 0, progress `0.08`, faith `54`, food `68`, carried `0`, time of day `0.405`, day `1`, sky closed, four shrines dark, rain timer `0`, no armed power, cooldowns at `0`. It places the seeded blooms and spawns 18 citizens. `spawnTimer` starts at `4.5`. `nextCitizenId` starts at `1`.
+`createInitialState` starts in `phase: 'intro'`, `mode: 'god'`, age index 0, progress `0.08`, faith `54`, food `68`, carried `0`, time of day `0.405`, day `1`, sky closed, four shrines dark, rain timer `0`, no armed power, every cooldown at `0`, speed `1`, brush `M`. It places the seeded blooms and spawns 18 citizens. `spawnTimer` starts at `4.5`. `nextCitizenId` starts at `1`.
 
 `begin` is the only command that leaves the intro. It sets `phase` to `'playing'`, zeroes `elapsed`, and restores time of day `0.405` and day `1`. Food, faith, progress, citizens, and blooms stay as they are.
 
@@ -35,7 +35,7 @@ While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks cit
 9. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
 10. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that final `skyBlend` and `elapsed`.
 
-`dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier. A host that wants a faster day runs more `1/60` steps. Speed control, including any pause, is Phase 5. The steps at or under the inventory’s stated ceiling of 5× are `[OWNER DECISION]`.
+`dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier and does not read the wall clock. `state.speed` is `0` (pause), `1`, `2`, or `5`. `stepHost` in `sim/step.js` runs that many `stepSim(..., 1/60)` calls. Pause runs none: it still applies one-shot commands, so a paused world can arm a power, change the brush, or unpause, and `elapsed` does not move. A held move is ignored while paused and repeated on every step otherwise. One-shot commands run on the first step only. A stored speed outside that list runs zero steps. `{type:'setSpeed', multiplier}` rejects anything else as `bad-speed`. The page’s animation frame multiplies its real-time accumulator by the same speed, so a steady 60 Hz frame is `speed` fixed steps and a slow frame still catches up in `1/60` steps, clamped at `0.25 · speed` seconds. Pause adds nothing to the accumulator. Camera motion uses the frame delta in the view and keeps moving while the sim is paused.
 
 The clock, when `phase` is `'playing'`:
 
@@ -54,20 +54,22 @@ The clock, when `phase` is `'playing'`:
 | `move` | `dx`, `dy` finite | Only while `mode` is `'possess'`, and only when the stick length is at least `0.01`. A move in any other mode is valid and applied = false, and the same state object is returned. |
 | `tap` | `x`, `z` finite, optional `button` | `button === 2` leaves watch or possess and returns `mode` to `'god'`, clearing the possessed id. Any other tap while watching returns to `'god'` and clears `selectedId`. Taps do nothing in `'god'`, and a non-right-click tap does nothing while possessing. |
 | `pick` | `citizenId` finite | While playing and not possessing, if that citizen exists: `mode` becomes `'watch'` and `selectedId` is set. |
-| `arm` | `power` one of the four names, or `null` | While playing. The same power again, or `null`, clears `armedPower`. A different name arms it. Arming does not cast. |
-| `cast` | `power`, finite `x`, `z` | While playing, inside the isle edge, and the cooldown is at most `0.02`. See [Powers](powers.md). |
+| `arm` | `power` one of the power names, or `null` | While playing. The same power again, or `null`, clears `armedPower`. A different name arms it. Arming does not cast. |
+| `cast` | `power`, finite `x`, `z` | While playing, inside the isle edge, cooldown at most `0.02`, and Faith covers `faithCost`. See [Powers](powers.md). |
+| `setSpeed` | `multiplier` `0`, `1`, `2`, or `5` | While playing, when the stored speed changes. `0` pauses. |
+| `setBrush` | `size` `S`, `M`, or `L` | While playing, when the stored brush changes. `M` is scale 1. |
 | `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, shrine, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
 | `possess` | `citizenId` finite | While playing, if that citizen exists and is not already the possessed one. Sets `mode` to `'possess'`, clears `armedPower`, and takes that citizen out of AI. Possessing someone else first releases the previous citizen. |
 | `release` | — | While possessing. `mode` becomes `'watch'`. The citizen returns to AI. On a sky isle, release also sends them to the plaza. See [Citizens](citizens.md). |
 | `travel` | `isle` integer `-1` or `0..3` | While playing and possessing. `-1` returns to the skyport. `0..3` lands on that sky isle. The command does not check `skyOpen`. The skyport *interaction* does. |
 
-Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside the four names (`bad-power`), a travel isle other than `-1` or `0..3` (`bad-isle`).
+Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside `POWER_LIST` (`bad-power`), a speed outside `0/1/2/5` (`bad-speed`), a brush outside `S/M/L` (`bad-brush`), a travel isle other than `-1` or `0..3` (`bad-isle`).
 
 `sim/place.js` (`placeNear`, `placeAtSkyport`, `placeAtShrine`, `placeAtPad`) clones state and stands a citizen at a site. Tests and the page’s debug hooks call it directly. It is not a command, and the play path does not need it.
 
 ## How the page steps
 
-`src/main.js` `tick` clamps the frame delta to `0.25` seconds, adds it to an accumulator, and caps the accumulator at `0.25`. Each frame drains `stepSim(..., 1/60)` until the accumulator is below one step. Edge commands (keys, taps, the interact button) go on the first step of that frame. A held move is sent on every step of that frame. The render loop still draws with `requestAnimationFrame`. Drawing, camera, HUD labels, and particle scatter stay in `src/`.
+`src/main.js` `tick` clamps the frame delta to `0.25` seconds. While `state.speed` is `1`, `2`, or `5`, it adds `frameDelta · speed` to an accumulator capped at `0.25 · speed` and drains `stepSim(..., 1/60)` until the accumulator is below one step. Edge commands go on the first step of that frame. A held move is sent on every step of that frame. While speed is `0`, the frame calls `stepHost`, which applies those edge commands and does not step. The render loop still draws with `requestAnimationFrame`, including while paused. Drawing, camera, HUD labels, the ground targeting ring, and particle scatter stay in `src/`.
 
 Events (`chronicle`, `toast`, `fx`, `sound`, `flash`, `big`, `era`, `milestone`, `birth`, `began`) are data for that view. `sim/` appends them and does not draw them.
 
@@ -75,4 +77,4 @@ Events (`chronicle`, `toast`, `fx`, `sound`, `flash`, `big`, `era`, `milestone`,
 
 Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
 
-Phase 5 may add a speed control on top of this step. It does not replace `FIXED_DT` with a wall-clock read.
+Issue `#19` stores the speed and the brush on the state. It does not replace `FIXED_DT` with a wall-clock read. A multiplier above `5` is rejected.

@@ -69,7 +69,7 @@ When progress reaches `need` and the age is not Future, the leftover carries int
 
 Milestone events fire at 25%, 50%, and 75% of the current `need`. They are chronicle lines for the view. They do not change food, faith, or the roster.
 
-Faith does not gate powers, building, or the sky. The sky opens from the age index alone. Gating anything on faith is `[OWNER DECISION]`.
+Faith gates a cast when that power’s `faithCost` is above 0. The baseline four cost 0, so they are not gated. The sky still opens from the age index alone. Faith does not gate building. Gating anything else on faith is `[OWNER DECISION]`.
 
 ## Mood
 
@@ -83,8 +83,13 @@ A possessed citizen skips AI, so a jump can leave them between 5 and 15 until re
 
 | Cause | Mood |
 | --- | --- |
-| Bless, per citizen inside 14 | +24 |
-| Meteor, main-isle non-player inside `2.6 · 6.5` and outside the kill radius | −28 |
+| Bless, per citizen inside the brush (14 at `M`) | +24 |
+| Inspire, inside the brush (16 at `M`) | +28 |
+| Calm, inside the brush (22 at `M`) | +18 |
+| Lightning witness, between the smite radius and the outer radius | +14 |
+| Quake, each citizen thrown | −14 |
+| Blight, inside the brush (14 at `M`) | −20 |
+| Meteor, main-isle non-player inside `2.6 · radius` and outside the kill radius | −28 |
 | Talk, the other citizen / the possessed citizen | +15 / +8 |
 | Gather a bloom | +5 |
 | Offer a bloom | +12 |
@@ -94,7 +99,7 @@ Priests do not generate mood. The Spirit bar is this field. Spirit blooms are th
 
 ## Spirit blooms
 
-Boot copies the layout’s blooms onto the state. Seed `90210` yields 14, each `active` with timer `0`. The placer’s ceiling is 18. Positions do not move after boot.
+Boot copies the layout’s blooms onto the state. Seed `90210` yields 14, each `active` with timer `0`. The placer’s ceiling is 18. Those boot positions do not move. New Life may append more blooms, up to 28, at a seeded point near the cast. The world-health run does not cast New Life, so its bloom set stays the boot list.
 
 A possessed citizen on the main isle, closer than `3.1` to an active bloom, gathers it: `active` becomes false, the timer becomes `34 + draw·14` seconds (one draw from the citizen generator), carried increases by 1 up to 12, and that citizen’s mood increases by 5. At 12 carried, the bloom is still spent and the timer still starts. Carried stays 12.
 

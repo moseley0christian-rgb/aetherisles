@@ -51,7 +51,7 @@ Derived from `docs/architecture-audit.md`. The page shows the words. The running
 | Citizen age | The citizen card shows an age | `age` is rolled once, in a prototype range, at creation. Nothing else writes it. It does not change work, birth, or death. |
 | Callings | Role names, walk-status sentences, and the intro line about farming and building | A calling picks a walk target and two sentences from `ROLE_INFO`. It does not produce food, faith, items, or buildings. Food is the global formula in `tick`. A farmer and a soldier change the destination, not an economy. |
 | Spirit | A Spirit bar on the citizen card | That bar is `mood`. Priests do not generate it. Spirit blooms are separate world objects. |
-| Faith | A global Faith stat | Faith drifts on a global formula. It does not gate powers, building, or the sky. Powers check cooldown and isle radius. |
+| Faith | A global Faith stat | Faith drifts on a global formula. It gates a cast only when that power’s `faithCost` is above 0. The baseline four cost 0. It does not gate building or the sky. |
 | Low food | Food can fall, the age slows, and births stop | Low food slows age progress and blocks births. Citizens do not die of hunger. |
 | Coin, army, diplomacy | The Iron subtitle says “Roads, coin & larger armies”. Merchant copy says “Counting coin and cloth”. Soldier is a role that patrols the rim. | There is no coin, no army, and no diplomacy. The only citizen deaths are meteor strikes. No system allies, trades goods, or fights. |
 | Later ages as technology | Industrial through Future subtitles name steam, sky galleons, electricity, and arcologies | `refreshEra` recolors and rescales the same house mesh. Era index 9 (Modern) and 10 (Future) add a taller factor. There are no smokestacks, wires, arcologies, or sky galleons as objects. |
@@ -242,8 +242,8 @@ Path values mean:
 | Organic city growth | Phase 5 | `sim/` | extract from Lumenwild ref | The growth rule and any ceiling. Leave the prototype birth cap and mesh cap alone in Phase 1. |
 | Autonomous expand, trade, ally, war | Phase 5 | `sim/` | extract from Lumenwild ref | Relation triggers. How an army is represented. |
 | Wars and disasters that resolve in state | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Disaster types. Casualties, destruction, duration. |
-| God powers beyond the four | Phase 5 | `sim/`, renderer, HUD | extract from Lumenwild ref | The list, cooldowns, costs, radii. |
-| Speed control up to 5× | Phase 5, on the Phase 1 fixed step | `sim/`, HUD | new build | Steps at or under 5×. Whether pause exists. The 5× ceiling is the owner’s stated maximum. |
+| God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
+| Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
 | Collapsible chronicle and phone layout | Phase 5 | HUD | keep baseline, then new build | Collapsed-by-default on a narrow screen. |
 | Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
 | Jungle light and night bioluminescence | Phase 5 | renderer | extract from Lumenwild ref | New light levels and whether the night curve changes. `sim/` keeps only `tod`. |

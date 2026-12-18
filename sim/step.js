@@ -1,4 +1,4 @@
-import { FIXED_DT } from './constants.js';
+import { FIXED_DT, SPEED_LIST } from './constants.js';
 import { applyCommand } from './commands.js';
 import { onEra, sampleSkyHeights, stepCitizens } from './citizens.js';
 import { stepClock } from './clock.js';
@@ -55,6 +55,46 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   stepMeteors(next, dt, events);
   if (next.skyOpen) next.skyBlend = Math.min(1, next.skyBlend + dt / 4.2);
   sampleSkyHeights(next);
+  return { state: next, events };
+}
+
+/**
+ * One host tick. `state.speed` is how many fixed `1/60` steps run. It never
+ * changes `FIXED_DT` and it never reads the wall clock.
+ * Speed `0` applies one-shot commands and does not advance the clock, so a
+ * pause can still arm a power or change the brush. A held `move` is ignored
+ * while paused and repeated on every step otherwise. One-shot commands run
+ * on the first step only.
+ * @param {SimState} state
+ * @param {readonly unknown[]} [commands]
+ * @param {unknown} [move]
+ * @returns {{ state: SimState, events: object[] }}
+ */
+export function stepHost(state, commands = [], move = null) {
+  const speed = SPEED_LIST.includes(state.speed) ? state.speed : 0;
+  if (speed === 0) {
+    let next = state;
+    /** @type {object[]} */
+    const events = [];
+    for (const command of commands) {
+      const applied = applyCommand(next, command, FIXED_DT);
+      next = applied.state;
+      events.push(...applied.events);
+    }
+    return { state: next, events };
+  }
+  let next = state;
+  /** @type {object[]} */
+  const events = [];
+  for (let i = 0; i < speed; i++) {
+    /** @type {unknown[]} */
+    const batch = [];
+    if (i === 0) batch.push(...commands);
+    if (move) batch.push(move);
+    const stepped = stepSim(next, batch, FIXED_DT);
+    next = stepped.state;
+    events.push(...stepped.events);
+  }
   return { state: next, events };
 }
 

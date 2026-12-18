@@ -26,6 +26,10 @@ export function createFX({ scene, camera, world, phone = false }) {
     meteor: ['#ffd08a', '#ff8a3d', '#ff5a2a', '#ffe7b5', '#ffb057'].map(col),
     pickup: ['#9cf8ff', '#ffe6a6', '#c79aff', '#7fffe0'].map(col),
     sky: ['#9af4ff', '#ffd98f', '#c9a8ff', '#fff2d0'].map(col),
+    bolt: ['#f4fbff', '#9ad8ff', '#fff1c2', '#d7f6ff'].map(col),
+    life: ['#d8ffb0', '#fff3bf', '#9dffd8', '#ffd0ef'].map(col),
+    dust: ['#f0e2c8', '#cbb892', '#8d7358', '#fff6e4'].map(col),
+    blight: ['#6d5a86', '#2a2036', '#b9a4d4', '#1b1424'].map(col),
   };
   // ---------------------------------------------------------------- particle pool
   const CAP = phone ? 620 : 900;
@@ -61,7 +65,7 @@ export function createFX({ scene, camera, world, phone = false }) {
   // ---------------------------------------------------------------- expanding rings
   const ringPool = [];
   const ringGeo = new THREE.RingGeometry(0.9, 1.0, 56);
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 16; i++) {
     const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
     m.rotation.x = -Math.PI / 2; m.visible = false; m.frustumCulled = false; m.renderOrder = 5;
     scene.add(m); ringPool.push({ mesh: m, active: false, life: 0, max: 1, r0: 1, r1: 8, delay: 0, color: new THREE.Color(1, 1, 1) });
@@ -329,6 +333,57 @@ export function createFX({ scene, camera, world, phone = false }) {
     counts.rain++;
     rainTime = Math.max(rainTime, duration); rainMax = Math.max(rainMax, rainTime);
   }
+  function lightning(x, z, radius = 8) {
+    const y = world.groundHeight(x, z);
+    addPillar(x, z, 0xe7f6ff);
+    addRing(x, y + 0.4, z, 0.35, Math.max(2.4, radius), 0xf7fbff, 0.48);
+    addRing(x, y + 0.55, z, 0.15, 1.5, 0xb7e6ff, 0.62, 0.04);
+    burst(x, y + 8, z, PAL.bolt, phone ? 22 : 34, { speed: 2.2, up: -1.4, life: 0.45, gravity: 8, spread: 0.35, drag: 0.94 });
+    burst(x, y + 0.6, z, PAL.bolt, phone ? 16 : 24, { speed: 6.4, up: 2.2, life: 0.7, gravity: 1.4, spread: 0.5, drag: 0.96 });
+    shake = Math.max(shake, 0.78);
+  }
+  function inspire(x, z, radius = 16) {
+    const y = world.groundHeight(x, z);
+    addPillar(x, z, 0xffe3a8);
+    addRing(x, y + 0.35, z, 1.1, Math.max(4, radius), 0xffd98a, 1.05);
+    addRing(x, y + 0.46, z, 0.6, Math.max(3, radius * 0.62), 0xfff6d2, 1.2, 0.08);
+    burst(x, y + 0.8, z, PAL.gold, phone ? 28 : 44, { speed: 3.4, up: 4.6, life: 1.6, gravity: -0.35, spread: 1.4, drag: 0.99 });
+  }
+  function newLife(x, z, radius = 6) {
+    const y = world.groundHeight(x, z);
+    addRing(x, y + 0.32, z, 0.5, Math.max(2.4, radius), 0xc8ffb0, 0.95);
+    addRing(x, y + 0.4, z, 0.3, Math.max(1.6, radius * 0.55), 0xffd0ef, 1.1, 0.06);
+    burst(x, y + 0.7, z, PAL.life, phone ? 26 : 40, { speed: 3.2, up: 4.4, life: 1.5, gravity: -0.2, spread: 1.1, drag: 0.99 });
+  }
+  function quake(x, z, radius = 18) {
+    const y = world.groundHeight(x, z);
+    addRing(x, y + 0.28, z, 1.4, Math.max(4, radius), 0xe6d3b0, 0.8);
+    addRing(x, y + 0.34, z, 0.8, Math.max(3, radius * 0.62), 0xffb07a, 1.05, 0.1);
+    burst(x, y + 0.35, z, PAL.dust, phone ? 22 : 36, { speed: 5.6, up: 1.5, life: 1.15, gravity: 3.8, spread: Math.max(1.2, radius * 0.15), drag: 0.97 });
+    shake = Math.max(shake, 1.15);
+  }
+  function shiftSky(x, z) {
+    const y = world.groundHeight(x, z);
+    addRing(x, y + 6, z, 2, 28, 0x9ad8ff, 1.15);
+    addRing(x, y + 10, z, 1, 18, 0xfff1c2, 1.3, 0.08);
+    burst(x, y + 4, z, PAL.sky, phone ? 18 : 28, { speed: 2.4, up: 3.2, life: 1.4, gravity: -0.4, spread: 2.2, drag: 0.99 });
+  }
+  function calm(x, z, radius = 22) {
+    const y = world.groundHeight(x, z);
+    addRing(x, y + 0.4, z, 1.5, Math.max(6, radius), 0xb7fff0, 1.25);
+    addRing(x, y + 0.7, z, 0.8, Math.max(4, radius * 0.7), 0xfff3c4, 1.4, 0.12);
+    burst(x, y + 1.2, z, PAL.sky, phone ? 16 : 26, { speed: 1.6, up: 1.8, life: 1.8, gravity: -0.15, spread: 2.4, drag: 0.995 });
+  }
+  function magnet(x, z, radius = 11) {
+    const y = world.groundHeight(x, z);
+    addRing(x, y + 0.3, z, Math.max(1.2, radius * 0.35), Math.max(2.4, radius), 0x8fdfff, 0.7);
+    addRing(x, y + 0.45, z, 0.4, Math.max(1.4, radius * 0.45), 0xfff6d0, 0.85, 0.05);
+  }
+  function blight(x, z, radius = 14) {
+    const y = world.groundHeight(x, z);
+    addRing(x, y + 0.25, z, 0.8, Math.max(3, radius), 0x6d5a86, 0.9);
+    burst(x, y + 0.5, z, PAL.blight, phone ? 20 : 32, { speed: 2.2, up: 1.1, life: 1.5, gravity: 0.4, spread: Math.max(1, radius * 0.2), drag: 0.99 });
+  }
   function pickup(x, y, z) {
     counts.pickup++;
       const baseY = y > 12 ? y - 1.25 : world.groundHeight(x, z);
@@ -375,7 +430,8 @@ export function createFX({ scene, camera, world, phone = false }) {
     }
   }
   return {
-      update, bless, harvest, meteor, rain, pickup, skyReveal, celebrate, burst, addRing, counts, PAL,
+      update, bless, harvest, meteor, rain, lightning, inspire, newLife, quake, shiftSky, calm, magnet, blight,
+      pickup, skyReveal, celebrate, burst, addRing, counts, PAL,
       count, impactVisual, presentMeteors,
     getShake() { return shakeVec; },
     get rainTime() { return rainTime; },

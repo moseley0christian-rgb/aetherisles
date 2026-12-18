@@ -3,28 +3,143 @@
     "bless",
     "harvest",
     "meteor",
-    "rain"
+    "rain",
+    "lightning",
+    "inspire",
+    "new_life",
+    "quake",
+    "shift_sky",
+    "calm",
+    "magnet",
+    "blight"
   ],
+  "baseline": ["bless", "harvest", "meteor", "rain"],
+  "categories": [
+    { "id": "miracles", "label": "Miracles", "powers": ["bless", "inspire", "calm"] },
+    { "id": "nature", "label": "Nature", "powers": ["harvest", "rain", "new_life", "shift_sky"] },
+    { "id": "wrath", "label": "Wrath", "powers": ["lightning", "meteor", "quake", "blight"] },
+    { "id": "tools", "label": "Tools", "powers": ["magnet"] }
+  ],
+  "brush": {
+    "order": ["S", "M", "L"],
+    "scale": { "S": 0.62, "M": 1, "L": 1.48 },
+    "radiusMin": 1.25,
+    "radiusMax": 36
+  },
   "powers": {
     "bless": {
       "label": "Bless",
       "cd": 4.2,
-      "hint": "Blessing armed — tap the world to lift spirits, faith and progress"
+      "faithCost": 0,
+      "radius": 14,
+      "area": true,
+      "hint": "Blessing armed — tap or drag to lift spirits, faith and progress"
     },
     "harvest": {
       "label": "Harvest",
       "cd": 5.5,
-      "hint": "Harvest armed — tap the fields to fill the granaries"
+      "faithCost": 0,
+      "radius": 0,
+      "area": false,
+      "hint": "Harvest armed — tap or drag the fields to fill the granaries"
     },
     "meteor": {
       "label": "Meteor",
       "cd": 7,
-      "hint": "Meteor armed — tap the world to call down a star"
+      "faithCost": 0,
+      "radius": 6.5,
+      "area": true,
+      "hint": "Meteor armed — tap or drag to call down a star"
     },
     "rain": {
       "label": "Rain",
       "cd": 9,
+      "faithCost": 0,
+      "radius": 0,
+      "area": false,
       "hint": "Rain armed — tap the world to send gentle rain"
+    },
+    "lightning": {
+      "label": "Lightning",
+      "cd": 3.6,
+      "faithCost": 16,
+      "radius": 8,
+      "smiteRadius": 2.15,
+      "mood": 14,
+      "faithGain": 5,
+      "progress": 0.06,
+      "area": true,
+      "hint": "Lightning armed — tap or drag for a pinpoint strike"
+    },
+    "inspire": {
+      "label": "Inspire",
+      "cd": 6.5,
+      "faithCost": 12,
+      "radius": 16,
+      "mood": 28,
+      "progress": 0.64,
+      "area": true,
+      "hint": "Inspire armed — tap or drag to surge spirits and the age"
+    },
+    "new_life": {
+      "label": "New Life",
+      "cd": 8,
+      "faithCost": 20,
+      "radius": 6,
+      "spawnCitizens": 2,
+      "spawnBlooms": 2,
+      "bloomCap": 28,
+      "area": true,
+      "hint": "New Life armed — tap or drag to call souls and spirit blooms"
+    },
+    "quake": {
+      "label": "Quake",
+      "cd": 7.5,
+      "faithCost": 15,
+      "radius": 18,
+      "push": 5.2,
+      "mood": -14,
+      "area": true,
+      "hint": "Quake armed — tap or drag to throw a shockwave"
+    },
+    "shift_sky": {
+      "label": "Shift Sky",
+      "cd": 11,
+      "faithCost": 8,
+      "radius": 0,
+      "phase": 0.5,
+      "area": false,
+      "hint": "Shift Sky armed — tap to jump the heavens half a day"
+    },
+    "calm": {
+      "label": "Calm",
+      "cd": 6,
+      "faithCost": 10,
+      "radius": 22,
+      "mood": 18,
+      "faithGain": 6,
+      "area": true,
+      "hint": "Calm armed — tap or drag a wide soothing wave"
+    },
+    "magnet": {
+      "label": "Magnet",
+      "cd": 0.35,
+      "faithCost": 2,
+      "radius": 11,
+      "pull": 0.62,
+      "pullMax": 4.8,
+      "area": true,
+      "hint": "Magnet armed — tap or drag to gather mortals"
+    },
+    "blight": {
+      "label": "Blight",
+      "cd": 6.5,
+      "faithCost": 12,
+      "radius": 14,
+      "mood": -20,
+      "faithDrain": 8,
+      "area": true,
+      "hint": "Blight armed — tap or drag to drain spirit and faith"
     }
   }
 }

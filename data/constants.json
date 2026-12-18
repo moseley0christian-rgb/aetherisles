@@ -12,5 +12,8 @@
   "initialFood": 68,
   "initialCarried": 0,
   "initialTod": 0.405,
-  "initialDay": 1
+  "initialDay": 1,
+  "initialSpeed": 1,
+  "initialBrush": "M",
+  "speeds": [0, 1, 2, 5]
 }

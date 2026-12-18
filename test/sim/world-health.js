@@ -8,6 +8,7 @@ import {
   INITIAL_FAITH,
   INITIAL_FOOD,
   INITIAL_TOD,
+  BASELINE_POWER_LIST,
   POWER_LIST,
   POWERS,
 } from '../../sim/constants.js';
@@ -393,7 +394,10 @@ export function runActive(seed, steps) {
     const commands = [];
     if (i === 0) commands.push({ type: 'begin' });
     const meteorAim = i === 0 ? targeted : { x: 40, z: -20 };
-    for (const power of POWER_LIST) {
+    // The long run still casts only the baseline four. Lightning, New Life, and
+    // the other Phase 5 powers have their own tests. Casting them here would
+    // add deaths and blooms this regression treats as meteor-only and fixed.
+    for (const power of BASELINE_POWER_LIST) {
       if (i === 0 || state.cooldowns[power] <= 0.02) {
         commands.push({
           type: 'cast',

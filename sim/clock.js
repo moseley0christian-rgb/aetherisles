@@ -95,14 +95,11 @@ export function stepClock(state, dt, env) {
   next.tod = tod;
   next.day = day;
 
-  const cooldowns = {
-    bless: next.cooldowns.bless,
-    harvest: next.cooldowns.harvest,
-    meteor: next.cooldowns.meteor,
-    rain: next.cooldowns.rain,
-  };
+  /** @type {Record<string, number>} */
+  const cooldowns = {};
   for (const name of POWER_LIST) {
-    if (cooldowns[name] > 0) cooldowns[name] = Math.max(0, cooldowns[name] - dt);
+    const left = next.cooldowns[name] || 0;
+    cooldowns[name] = left > 0 ? Math.max(0, left - dt) : 0;
   }
   next.cooldowns = cooldowns;
 

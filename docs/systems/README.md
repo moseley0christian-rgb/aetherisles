@@ -11,7 +11,7 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | [Simulation](simulation.md) | Fixed step, clock host, commands, JSON state, determinism |
 | [World](world.md) | Terrain, river, sites, buildings, sky isles, shrines |
 | [Citizens](citizens.md) | Roster, callings, daily walk, possession, birth, death |
-| [Powers](powers.md) | Bless, Harvest, Meteor, Rain |
+| [Powers](powers.md) | Twelve god powers, brush radius, Faith cost |
 | [Resources](resources.md) | Food, faith, mood, ages, spirit blooms |
 
 Phase 2 step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)). It adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), shrine completion, and replay of the same seed and command stream. That pull request does not retune `sim/`.
@@ -22,4 +22,4 @@ Phase 2's backlog is issues `#10`–`#22`. A stable band for population, economy
 
 Ages, powers, names, callings, sites, and sky-isle definitions now load from `data/`. [Simulation](simulation.md) records that move. The numbers are unchanged.
 
-Phase 3 (six-player server, `#13`–`#14`) and Phase 5 (feature build-out, `#16`–`#21`) are named in each spec only as the boundary of today’s rules. The owner decided on `#10` that Phase 5 runs before Phase 3 (`docs/ROADMAP.md`).
+Phase 3 (six-player server, `#13`–`#14`) and the rest of Phase 5 (`#16`–`#18`, `#20`–`#21`) stay ahead. Issue `#19`, open as [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25), is the first Phase 5 rule in these pages: twelve god powers, brush sizes `S`/`M`/`L`, and speed `0`/`1`/`2`/`5`. The owner decided on `#10` that Phase 5 runs before Phase 3 (`docs/ROADMAP.md`). [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) merged at `ed09e9e`.
