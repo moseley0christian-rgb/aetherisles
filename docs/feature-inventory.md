@@ -249,7 +249,7 @@ Path values mean:
 | Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
 | Collapsible chronicle and phone layout | Phase 5 | HUD | keep baseline, then new build | Collapsed-by-default on a narrow screen. |
 | Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
-| Jungle light and night bioluminescence | Phase 5, issue `#21` | renderer | owner-approved Enchanted Forest palette | `DAY_LENGTH` stays 170. The view keeps its sun curve and reads `tod`. Further light levels are still `[OWNER DECISION]`. |
+| Jungle light and night bioluminescence | Phase 5, issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) | renderer | owner-approved Enchanted Forest palette | `DAY_LENGTH` stays 170. The view keeps its sun curve and reads `tod`. Further light levels are still `[OWNER DECISION]`. |
 | Possession, close follow, gather / offer / talk / skyway / shrine | Phase 1 | `sim/`, renderer, HUD | keep baseline | First-person camera. Whether a possessed citizen keeps a calling. |
 | Eleven named ages | Phase 1 | `sim/` | keep baseline | Which subtitles become systems, and at which age. |
 | JSON state, ready for persistence | Phase 1 | `sim/` | keep baseline | None. |
