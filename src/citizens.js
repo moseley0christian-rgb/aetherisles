@@ -10,7 +10,7 @@ for (const k of Object.keys(ROLE_INFO)) ROLE_TINTS[k] = col(ROLE_INFO[k].tint);
 const BODY_COLORS = ['#2a93ad', '#3784c7', '#2fb8a4', '#6b74d8', '#2776a2', '#43a7c9', '#7a68cf', '#2f9c95'].map(col);
 const SKIN_COLORS = ['#8fe9e2', '#a5dcff', '#b7f3d9', '#c5d7ff', '#7fdfd0', '#d4e8ff'].map(col);
 const CLOAK_COLORS = ['#3f8f57', '#c39b4a', '#4f72a8', '#7c5fae', '#3f8f86', '#b4644b', '#6aa35a'].map(col);
-const GLOW_COLORS = ['#63f5ff', '#ffe08a', '#ff8fe0', '#9ef5b6', '#b8a4ff'].map(col);
+const GLOW_COLORS = ['#7ee8c8', '#ffe0a0', '#5ecfc4', '#b7f0d0', '#f0c56a'].map(col);
 
 /** Meshes only. Positions, roles, and wandering live on the sim citizen records. */
 export function createCitizens({ scene }) {

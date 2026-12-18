@@ -157,11 +157,10 @@ Where the baseline already does part of the feature, the note says so. The rest 
 
 **Extraction boundary.** New powers come across as command names plus state edits, after the owner approves the list. Do not import a reference HUD stylesheet or its asset paths. The 5× ceiling is the owner’s stated maximum for this inventory. Cooldowns already in the four baseline powers stay prototype observations when Phase 1 moves them.
 
+**Decided for issue `#19` ([PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25), merged at `56e71b3`).** The eight added powers, their cooldowns, Faith costs, and radii are in `docs/systems/powers.md`. Speed steps are `0` (pause), `1`, `2`, and `5`. Further powers are still `[OWNER DECISION]`.
+
 **Open decisions.**
 
-- The power list beyond bless, harvest, meteor, and rain, and each new cooldown, cost, and radius: `[OWNER DECISION]`.
-- The speed steps at or under 5×: `[OWNER DECISION]`.
-- Whether pause (no steps) is on that control: `[OWNER DECISION]`.
 - Whether the chronicle starts collapsed on a narrow screen: `[OWNER DECISION]`.
 
 ### Day and night, jungle atmosphere, bioluminescence
@@ -170,16 +169,20 @@ Where the baseline already does part of the feature, the note says so. The rest 
 
 **Baseline.** `tod` advances in `tick` and the world shader already runs a day, dusk, and night, with emissive canopy, windows, altar, shrines, and fireflies. That glow is a renderer response to `tod`. It is not a separate bioluminescent biome, and the prototype does not claim the Pandora look.
 
+**Owner decision (issue `#21`).** The night palette is Enchanted Forest: softer emerald, teal, and warm gold, not harsh neon. Day is a lush jungle with warm sun and golden-hour haze. `DAY_LENGTH` stays 170. The sun path stays the view’s existing curve of `tod`. `sim/` still stores only the scalar and the day count.
+
 **Simulation (`sim/`).** The time-of-day scalar only. One number in `[0, 1)` per day, plus the day count. Citizen schedules may keep reading that scalar the way the prototype does. Lighting curves, night weights, and emissive amounts stay out of `sim/`.
 
 **Renderer.** Jungle lighting, materials, and night bioluminescence read `tod` and draw. They do not write food, faith, population, or age.
 
 **Extraction boundary.** This is a visual layer. Shaders and textures from the reference move only with a clean boundary and owner approval, and they land in the renderer, never in `sim/`. Do not put reference light rigs into the rules. Phase 6, if the owner calls the engine transition, ports the same scalar and the approved look. It does not invent a second time model.
 
-**Open decisions.**
+**Decided for issue `#21`.**
 
-- Any new light level, glow radius, or night color that is not already in the prototype: `[OWNER DECISION]`.
-- Whether the visual night uses the prototype’s clock labels or a different curve: `[OWNER DECISION]`. The prototype curve stays the observation until the owner changes it. `DAY_LENGTH` (170 seconds of frame time in the prototype) is the same kind of observation. Changing it is `[OWNER DECISION]`.
+- Night colors are soft emerald, teal, and warm gold. Day is lush green with warm sun and golden-hour haze. Glow strength lives in the renderer and follows the existing dusk and night weights.
+- The HUD clock labels and the view’s sun-elevation curve stay as they are. `DAY_LENGTH` stays 170.
+
+Further light levels beyond this pass are still `[OWNER DECISION]`.
 
 ## 3. Aether Isles core features to keep and deepen
 
@@ -242,11 +245,11 @@ Path values mean:
 | Organic city growth | Phase 5 | `sim/` | extract from Lumenwild ref | The growth rule and any ceiling. Leave the prototype birth cap and mesh cap alone in Phase 1. |
 | Autonomous expand, trade, ally, war | Phase 5 | `sim/` | extract from Lumenwild ref | Relation triggers. How an army is represented. |
 | Wars and disasters that resolve in state | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Disaster types. Casualties, destruction, duration. |
-| God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
-| Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
+| God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
+| Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
 | Collapsible chronicle and phone layout | Phase 5 | HUD | keep baseline, then new build | Collapsed-by-default on a narrow screen. |
 | Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
-| Jungle light and night bioluminescence | Phase 5 | renderer | extract from Lumenwild ref | New light levels and whether the night curve changes. `sim/` keeps only `tod`. |
+| Jungle light and night bioluminescence | Phase 5, issue `#21` | renderer | owner-approved Enchanted Forest palette | `DAY_LENGTH` stays 170. The view keeps its sun curve and reads `tod`. Further light levels are still `[OWNER DECISION]`. |
 | Possession, close follow, gather / offer / talk / skyway / shrine | Phase 1 | `sim/`, renderer, HUD | keep baseline | First-person camera. Whether a possessed citizen keeps a calling. |
 | Eleven named ages | Phase 1 | `sim/` | keep baseline | Which subtitles become systems, and at which age. |
 | JSON state, ready for persistence | Phase 1 | `sim/` | keep baseline | None. |

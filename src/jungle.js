@@ -1,0 +1,302 @@
+/**
+ * Enchanted-forest dressing for the renderer.
+ * Placement uses its own seed so the shared layout stream (houses, forest
+ * spots, blooms, fields) stays where `sim/layout.js` put it. Nothing here
+ * writes simulation state. Night glow is applied later from `tod`.
+ */
+import * as THREE from 'three';
+import { clamp } from '../sim/math.js';
+import { mulberry32 } from '../sim/rng.js';
+import { RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { groundHeight, radiusAt } from '../sim/terrain.js';
+
+const TAU = Math.PI * 2;
+/** Renderer-only stream. Not `WORLD_SEED`. */
+const LUSH_SEED = 0x15a21e;
+
+function mistTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(64, 64, 6, 64, 64, 64);
+  grd.addColorStop(0, 'rgba(255,255,255,0.5)');
+  grd.addColorStop(0.42, 'rgba(255,255,255,0.14)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * @param {{ scene: THREE.Scene, phone?: boolean, blocked?: (x: number, z: number) => boolean }} opts
+ */
+export function createJungle({ scene, phone = false, blocked }) {
+  const rng = mulberry32(LUSH_SEED);
+  const dummy = new THREE.Object3D();
+  const col = (hex) => new THREE.Color(hex);
+  const deny = (x, z) => (blocked ? blocked(x, z) : false);
+  const onIsle = (x, z, margin) => Math.hypot(x, z) <= radiusAt(Math.atan2(z, x)) - margin;
+
+  function addInstanced(geo, mat, cap) {
+    const mesh = new THREE.InstancedMesh(geo, mat, cap);
+    mesh.frustumCulled = false;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  }
+  function setInst(mesh, i, x, y, z, sx, sy, sz, ry = 0, rx = 0, rz = 0) {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(rx, ry, rz);
+    dummy.scale.set(sx, sy, sz);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  }
+  function finish(mesh) {
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true });
+  const fernMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+  const mossRockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, flatShading: true });
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0xd5e4cc, roughness: 0.82 });
+  const capEmerald = new THREE.MeshStandardMaterial({ color: 0xe7ffe9, emissive: 0x1c8f58, emissiveIntensity: 0.08, roughness: 0.42 });
+  const capTeal = new THREE.MeshStandardMaterial({ color: 0xe4fff8, emissive: 0x178a84, emissiveIntensity: 0.08, roughness: 0.42 });
+  const glowFernMat = new THREE.MeshStandardMaterial({ color: 0x3d9a62, emissive: 0x1f9a62, emissiveIntensity: 0.06, roughness: 0.6, flatShading: true });
+  const pipMat = new THREE.MeshStandardMaterial({ color: 0xd8fff4, emissive: 0x249884, emissiveIntensity: 0.05, roughness: 0.35 });
+  const shoreMat = new THREE.MeshStandardMaterial({
+    color: 0x0c3330, emissive: 0x1a8f78, emissiveIntensity: 0, roughness: 0.4,
+    transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const hazeMat = new THREE.MeshBasicMaterial({
+    map: mistTexture(), color: 0xd7f0dc, transparent: true, opacity: 0.16,
+    depthWrite: false, fog: false, side: THREE.DoubleSide,
+  });
+  const dayMist = col('#d7f0dc');
+  const duskMist = col('#f0ddb8');
+  const nightMist = col('#1c4a48');
+
+  const reedN = phone ? 80 : 130;
+  const fernN = phone ? 60 : 100;
+  const mossN = phone ? 20 : 32;
+  const shroomN = phone ? 24 : 40;
+  const glowFernN = phone ? 32 : 52;
+  const pipN = phone ? 36 : 56;
+  const hazeN = phone ? 8 : 10;
+
+  const reedTints = ['#1b7344', '#125e48', '#2c8a50', '#0e5854', '#3a8648', '#1a6e58'].map(col);
+  const fernTints = ['#1f7a42', '#14684e', '#348a48', '#0f6158', '#4a9444', '#1d7460'].map(col);
+  const mossTints = ['#4d6e58', '#3e6550', '#5e7e62', '#2f5c4e', '#6a8468'].map(col);
+
+  const reedMesh = addInstanced(new THREE.ConeGeometry(0.22, 1, 5), reedMat, reedN);
+  let ri = 0;
+  for (let i = 3; i < RIVER_LINE.length - 3 && ri < reedN; i += phone ? 2 : 1) {
+    const frame = riverFrame(i);
+    const hw = riverHalfW(i);
+    for (const side of [-1, 1]) {
+      if (ri >= reedN) break;
+      const along = (rng() - 0.5) * 1.4;
+      const off = hw + 1.05 + rng() * 2.15;
+      const x = RIVER_LINE[i].x + frame.nx * off * side + frame.tx * along;
+      const z = RIVER_LINE[i].z + frame.nz * off * side + frame.tz * along;
+      if (!onIsle(x, z, 2.1) || distToRiver(x, z) < 1.65 || deny(x, z)) continue;
+      const s = 0.75 + rng() * 1.25;
+      setInst(reedMesh, ri, x, groundHeight(x, z) + s * 0.46, z, s * (0.32 + rng() * 0.22), s, s * (0.28 + rng() * 0.2), rng() * TAU, (rng() - 0.5) * 0.22, (rng() - 0.5) * 0.16);
+      reedMesh.setColorAt(ri, reedTints[ri % reedTints.length]);
+      ri++;
+    }
+  }
+  reedMesh.count = ri;
+  finish(reedMesh);
+
+  const fernMesh = addInstanced(new THREE.ConeGeometry(0.7, 1, 6), fernMat, fernN);
+  let fi = 0;
+  let fernTries = 0;
+  while (fi < fernN && fernTries < 2200) {
+    fernTries++;
+    const bank = rng() < 0.62;
+    let x;
+    let z;
+    if (bank) {
+      const i = 4 + ((rng() * (RIVER_LINE.length - 8)) | 0);
+      const frame = riverFrame(i);
+      const side = rng() < 0.5 ? -1 : 1;
+      const off = riverHalfW(i) + 2.2 + rng() * 3.4;
+      x = RIVER_LINE[i].x + frame.nx * off * side;
+      z = RIVER_LINE[i].z + frame.nz * off * side;
+    } else {
+      const a = rng() * TAU;
+      const r = 12 + Math.sqrt(rng()) * 74;
+      x = Math.cos(a) * r;
+      z = Math.sin(a) * r;
+    }
+    if (!onIsle(x, z, 2.4) || distToRiver(x, z) < 1.8 || deny(x, z)) continue;
+    const s = 0.55 + rng() * 0.95;
+    setInst(fernMesh, fi, x, groundHeight(x, z) + s * 0.28, z, s * (0.85 + rng() * 0.45), s * 0.62, s * (0.8 + rng() * 0.4), rng() * TAU, (rng() - 0.5) * 0.18, (rng() - 0.5) * 0.14);
+    fernMesh.setColorAt(fi, fernTints[fi % fernTints.length].clone().multiplyScalar(0.9 + rng() * 0.22));
+    fi++;
+  }
+  fernMesh.count = fi;
+  finish(fernMesh);
+
+  const mossMesh = addInstanced(new THREE.DodecahedronGeometry(1, 0), mossRockMat, mossN);
+  let mi = 0;
+  let mossTries = 0;
+  while (mi < mossN && mossTries < 900) {
+    mossTries++;
+    const i = 4 + ((rng() * (RIVER_LINE.length - 8)) | 0);
+    const frame = riverFrame(i);
+    const side = rng() < 0.5 ? -1 : 1;
+    const off = riverHalfW(i) + 1.6 + rng() * 5.5;
+    const x = RIVER_LINE[i].x + frame.nx * off * side;
+    const z = RIVER_LINE[i].z + frame.nz * off * side;
+    if (!onIsle(x, z, 2.2) || deny(x, z)) continue;
+    const s = 0.28 + rng() * 0.55;
+    setInst(mossMesh, mi, x, groundHeight(x, z) + s * 0.28, z, s * (0.9 + rng() * 0.4), s * (0.45 + rng() * 0.3), s * (0.85 + rng() * 0.4), rng() * TAU, rng() * 0.4, rng() * 0.4);
+    mossMesh.setColorAt(mi, mossTints[mi % mossTints.length]);
+    mi++;
+  }
+  mossMesh.count = mi;
+  finish(mossMesh);
+
+  const stemMesh = addInstanced(new THREE.CylinderGeometry(0.05, 0.07, 1, 5), stemMat, shroomN);
+  const capE = addInstanced(new THREE.SphereGeometry(1, 7, 5, 0, TAU, 0, Math.PI / 2), capEmerald, shroomN);
+  const capT = addInstanced(new THREE.SphereGeometry(1, 7, 5, 0, TAU, 0, Math.PI / 2), capTeal, shroomN);
+  let si = 0;
+  let ei = 0;
+  let ti = 0;
+  let shroomTries = 0;
+  while (si < shroomN && shroomTries < 1600) {
+    shroomTries++;
+    const a = rng() * TAU;
+    const r = 8 + Math.sqrt(rng()) * 76;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (!onIsle(x, z, 3.2) || distToRiver(x, z) < 2.2 || deny(x, z)) continue;
+    const y = groundHeight(x, z);
+    const h = 0.32 + rng() * 0.42;
+    const s = 0.22 + rng() * 0.2;
+    setInst(stemMesh, si, x, y + h * 0.5, z, 1, h, 1);
+    const emerald = si % 2 === 0;
+    if (emerald && ei < shroomN) setInst(capE, ei++, x, y + h * 0.92, z, s, s * 0.7, s, rng() * 0.4);
+    else if (ti < shroomN) setInst(capT, ti++, x, y + h * 0.92, z, s, s * 0.7, s, rng() * 0.4);
+    si++;
+  }
+  stemMesh.count = si;
+  capE.count = ei;
+  capT.count = ti;
+  finish(stemMesh);
+  finish(capE);
+  finish(capT);
+
+  const glowFernMesh = addInstanced(new THREE.ConeGeometry(0.85, 1, 6), glowFernMat, glowFernN);
+  let gi = 0;
+  let glowTries = 0;
+  while (gi < glowFernN && glowTries < 1400) {
+    glowTries++;
+    const a = rng() * TAU;
+    const r = 10 + Math.sqrt(rng()) * 72;
+    const x = Math.cos(a) * r + (rng() - 0.5) * 2.4;
+    const z = Math.sin(a) * r + (rng() - 0.5) * 2.4;
+    if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.4 || deny(x, z)) continue;
+    const s = 0.5 + rng() * 0.7;
+    setInst(glowFernMesh, gi, x, groundHeight(x, z) + s * 0.3, z, s, s * 0.55, s * 0.85, rng() * TAU, (rng() - 0.5) * 0.2, (rng() - 0.5) * 0.16);
+    gi++;
+  }
+  glowFernMesh.count = gi;
+  finish(glowFernMesh);
+
+  const pipMesh = addInstanced(new THREE.SphereGeometry(0.16, 6, 5), pipMat, pipN);
+  let pi = 0;
+  for (let i = 5; i < RIVER_LINE.length - 5 && pi < pipN; i += phone ? 3 : 2) {
+    const frame = riverFrame(i);
+    for (const side of [-1, 1]) {
+      if (pi >= pipN) break;
+      const off = riverHalfW(i) + 0.35 + rng() * 0.85;
+      const x = RIVER_LINE[i].x + frame.nx * off * side;
+      const z = RIVER_LINE[i].z + frame.nz * off * side;
+      if (!onIsle(x, z, 1.8) || deny(x, z)) continue;
+      const s = 0.7 + rng() * 0.8;
+      setInst(pipMesh, pi, x, groundHeight(x, z) + 0.12, z, s, s * 0.45, s);
+      pi++;
+    }
+  }
+  pipMesh.count = pi;
+  finish(pipMesh);
+
+  {
+    const line = RIVER_LINE;
+    const n = line.length;
+    const pos = [];
+    const uv = [];
+    const idx = [];
+    const across = 3;
+    for (let i = 0; i < n; i++) {
+      const frame = riverFrame(i);
+      const hw = riverHalfW(i) + 1.35;
+      for (let k = 0; k < across; k++) {
+        const u = k / (across - 1);
+        const off = (u - 0.5) * 2 * hw;
+        const x = line[i].x + frame.nx * off;
+        const z = line[i].z + frame.nz * off;
+        pos.push(x, groundHeight(x, z) + 0.07, z);
+        uv.push(u, i / n);
+      }
+    }
+    for (let i = 0; i < n - 1; i++) {
+      for (let k = 0; k < across - 1; k++) {
+        const a = i * across + k;
+        const b = a + 1;
+        const c = a + across;
+        const d = c + 1;
+        idx.push(a, b, c, b, d, c);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const shore = new THREE.Mesh(geo, shoreMat);
+    shore.renderOrder = 1;
+    shore.frustumCulled = false;
+    scene.add(shore);
+  }
+
+  const hazeMesh = addInstanced(new THREE.PlaneGeometry(1, 1), hazeMat, hazeN);
+  let hi = 0;
+  const step = Math.max(8, Math.floor((RIVER_LINE.length - 8) / hazeN));
+  for (let i = 6; i < RIVER_LINE.length - 6 && hi < hazeN; i += step) {
+    const p = RIVER_LINE[i];
+    const s = phone ? 16 : 20;
+    setInst(hazeMesh, hi, p.x, groundHeight(p.x, p.z) + 2.4, p.z, s, s * 0.72, 1, 0, -Math.PI / 2, 0);
+    hi++;
+  }
+  hazeMesh.count = hi;
+  finish(hazeMesh);
+
+  /**
+   * @param {number} elapsed
+   * @param {number} night
+   * @param {number} dusk
+   */
+  function update(elapsed, night, dusk) {
+    const bio = clamp(Math.max(night, dusk * 0.5), 0, 1);
+    const pulse = 0.86 + 0.14 * Math.sin(elapsed * 1.2);
+    const pulseB = 0.86 + 0.14 * Math.sin(elapsed * 1.55 + 1.1);
+    capEmerald.emissiveIntensity = (0.06 + bio * 1.02) * pulse;
+    capTeal.emissiveIntensity = (0.05 + bio * 0.96) * pulseB;
+    glowFernMat.emissiveIntensity = (0.04 + bio * 0.88) * pulse;
+    pipMat.emissiveIntensity = (0.04 + bio * 1.05) * pulseB;
+    shoreMat.emissiveIntensity = bio * 0.8;
+    shoreMat.opacity = 0.08 + bio * 0.5;
+    hazeMat.color.copy(dayMist).lerp(duskMist, clamp(dusk, 0, 1)).lerp(nightMist, clamp(night, 0, 1));
+    hazeMat.opacity = 0.12 + dusk * 0.08 + night * 0.05;
+  }
+
+  return { update };
+}

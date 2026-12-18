@@ -166,18 +166,21 @@ export function createFX({ scene, camera, world, phone = false }) {
   // ---------------------------------------------------------------- ambient fireflies / spores
     const AMB_N = phone ? 150 : 230;
   const ambBase = [], ambPos = new Float32Array(AMB_N * 3), ambCol = new Float32Array(AMB_N * 3);
-  const ambTints = [col('#7ff7ff'), col('#ff8fe0'), col('#ffe39a'), col('#9fffc4'), col('#b9a6ff')];
+  const fireflyTints = [col('#ffe0a0'), col('#7de8c4'), col('#f0c56a'), col('#b7f0d4')];
+  const sporeTints = [col('#5ecfc4'), col('#3dcaa0'), col('#d8ffe8'), col('#e8c56a')];
   for (let i = 0; i < AMB_N; i++) {
       const a = Math.random() * TAU, r = 6 + Math.sqrt(Math.random()) * 88;
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    const y = world.groundHeight(x, z) + 0.9 + Math.random() * 5.2;
-    ambBase.push({ x, y, z, ph: Math.random() * TAU, sp: 0.35 + Math.random() * 0.8, amp: 0.7 + Math.random() * 1.8, c: ambTints[(Math.random() * ambTints.length) | 0] });
+    const spore = i % 3 === 0;
+    const y = world.groundHeight(x, z) + (spore ? 3.2 + Math.random() * 7.5 : 0.7 + Math.random() * 2.4);
+    const tint = spore ? sporeTints : fireflyTints;
+    ambBase.push({ x, y, z, ph: Math.random() * TAU, sp: 0.35 + Math.random() * 0.8, amp: spore ? 1.4 + Math.random() * 2.2 : 0.55 + Math.random() * 1.3, c: tint[(Math.random() * tint.length) | 0] });
     ambPos[i * 3] = x; ambPos[i * 3 + 1] = y; ambPos[i * 3 + 2] = z;
   }
   const ambGeo = new THREE.BufferGeometry();
   ambGeo.setAttribute('position', new THREE.BufferAttribute(ambPos, 3));
   ambGeo.setAttribute('color', new THREE.BufferAttribute(ambCol, 3));
-  const ambMat = new THREE.PointsMaterial({ size: 0.42, map: glow, vertexColors: true, transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false });
+  const ambMat = new THREE.PointsMaterial({ size: phone ? 0.34 : 0.4, map: glow, vertexColors: true, transparent: true, opacity: 0.88, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, toneMapped: false });
   const ambPts = new THREE.Points(ambGeo, ambMat); ambPts.frustumCulled = false; ambPts.renderOrder = 4;
   scene.add(ambPts);
   // ---------------------------------------------------------------- state
@@ -284,7 +287,7 @@ export function createFX({ scene, camera, world, phone = false }) {
       rainPts.visible = false; rainMat.opacity = 0;
     }
     // ambient spores / fireflies
-    const ambStrength = 0.12 + (env.night ?? 0) * 1.15 + (env.golden ?? 0) * 0.35;
+    const ambStrength = 0.012 + (env.night ?? 0) * 0.9 + (env.golden ?? 0) * 0.28;
     for (let i = 0; i < AMB_N; i++) {
       const b = ambBase[i];
       const px = b.x + Math.sin(elapsed * 0.34 * b.sp + b.ph) * b.amp + Math.sin(elapsed * 0.11 + i) * 1.2;

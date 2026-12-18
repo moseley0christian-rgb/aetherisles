@@ -449,6 +449,36 @@ try {
   const miracleNames = miracles.powers.filter((p) => !p.hidden).map((p) => p.name);
   if (miracleNames.join(',') !== 'bless,inspire,calm') fail('Miracles tab showed ' + miracleNames.join(','));
 
+  await evaluate(cdp, `window.AuraSlice.actions.setTod(0.4)`);
+  await frames(cdp, 3);
+  const daySky = await evaluate(cdp, `({ tod: window.AuraSlice.values.tod(), clock: window.AuraSlice.values.clock(), night: window.AuraSlice.values.night() })`);
+  if (!(daySky.tod > 0.39 && daySky.tod < 0.42)) fail('pinned morning tod was ' + JSON.stringify(daySky));
+  if (daySky.clock !== 'Morning') fail('pinned morning clock was ' + daySky.clock);
+  if (!(daySky.night < 0.2)) fail('morning night weight was ' + daySky.night);
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="nature"]').click()`);
+  await evaluate(cdp, `document.querySelector('.power[data-power="shift_sky"]').click()`);
+  await frames(cdp, 2);
+  await evaluate(cdp, `(() => {
+    const canvas = document.querySelector('#app canvas');
+    const r = canvas.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0 }));
+  })()`);
+  await frames(cdp, 4);
+  const nightSky = await evaluate(cdp, `({ tod: window.AuraSlice.values.tod(), clock: window.AuraSlice.values.clock(), night: window.AuraSlice.values.night(), chron: document.getElementById('chron-text').textContent })`);
+  if (!(nightSky.tod > 0.88 && nightSky.tod < 0.96)) fail('Shift Sky did not move tod into night — ' + JSON.stringify(nightSky));
+  if (!/Night/.test(nightSky.clock)) fail('Shift Sky clock was ' + nightSky.clock);
+  if (!(nightSky.night > 0.65)) fail('Shift Sky night weight was ' + nightSky.night);
+  if (!/heavens shift/.test(nightSky.chron)) fail('Shift Sky chronicle was ' + nightSky.chron);
+  else console.log('shift sky', nightSky.clock, 'night', nightSky.night.toFixed(2), 'tod', nightSky.tod.toFixed(3));
+  await evaluate(cdp, `window.AuraSlice.actions.setTod(0.4)`);
+  await frames(cdp, 3);
+  const backSky = await evaluate(cdp, `({ tod: window.AuraSlice.values.tod(), clock: window.AuraSlice.values.clock(), night: window.AuraSlice.values.night() })`);
+  if (backSky.clock !== 'Morning' || !(backSky.night < 0.2)) fail('day did not return when tod did — ' + JSON.stringify(backSky));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+
   const advanced = await evaluate(cdp, `(() => {
     const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.addProgress;
     if (typeof fn !== 'function') return 'missing';
