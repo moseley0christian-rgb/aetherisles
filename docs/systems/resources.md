@@ -113,6 +113,6 @@ There is no inventory beyond the carried count, and no purse. Trade that moves g
 
 ## What these numbers are not
 
-Long-run thresholds for population, economy, climate, and war are the remaining Phase 2 tests. They are `[OWNER DECISION]` until the owner sets them. This page does not pick a “stable” band for food, faith, or the birth line.
+Global food stays `0..120` and faith stays `0..100`. Those caps are unchanged. Issue `#18` adds a separate stock pile on each civilization and a world-health band in `data/civs.json` `health`: population at least 8 (and at least 40% of the boot roster), at most two wars, and stock inside `0..80`. The three-day runs in `test/sim/societies.test.js` lock that band. This page still does not retune the global food or faith formulas.
 
 Climate in the sim is the rain timer and the time-of-day scalar. Lighting, fog, and night glow read `tod` in the view. They do not write food, faith, population, age, or progress. For issue `#21` the owner chose the Enchanted Forest palette (emerald, teal, and warm gold) and kept `DAY_LENGTH` at 170. The sun path is still the view’s existing elevation curve of `tod`. `sim/` keeps the scalar.

@@ -3,6 +3,7 @@ import { createScene, createInput } from 'aura-kit';
 import { createAudio } from 'aura-kit/media.js';
 import { createWorld } from './world.js';
 import { createCitizens } from './citizens.js';
+import { createCivView } from './civ-view.js';
 import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
@@ -32,6 +33,7 @@ camera.near = 0.25; camera.far = 950;
 const world = createWorld({ scene, renderer, phone: touchDevice });
 world.refreshEra(0);
 const citizens = createCitizens({ scene });
+const civView = createCivView({ scene, groundHeight: world.groundHeight });
 const fx = createFX({ scene, camera, world, phone: touchDevice });
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
@@ -358,6 +360,10 @@ function playFx(ev) {
   else if (ev.kind === 'calm') fx.calm(ev.x, ev.z, ev.radius);
   else if (ev.kind === 'magnet') fx.magnet(ev.x, ev.z, ev.radius);
   else if (ev.kind === 'blight') fx.blight(ev.x, ev.z, ev.radius);
+  else if (ev.kind === 'clash') fx.burst(ev.x, (world.groundHeight(ev.x, ev.z) || 0) + 0.8, ev.z, fx.PAL.dust, 16, { speed: 3.2, up: 2.2, life: 0.7, gravity: 2.4, spread: 0.8 });
+  else if (ev.kind === 'wildfire') fx.burst(ev.x, world.groundHeight(ev.x, ev.z) + 0.6, ev.z, fx.PAL.meteor, 22, { speed: 2.4, up: 3.4, life: 0.9, gravity: -0.2, spread: 1.2 });
+  else if (ev.kind === 'disaster-quake') fx.quake(ev.x, ev.z, ev.radius || 12);
+  else if (ev.kind === 'wildfire-out') fx.burst(ev.x, world.groundHeight(ev.x, ev.z) + 0.5, ev.z, fx.PAL.cyan, 12, { speed: 1.6, up: 1.4, life: 0.7, gravity: 0.4, spread: 1 });
   else if (ev.kind === 'pickup' || ev.kind === 'talk') fx.pickup(ev.x, ev.y, ev.z);
   else if (ev.kind === 'sky-return') {
     fx.addRing(ev.x, ev.y + 0.4, ev.z, 0.6, 4.4, 0x8ff4ff, 0.8);
@@ -767,8 +773,11 @@ function presentWorld(frameDt) {
     skyBlend: sim.skyBlend,
     skyPoses: skyPoses(sim.skyBlend, sim.elapsed),
     blooms: sim.blooms,
+    structures: sim.structures,
+    eraIndex: sim.eraIndex,
   });
   citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
+  civView.present(sim, sim.elapsed);
   fx.presentMeteors(sim.pendingMeteors.map((m) => ({ x: m.x, z: m.z, u: 1 - m.remaining / METEOR_DELAY })));
   fx.update(frameDt, sim.elapsed, {
     night: world.env.night,
@@ -776,6 +785,7 @@ function presentWorld(frameDt) {
     focus,
     camera,
     rainTime: sim.rainTime,
+    quakeShake: sim.quakeShake || 0,
   });
 }
 

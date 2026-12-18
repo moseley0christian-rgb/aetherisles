@@ -299,6 +299,7 @@ export function createFX({ scene, camera, world, phone = false }) {
       ambCol[i * 3] = b.c.r * k; ambCol[i * 3 + 1] = b.c.g * k; ambCol[i * 3 + 2] = b.c.b * k;
     }
     ambGeo.attributes.position.needsUpdate = true; ambGeo.attributes.color.needsUpdate = true;
+    if (env.quakeShake > 0.04) shake = Math.max(shake, env.quakeShake);
     // camera shake decay
     if (shake > 0.002) {
       shake *= Math.exp(-dt * 3.6);

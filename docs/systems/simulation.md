@@ -32,8 +32,10 @@ While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks cit
 6. Citizen AI, then births. If the roster is on the birth cap and `spawnTimer` went below `0`, it is set back to `0`.
 7. Rain timer.
 8. Meteor impacts whose delay has elapsed.
-9. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
-10. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that final `skyBlend` and `elapsed`.
+9. Civilizations: squad movement, repair, and, when `civTimer` elapses, diplomacy. See [Civilizations](civilizations.md).
+10. Disasters: wildfire, quake, and blight. Rain is already updated, so this step sees it.
+11. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
+12. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that final `skyBlend` and `elapsed`.
 
 `dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier and does not read the wall clock. `state.speed` is `0` (pause), `1`, `2`, or `5`. `stepHost` in `sim/step.js` runs that many `stepSim(..., 1/60)` calls. Pause runs none: it still applies one-shot commands, so a paused world can arm a power, change the brush, or unpause, and `elapsed` does not move. A held move is ignored while paused and repeated on every step otherwise. One-shot commands run on the first step only. A stored speed outside that list runs zero steps. `{type:'setSpeed', multiplier}` rejects anything else as `bad-speed`. The page’s animation frame multiplies its real-time accumulator by the same speed, so a steady 60 Hz frame is `speed` fixed steps and a slow frame still catches up in `1/60` steps, clamped at `0.25 · speed` seconds. Pause adds nothing to the accumulator. Camera motion uses the frame delta in the view and keeps moving while the sim is paused.
 

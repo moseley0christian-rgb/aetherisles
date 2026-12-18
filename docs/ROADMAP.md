@@ -4,7 +4,7 @@ Working order for Aether Isles. Status here is the plan, not a promise that late
 
 Native ES modules and JSDoc are the approved module standard (`docs/decisions/0003-native-es-modules-and-jsdoc.md`). Headless `node --test` CI belongs to Phase 1. The owner moved that CI up from Phase 4.
 
-**Order.** On issue `#10` the owner chose Phase 5 (new gameplay and visuals, `#16`–`#21`) before Phase 3 (6-player multiplayer, `#13`–`#14`). Phase 1’s leftovers merged in [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) at `ed09e9e`. Issue `#19` merged in [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) at `56e71b3`. Issue `#21` merged in [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) at `89ba848`. Issue `#20` is the collapsible chronicle and the phone HUD, in review as [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27). Phase 4 stays not started and is not pulled ahead of Phase 5. Phase 6 starts only when the owner explicitly calls the engine transition.
+**Order.** On issue `#10` the owner chose Phase 5 (new gameplay and visuals, `#16`–`#21`) before Phase 3 (6-player multiplayer, `#13`–`#14`). Phase 1’s leftovers merged in [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) at `ed09e9e`. Issue `#19` merged in [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) at `56e71b3`. Issue `#21` merged in [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) at `89ba848`. Issue `#20` merged in [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27) at `b30dc7b`. Issue `#18` (autonomous civilizations, wars, and disasters) is in review on this branch. Phase 4 stays not started and is not pulled ahead of Phase 5. Phase 6 starts only when the owner explicitly calls the engine transition.
 
 Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECISION]`. This roadmap does not set any.
 
@@ -49,13 +49,13 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 **Scope:**
 
 - One-page system specs under `docs/systems/`. Step 1, the implemented rules, is on `main`. Open balance values are marked `[OWNER DECISION]`.
-- Automated world-health headless tests over long seeded runs. Step 2 locks finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and sky release, shrine completion, and replay. A stable band for population, economy, climate, or war remains `[OWNER DECISION]`. There is no war system.
+- Automated world-health headless tests over long seeded runs. Step 2 locks finite state, the documented caps, the birth cap, meteor-only deaths inside the two-minute window, the four powers, bloom respawn, possession and sky release, shrine completion, and replay. Issue `#18` adds the population, stock, and war band used by the three-day runs.
 - A structured GitHub issues backlog drawn from the specs and `docs/feature-inventory.md`. Filed as `#10`–`#22`.
 
 **Exit criteria:**
 
 - Each specified system has a one-page spec in `docs/systems/`.
-- Headless tests run long seeded simulations and check population, economy, climate, and war stability. Thresholds that are not already decided are `[OWNER DECISION]`.
+- Headless tests run long seeded simulations and check population, economy, climate, and war stability. Issue `#18` sets the population, stock, and war band. A tighter climate band than the rain timer is still open.
 - The backlog is a structured set of GitHub issues drawn from the specs and `docs/feature-inventory.md`.
 - The playable page still loads. Phase 1 CI still runs on every pull request.
 
@@ -94,7 +94,7 @@ Balance numbers that are not already in `baseline-prototype-v0` are `[OWNER DECI
 
 ## Phase 5 — Feature build-out
 
-**Status:** Started. Issue `#19` (expanded god powers, WorldBox-style controls, and speed `0` / `1×` / `2×` / `5×`) merged in [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) at `56e71b3`. Issue `#21` (lush day, soft emerald / teal / warm-gold night, `DAY_LENGTH` still `170`, draw only) merged in [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) at `89ba848`. Issue `#20` (collapsible chronicle and the phone HUD) is [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27), open for review. The log starts collapsed, including on the desktop. Issues `#16`–`#18` are still open. The owner chose this phase before Phase 3 (issue `#10`). [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) merged at `ed09e9e` before this phase began.
+**Status:** Started. Issue `#19` (expanded god powers, WorldBox-style controls, and speed `0` / `1×` / `2×` / `5×`) merged in [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) at `56e71b3`. Issue `#21` (lush day, soft emerald / teal / warm-gold night, `DAY_LENGTH` still `170`, draw only) merged in [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) at `89ba848`. Issue `#20` (collapsible chronicle and the phone HUD) merged in [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27) at `b30dc7b`. The log starts collapsed, including on the desktop. Issue `#18` (autonomous civilizations, wars, and disasters) is in review on this branch. The roster, thresholds, and disaster rates are in `data/civs.json` and `data/disasters.json`. Issues `#16` and `#17` are still open. The owner chose this phase before Phase 3 (issue `#10`). [PR #24](https://github.com/moseley0christian-rgb/aetherisles/pull/24) merged at `ed09e9e` before this phase began.
 
 **Scope:** Implement prioritized features from `docs/feature-inventory.md`, including simulation logic and visuals cleanly extracted from the Lumenwild reference, in small pull requests that leave the game playable. Extraction follows `docs/decisions/0002-public-repo-guardrails-and-reference-reuse.md`: a clean boundary and owner approval.
 

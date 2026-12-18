@@ -12,6 +12,7 @@ import {
   POWER_LIST,
   WORLD_SEED,
 } from './constants.js';
+import { attachSocieties } from './civs.js';
 import { spawnPopulation } from './citizens.js';
 import { createLayout } from './layout.js';
 import { createRng } from './rng.js';
@@ -53,6 +54,18 @@ import { createRng } from './rng.js';
  * @property {object[]} citizens
  * @property {object[]} blooms
  * @property {{ x: number, z: number, remaining: number, radius: number }[]} pendingMeteors
+ * @property {number} societyRng
+ * @property {number} civTimer
+ * @property {number} disasterTimer
+ * @property {number} nextSquadId
+ * @property {number} nextDisasterId
+ * @property {number} quakeShake
+ * @property {number} bootPopulation
+ * @property {object[]} civs
+ * @property {object[]} relations
+ * @property {object[]} structures
+ * @property {object[]} squads
+ * @property {object[]} disasters
  */
 
 /**
@@ -101,6 +114,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);
   state.citizenRng = rng.s;
+  attachSocieties(state, seed);
   return state;
 }
 
