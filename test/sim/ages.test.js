@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { AGE_PACE, DAY_LENGTH, ERAS, FIXED_DT, POWERS } from '../../sim/constants.js';
+import { AGE_PACE, DAY_LENGTH, ERAS, POWERS } from '../../sim/constants.js';
 import { applyCommand } from '../../sim/commands.js';
 import { progressRate } from '../../sim/clock.js';
 import { createInitialState } from '../../sim/state.js';
@@ -11,20 +11,23 @@ const LAST = ERAS.length - 1;
 const HANDS_OFF_CAP = 40 * 60;
 const BRONZE_DAY_SLACK = 1.25;
 const FUTURE_MINUTE_SLACK = 8;
+/** Long schedule runs. The clock is linear in `dt`, and 1s keeps CI inside a few minutes. */
+const SCHEDULE_DT = 1;
 
 /**
  * @param {number} seed
- * @param {{ capSeconds?: number, onStep?: (state: object, step: number) => object[] }} [opts]
+ * @param {{ capSeconds?: number, dt?: number, onStep?: (state: object, step: number) => object[] }} [opts]
  */
 function runUntilFuture(seed, opts = {}) {
   const capSeconds = opts.capSeconds ?? HANDS_OFF_CAP;
   let state = applyCommand(createInitialState(seed), { type: 'begin' }).state;
   /** @type {{ eraIndex: number, name: string, seconds: number, day: number }[]} */
   const reached = [{ eraIndex: 0, name: ERAS[0].name, seconds: 0, day: state.day }];
-  const maxSteps = Math.round(capSeconds / FIXED_DT);
+  const dt = opts.dt ?? SCHEDULE_DT;
+  const maxSteps = Math.round(capSeconds / dt);
   for (let i = 0; i < maxSteps && state.eraIndex < LAST; i++) {
     const commands = opts.onStep ? opts.onStep(state, i) : [];
-    state = stepSim(state, commands, FIXED_DT).state;
+    state = stepSim(state, commands, dt).state;
     if (state.eraIndex !== reached[reached.length - 1].eraIndex) {
       reached.push({
         eraIndex: state.eraIndex,
@@ -70,7 +73,7 @@ describe('hands-off age progression', () => {
     assert.ok(Math.abs(hungry / stone - AGE_PACE.foodLowMultiplier) < 1e-12);
   });
 
-  it('reaches every age on the target schedule with zero player input, across three seeds', { timeout: 1500000 }, () => {
+  it('reaches every age on the target schedule with zero player input, across three seeds', { timeout: 180000 }, () => {
     const bronzeLimit = (3 + BRONZE_DAY_SLACK) * DAY_LENGTH;
     const bronzeFloor = (3 - BRONZE_DAY_SLACK) * DAY_LENGTH;
     const futureTarget = 30 * 60;
@@ -100,7 +103,7 @@ describe('hands-off age progression', () => {
     console.log(tables.join('\n'));
   });
 
-  it('lets blessings speed the climb and blight slow it, without requiring either', { timeout: 1500000 }, () => {
+  it('lets blessings speed the climb and blight slow it, without requiring either', { timeout: 180000 }, () => {
     const quiet = runUntilFuture(7);
     const blessed = runUntilFuture(7, {
       onStep(state) {

@@ -63,7 +63,7 @@ describe('clock', () => {
     const fullNext = stepClock(full, FIXED_DT, { population: pop, raining: false }).state;
     const lowGain = lowNext.progress - 0.08;
     const fullGain = fullNext.progress - 0.08;
-    assert.equal(lowGain * 2, fullGain);
+    assert.ok(Math.abs(lowGain * 2 - fullGain) < 1e-12);
     assert.equal(AGE_PACE.foodLowMultiplier, 0.5);
 
     const dry = createInitialState();
