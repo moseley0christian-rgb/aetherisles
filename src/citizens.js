@@ -3,7 +3,7 @@ import civTable from '../data/civs.json' with { type: 'json' };
 import { CITIZEN_CAP } from '../sim/citizens.js';
 import { ROLE_INFO } from '../sim/roles.js';
 
-import { cloneModel } from './art-kit.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 
 const col = (hex) => new THREE.Color(hex);
 
@@ -51,10 +51,13 @@ export function createCitizens({ scene, detail = true, art = null }) {
   [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh].forEach((m) => { m.count = 0; });
   const artRoot = art && art.models && art.models.citizen ? art.models.citizen.scene : null;
   const artPeople = [];
+  const artMixers = [];
+  const artActions = [];
   if (artRoot) {
     [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh].forEach((m) => { m.visible = false; });
+    const clips = art.models.citizen.animations || [];
     for (let i = 0; i < CAP; i++) {
-      const clone = cloneModel(art.models.citizen, art.textures);
+      const clone = cloneSkinned(artRoot);
       clone.visible = false;
       clone.traverse((obj) => {
         if (obj.isMesh) {
@@ -64,6 +67,11 @@ export function createCitizens({ scene, detail = true, art = null }) {
       });
       scene.add(clone);
       artPeople.push(clone);
+      const mixer = new THREE.AnimationMixer(clone);
+      const actions = {};
+      for (const clip of clips) actions[clip.name] = mixer.clipAction(clip);
+      artMixers.push(mixer);
+      artActions.push(actions);
     }
   }
 
@@ -84,7 +92,10 @@ export function createCitizens({ scene, detail = true, art = null }) {
    * @param {readonly object[]} list
    * @param {object|null} selected
    */
+  let lastElapsed = 0;
   function render(elapsed, list, selected) {
+    const dt = Math.min(0.05, Math.max(0, elapsed - lastElapsed));
+    lastElapsed = elapsed;
     const citizens = list || [];
     const n = Math.min(citizens.length, CAP);
     const sel = selected || null;
@@ -177,15 +188,27 @@ export function createCitizens({ scene, detail = true, art = null }) {
         node.visible = true;
         node.position.set(c.x, c.y + bob, c.z);
         node.rotation.set(walking ? 0.06 : working ? 0.1 : 0, c.heading, 0);
-        const swing = walking ? Math.sin(c.phase) * 0.45 : working ? Math.sin(elapsed * 7 + c.seed) * 0.35 : Math.sin(elapsed * 1.4 + c.seed) * 0.05;
-        node.rotation.z = swing * 0.08;
+        node.rotation.z = 0;
         const tribe = c.civId && TRIBE[c.civId] ? TRIBE[c.civId] : CLOAK_COLORS[c.cloakIdx];
         node.traverse((obj) => {
           if (!obj.isMesh || !obj.material || !obj.material.color) return;
-          if (obj.material.name === 'cloth' || (obj.material.userData && obj.material.userData.cloth)) {
+          const matName = (obj.material.name || '').toLowerCase();
+          if (matName === 'cloth' || matName === 'shirt' || (obj.material.userData && obj.material.userData.cloth)) {
             obj.material.color.copy(tribe);
           }
         });
+        const actions = artActions[i];
+        const mixer = artMixers[i];
+        if (mixer && actions) {
+          const want = walking ? 'Walk' : working ? 'PickUp' : 'Idle';
+          for (const key of Object.keys(actions)) {
+            const action = actions[key];
+            if (key === want) {
+              if (!action.isRunning()) action.reset().fadeIn(0.15).play();
+            } else if (action.isRunning()) action.fadeOut(0.15);
+          }
+          mixer.update(dt);
+        }
       }
     }
     for (const m of [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh]) {

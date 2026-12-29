@@ -299,7 +299,7 @@ export function createSettlementView({ scene, art = null }) {
       if (houseArt[family.id] && houseArt[family.id].length) {
         dummy.position.set(hx, y, hz);
         dummy.rotation.set(0, rot, 0);
-        dummy.scale.setScalar(scale);
+        dummy.scale.setScalar(scale * 1.9);
         setParts(houseArt[family.id], i, dummy);
       }
       if (accentI < CAP) {

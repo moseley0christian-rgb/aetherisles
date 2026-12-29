@@ -32,7 +32,7 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio
 renderer.shadowMap.enabled = quality.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 camera.near = 0.25; camera.far = 950;
 

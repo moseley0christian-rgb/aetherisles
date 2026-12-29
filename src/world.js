@@ -173,6 +173,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const glowCyan = new THREE.MeshStandardMaterial({ color: 0xdffaf4, emissive: 0x1a8f84, emissiveIntensity: 0.2, roughness: 0.38 });
   const glowRose = new THREE.MeshStandardMaterial({ color: 0xe5ffe8, emissive: 0x1c8a54, emissiveIntensity: 0.18, roughness: 0.4 });
   const glowGold = new THREE.MeshStandardMaterial({ color: 0xfff3d4, emissive: 0xe8a84a, emissiveIntensity: 0.28, roughness: 0.32 });
+  const glowArtParts = [];
   function addInstanced(geo, mat, cap, opts = {}) {
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.castShadow = !!opts.cast;
@@ -206,7 +207,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const fill = new THREE.DirectionalLight(0x9ed4a8, 0.42);
   fill.position.set(-40, 30, -30);
   scene.add(fill);
-  const fog = new THREE.FogExp2(0xb7dcc0, 0.0024);
+  const fog = new THREE.FogExp2(0x7ec8a4, 0.00055);
   scene.fog = fog;
   scene.background = new THREE.Color(0xb7dcc0);
   const skyMat = new THREE.ShaderMaterial({
@@ -268,10 +269,11 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const hz = groundHeight(x, z + 1.1) - groundHeight(x, z - 1.1);
         const slope = Math.min(1, Math.hypot(hx, hz) * 0.55);
         const moss = 0.08 * Math.sin(x * 0.17 + z * 0.13);
+        const photo = art && art.textures && art.textures.grass_albedo ? 0.72 : 1;
         colr.push(
-          lerp(0.74, 0.52, rimMix) * lerp(1, 0.78, bank) * lerp(1, 0.72, slope) * v,
-          lerp(0.98, 0.70, rimMix) * lerp(1, 1.02, bank) * lerp(1, 0.8, slope) * (v + moss),
-          lerp(0.78, 0.58, rimMix) * lerp(1, 0.88, bank) * lerp(1, 0.7, slope) * v,
+          lerp(0.74, 0.52, rimMix) * lerp(1, 0.78, bank) * lerp(1, 0.72, slope) * v * photo,
+          lerp(0.98, 0.70, rimMix) * lerp(1, 1.02, bank) * lerp(1, 0.8, slope) * (v + moss) * photo,
+          lerp(0.78, 0.58, rimMix) * lerp(1, 0.88, bank) * lerp(1, 0.7, slope) * v * photo,
         );
       }
     }
@@ -581,6 +583,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const treeLight = new THREE.PointLight(0xffc56a, 6, 28, 2);
   treeLight.position.set(treePos.x, TREE_H + 12, treePos.z + 1);
   scene.add(treeLight);
+  const proceduralTree = [];
   {
     const trunkGeo = new THREE.CylinderGeometry(0.72, 1.12, 1, 10);
     const parts = [
@@ -594,6 +597,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       m.position.set(treePos.x + px, TREE_H + py, treePos.z + pz);
       m.scale.set(sx, sy, sz); m.rotation.set(rx, 0, rz);
       m.castShadow = true; m.receiveShadow = true; scene.add(m);
+      proceduralTree.push(m);
     }
     const rootAngles = [0.95, 1.5, 2.1, 2.7, 3.35, 4.0, 4.6, 5.25];
     for (let k = 0; k < rootAngles.length; k++) {
@@ -607,6 +611,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
       const root = new THREE.Mesh(new THREE.TubeGeometry(curve, 11, 0.5 + (k % 3) * 0.08, 5, false), barkMat);
       root.castShadow = true; root.receiveShadow = true; scene.add(root);
+      proceduralTree.push(root);
     }
     const veinGeo = new THREE.TorusGeometry(1, 0.05, 5, 20);
     const veinMesh = addInstanced(veinGeo, glowCyan, 4);
@@ -663,8 +668,16 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const planted = cloneModel(art.models.great_tree, art.textures);
       if (planted) {
         planted.position.set(treePos.x, TREE_H, treePos.z);
+        planted.scale.setScalar(1.08);
         planted.traverse((obj) => { if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; } });
         scene.add(planted);
+        canopyMesh.visible = false;
+        vineMesh.visible = false;
+        bulbRose.visible = false;
+        bulbCyan.visible = false;
+        bulbGold.visible = false;
+        veinMesh.visible = false;
+        for (const mesh of proceduralTree) mesh.visible = false;
       }
     }
   }
@@ -879,7 +892,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const i = counts[t.variant]++;
         dummy.position.set(t.x, t.y, t.z);
         dummy.rotation.set(0, t.yaw, 0);
-        dummy.scale.setScalar(t.s);
+        dummy.scale.setScalar(t.s * 1.18);
         setParts(parts, i, dummy);
       }
       variants.forEach((parts, k) => finishParts(parts, counts[k]));
@@ -951,14 +964,20 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     rockMesh.count = ri; rockMesh.instanceMatrix.needsUpdate = true; rockMesh.instanceColor.needsUpdate = true;
     if (art && art.models && art.models.rock_0) {
       rockMesh.visible = false;
-      const parts = instancedFromGltf(scene, art.models.rock_0, MAXR, { cast: true, receive: true, textures: art.textures });
+      const partsA = instancedFromGltf(scene, art.models.rock_0, MAXR, { cast: true, receive: true, textures: art.textures });
+      const partsB = art.models.rock_1 ? instancedFromGltf(scene, art.models.rock_1, MAXR, { cast: true, receive: true, textures: art.textures }) : [];
+      let na = 0, nb = 0;
       dummy.rotation.set(0, 0, 0);
       for (let i = 0; i < ri; i++) {
         rockMesh.getMatrixAt(i, dummy.matrix);
         dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
-        setParts(parts, i, dummy);
+        if (partsB.length && i % 3 === 0) {
+          dummy.scale.multiplyScalar(0.28);
+          setParts(partsB, nb++, dummy);
+        } else setParts(partsA, na++, dummy);
       }
-      finishParts(parts, ri);
+      finishParts(partsA, na);
+      if (partsB.length) finishParts(partsB, nb);
     }
   }
   {
@@ -987,11 +1006,46 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     }
     stemMesh.count = mi; capR.count = cr; capC.count = cc;
     [stemMesh, capR, capC].forEach((m) => { m.instanceMatrix.needsUpdate = true; });
+    if (art && art.models && art.models.glow_0) {
+      stemMesh.visible = false;
+      capR.visible = false;
+      capC.visible = false;
+      const glowParts = instancedFromGltf(scene, art.models.glow_0, MAXM, { receive: true, textures: art.textures });
+      for (let i = 0; i < mi; i++) {
+        stemMesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.position.y -= dummy.scale.y * 0.5;
+        dummy.scale.setScalar(1.35);
+        setParts(glowParts, i, dummy);
+      }
+      finishParts(glowParts, mi);
+      for (const mesh of glowParts) {
+        mesh.material.emissive = new THREE.Color(0x3dcaa0);
+        mesh.material.emissiveIntensity = 0.12;
+      }
+      glowArtParts.push(...glowParts);
+    }
+  }
+  if (art && art.models && art.models.cliff) {
+    const cliffRng = mulberry32(0x2c11f0);
+    const cliffN = 10;
+    const cliffParts = instancedFromGltf(scene, art.models.cliff, cliffN, { cast: true, receive: true, textures: art.textures });
+    for (let i = 0; i < cliffN; i++) {
+      const a = cliffRng() * TAU;
+      const rr = radiusAt(a) - 3.2 - cliffRng() * 2.4;
+      const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+      dummy.position.set(x, groundHeight(x, z) - 0.2, z);
+      dummy.rotation.set(0, a + Math.PI, 0);
+      dummy.scale.setScalar(0.85 + cliffRng() * 0.45);
+      setParts(cliffParts, i, dummy);
+    }
+    finishParts(cliffParts, cliffN);
   }
   const jungle = createJungle({
     scene,
     phone,
     foliage: q.foliage,
+    art,
     blocked(x, z) {
       if (Math.hypot(x - plaza.x, z - plaza.z) < 9) return true;
       if (Math.hypot(x - treePos.x, z - treePos.z) < 6.2) return true;
@@ -1036,7 +1090,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         extraTrunk.getMatrixAt(i, dummy.matrix);
         dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
         dummy.position.y -= dummy.scale.y * 0.5;
-        dummy.scale.setScalar(1.35);
+        dummy.scale.setScalar(1.55);
         setParts(extraParts, i, dummy);
       }
       finishParts(extraParts, ei);
@@ -1164,10 +1218,22 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       trunk.position.set(tl.x, tY + thT * 0.46, tl.z); trunk.castShadow = true; g.add(trunk);
       const crownGeo = new THREE.IcosahedronGeometry(1, 1);
       const cOff = [[0, thT * 1.02, 0, def.r * 0.17], [def.r * 0.11, thT * 0.86, def.r * 0.05, def.r * 0.125], [-def.r * 0.10, thT * 0.9, -def.r * 0.06, def.r * 0.13], [def.r * 0.02, thT * 1.2, -def.r * 0.04, def.r * 0.115]];
+      const crowns = [];
       for (let k = 0; k < cOff.length; k++) {
         const co = cOff[k];
         const crown = new THREE.Mesh(crownGeo, capMat);
         crown.position.set(tl.x + co[0], tY + co[1], tl.z + co[2]); crown.scale.set(co[3], co[3] * 0.66, co[3] * 0.94); crown.rotation.y = k * 0.9; crown.castShadow = k === 0; g.add(crown);
+        crowns.push(crown);
+      }
+      if (art && art.models && art.models.great_tree) {
+        const hero = cloneModel(art.models.great_tree, art.textures);
+        if (hero) {
+          trunk.visible = false;
+          for (const crown of crowns) crown.visible = false;
+          hero.position.set(tl.x, tY, tl.z);
+          hero.scale.setScalar(def.r * 0.028);
+          g.add(hero);
+        }
       }
       // small grove
       const barkGeo = new THREE.CylinderGeometry(0.7, 1.0, 1, 6);
@@ -1389,7 +1455,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     return { x, z };
   }
   // ---------------------------------------------------------------- time-of-day + frame update
-  const DAY_TOP = col('#1a6870'), DAY_HOR = col('#c5e6c4'), DUSK_TOP = col('#3a4560'), DUSK_HOR = col('#f0b56a'), NIGHT_TOP = col('#06141c'), NIGHT_HOR = col('#0c2e32');
+  const DAY_TOP = col('#147888'), DAY_HOR = col('#8fd4b4'), DUSK_TOP = col('#3a4560'), DUSK_HOR = col('#f0b56a'), NIGHT_TOP = col('#06141c'), NIGHT_HOR = col('#0c2e32');
   const SUN_WARM = col('#ffc56a'), SUN_NOON = col('#fff3d4'), MOON_COL = col('#c5ddd4');
   const cTop = new THREE.Color(), cHor = new THREE.Color(), cSun = new THREE.Color(), cSunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), sunAim = new THREE.Vector3();
   const env = { night: 0, golden: 0, elev: 1, sunDir: new THREE.Vector3(0, 1, 0), skyBlend: 0 };
@@ -1421,24 +1487,25 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     moon.lookAt(st.camera.position);
     moonMat.opacity = night * 0.92;
     const sunI = sstep(-0.04, 0.22, elev) * (3.05 * (0.62 + 0.38 * sstep(0.0, 0.5, Math.max(0, elev))));
-    const moonI = night * 0.55;
+    const moonI = night * 1.15;
     sun.intensity = sunI + moonI;
     sun.color.copy(elev >= -0.02 ? cSun : MOON_COL);
       sun.position.copy(cSunDir).multiplyScalar(170).add(sun.target.position);
-    hemi.intensity = 0.58 + dayW * 0.78 + duskW * 0.14;
+    hemi.intensity = 0.58 + dayW * 0.38 + duskW * 0.12 + night * 0.34;
     hemi.color.copy(cHor).lerp(col('#e7f6df'), 0.28);
     hemi.groundColor.copy(col('#1a3d2c')).lerp(col('#102830'), night * 0.55 + duskW * 0.2);
-    fill.intensity = 0.18 + dayW * 0.22 + night * 0.1;
+    fill.intensity = 0.16 + dayW * 0.2 + night * 0.22;
     fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#6eb8b0'), night * 0.45);
     fog.color.copy(cHor).lerp(cTop, 0.14);
     scene.background.copy(fog.color);
-    fog.density = lerp(0.0024, 0.0028, dayW) + duskW * 0.0005 + night * 0.0004;
+    fog.density = lerp(0.00045, 0.00062, dayW) + duskW * 0.00025 + night * 0.00035;
     // Bioluminescence eases in with the existing dusk and night weights. It only draws.
     const bio = clamp(Math.max(night, duskW * 0.5), 0, 1);
     settlementView.setNight(bio);
     const pulse = 0.9 + 0.1 * Math.sin(elapsed * 1.15);
     glowCyan.emissiveIntensity = (0.08 + bio * 0.95) * pulse;
     glowRose.emissiveIntensity = (0.07 + bio * 0.92) * pulse;
+    for (const mesh of glowArtParts) mesh.material.emissiveIntensity = (0.08 + bio * 1.05) * pulse;
     glowGold.emissiveIntensity = 0.22 + bio * 1.15;
     altarCrystal.material.emissiveIntensity = 0.45 + bio * 1.25;
     bloomOrb.material.emissiveIntensity = 0.75 + bio * 0.65;

@@ -20,7 +20,7 @@ const TEXTURES = [
 
 const MODELS = [
   'tree_0', 'tree_1', 'tree_2', 'tree_3', 'great_tree',
-  'fern', 'bush', 'glow_0', 'glow_1',
+  'fern', 'bush', 'flower', 'glow_0', 'glow_1',
   'rock_0', 'rock_1', 'cliff',
   'house_thatch', 'house_cottage', 'house_hall', 'house_brick', 'house_aether',
   'bridge', 'harbor', 'skyport', 'boat', 'airship', 'roots', 'citizen',

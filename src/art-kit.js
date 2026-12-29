@@ -12,7 +12,12 @@ import { meshesOf } from './assets.js';
  */
 export function dressMaterial(mat, textures) {
   if (!mat || !textures) return mat;
+  // Third-party models already carry their own maps. Leave those alone.
+  if (mat.map) return mat;
   const name = (mat.name || '').toLowerCase();
+  if (name.includes('green') || name.includes('leaf')) {
+    mat.color.multiplyScalar(0.78);
+  }
   if (name.includes('leaf') || name.includes('fern')) {
     applyMaps(mat, textures.leaf_albedo, textures.canopy_normal);
     mat.alphaTest = 0.35;
