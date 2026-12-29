@@ -1,50 +1,58 @@
 [
   {
     "name": "Verdant Reach",
-    "x": 52,
-    "z": -34,
+    "x": 78,
+    "z": -51,
     "y": 48,
-    "r": 23,
+    "r": 34.5,
     "accent": "#6ff7ff",
     "rotSpeed": 0,
     "phase": 0.3,
     "topA": "#59c777",
-    "topB": "#a9e58a"
+    "topB": "#a9e58a",
+    "unlockEra": 2,
+    "founder": "ashen-court"
   },
   {
     "name": "Mistveil Crag",
-    "x": -54,
-    "z": -28,
+    "x": -81,
+    "z": -42,
     "y": 50,
-    "r": 20,
+    "r": 30,
     "accent": "#a79bff",
     "rotSpeed": 0,
     "phase": 1.7,
     "topA": "#4fb7a8",
-    "topB": "#9ee4cf"
+    "topB": "#9ee4cf",
+    "unlockEra": 3,
+    "founder": "stormreach"
   },
   {
     "name": "Emberdrift",
-    "x": -38,
-    "z": 58,
+    "x": -57,
+    "z": 87,
     "y": 44,
-    "r": 18,
+    "r": 27,
     "accent": "#ffc36a",
     "rotSpeed": 0,
     "phase": 2.9,
     "topA": "#71b965",
-    "topB": "#e2d27a"
+    "topB": "#e2d27a",
+    "unlockEra": 4,
+    "founder": null
   },
   {
     "name": "Halo Arch",
-    "x": 46,
-    "z": 44,
+    "x": 69,
+    "z": 66,
     "y": 56,
-    "r": 16,
+    "r": 24,
     "accent": "#ff93dd",
     "rotSpeed": 0,
     "phase": 4.1,
     "topA": "#5bb8c9",
-    "topB": "#c6b3f0"
+    "topB": "#c6b3f0",
+    "unlockEra": 5,
+    "founder": null
   }
 ]

@@ -119,16 +119,18 @@ export function wedgeOwner(state, x, z) {
  */
 function syncPopulations(state) {
   const counts = new Map();
-  for (const civ of state.civs) if (civ.location === 'main-island') counts.set(civ.id, 0);
+  for (const civ of state.civs) counts.set(civ.id, 0);
   for (const c of state.citizens) {
     if (!c.civId || !counts.has(c.civId)) continue;
     counts.set(c.civId, counts.get(c.civId) + 1);
   }
   const w = CIV_RULES.strength;
   for (const civ of state.civs) {
-    if (civ.location === 'main-island') civ.population = counts.get(civ.id) || 0;
-    const off = civ.location === 'off-island' ? w.offIsland : 0;
-    civ.strength = civ.population * w.population + civ.stock.food * w.food + civ.stock.wealth * w.wealth + off;
+    if (civ.location === 'main-island' || civ.location === 'sky-isle') {
+      const counted = counts.get(civ.id) || 0;
+      civ.population = civ.location === 'sky-isle' && counted === 0 ? civ.population : counted;
+    }
+    civ.strength = civ.population * w.population + civ.stock.food * w.food + civ.stock.wealth * w.wealth;
   }
 }
 
@@ -141,12 +143,14 @@ export function attachSocieties(state, seed) {
   /** @type {object[]} */
   const civs = [];
   for (const row of CIV_RULES.tribes) {
-    const q = clampToIsland(row.home.x, row.home.z, 4);
+    const sky = row.location === 'sky-isle';
+    const q = sky ? { x: row.home.x, z: row.home.z } : clampToIsland(row.home.x, row.home.z, 4);
     const radius = row.location === 'main-island' ? CIV_RULES.expansion.radius : CIV_RULES.coastRadius;
     civs.push({
       id: row.id,
       name: row.name,
       location: row.location,
+      skyIsle: sky ? row.skyIsle : -1,
       banner: { color: row.banner.color, emblem: row.banner.emblem },
       home: { x: q.x, z: q.z },
       claims: [{ x: q.x, z: q.z, radius }],
@@ -156,7 +160,7 @@ export function attachSocieties(state, seed) {
         stone: row.stock.stone,
         wealth: row.stock.wealth,
       },
-      population: row.location === 'off-island' ? 12 : 0,
+      population: sky ? 12 : 0,
       strength: 0,
       morale: CIV_RULES.morale.start,
       raidCool: 0,
@@ -527,8 +531,8 @@ function startWar(state, rel, events) {
   const a = civById(state, rel.a);
   const b = civById(state, rel.b);
   if (!a || !b) return;
-  const bothOff = a.location === 'off-island' && b.location === 'off-island';
-  if (!bothOff) {
+  const sameLand = a.location === 'main-island' && b.location === 'main-island';
+  if (sameLand) {
     spawnSquad(state, a, b, 'war', CIV_RULES.war.squadMembers);
     spawnSquad(state, b, a, 'war', CIV_RULES.war.squadMembers);
   }
@@ -620,6 +624,33 @@ function launchRaid(state, from, to, rel, events) {
   rel.raidPressure = 0;
   rel.raidCool = CIV_RULES.raid.cooldown || 0;
   from.raidCool = CIV_RULES.raid.cooldown || 0;
+  if (from.location === 'sky-isle' || to.location === 'sky-isle') {
+    if (!state.vessels) state.vessels = [];
+    state.vessels.push({
+      id: state.nextVesselId ? state.nextVesselId++ : 1,
+      kind: 'airship',
+      purpose: 'raid',
+      ownerId: from.id,
+      fromId: from.id,
+      toId: to.id,
+      fromIsle: from.skyIsle == null ? -1 : from.skyIsle,
+      toIsle: to.skyIsle == null ? -1 : to.skyIsle,
+      x: from.home.x,
+      y: from.homeY || 8,
+      z: from.home.z,
+      tx: to.home.x,
+      ty: to.homeY || 2,
+      tz: to.home.z,
+      progress: 0,
+      cargo: { food: 0, wood: 0, stone: 0, coin: 0 },
+      colonists: 0,
+    });
+    events.push({
+      type: 'chronicle',
+      text: from.name + ' sets out to raid ' + to.name,
+    });
+    return;
+  }
   const squad = spawnSquad(state, from, to, 'raid', CIV_RULES.raid.members);
   if (!squad) return;
   events.push({
@@ -653,7 +684,7 @@ function launchSkirmish(state, from, to, rel, events) {
  */
 function diplomacyTick(state, rng, events) {
   for (const civ of state.civs) {
-    const gain = civ.location === 'off-island' ? CIV_RULES.offIslandUpkeep : CIV_RULES.upkeep;
+    const gain = civ.location === 'main-island' || civ.location === 'sky-isle' ? CIV_RULES.upkeep : CIV_RULES.offIslandUpkeep;
     civ.stock.food += gain.food;
     civ.stock.wood += gain.wood;
     civ.stock.stone += gain.stone;
@@ -678,8 +709,8 @@ function diplomacyTick(state, rng, events) {
       if (rel.score >= CIV_RULES.warAt + CIV_RULES.truceGap) {
         endWar(state, rel, events, a.name + ' and ' + b.name + ' make a bitter peace');
       } else if (!hasWarSquad(state, rel) && rel.warLeft > 0) {
-        const bothOff = a.location === 'off-island' && b.location === 'off-island';
-        if (!bothOff) {
+        const sameLand = a.location === 'main-island' && b.location === 'main-island';
+        if (sameLand) {
           spawnSquad(state, a, b, 'war', CIV_RULES.war.squadMembers);
           spawnSquad(state, b, a, 'war', CIV_RULES.war.squadMembers);
         }
@@ -698,26 +729,14 @@ function diplomacyTick(state, rng, events) {
     }
 
     if ((rel.stance === 'trade' || rel.stance === 'allied') && a.stock.food !== b.stock.food) {
-      const rich = a.stock.food >= b.stock.food ? a : b;
-      const poor = rich === a ? b : a;
-      const moved = Math.min(CIV_RULES.tradeFood, Math.max(0, rich.stock.food - CIV_RULES.foodLow));
-      if (moved > 0) {
-        rich.stock.food -= moved;
-        poor.stock.food += moved;
-      }
-      const wealthy = a.stock.wealth >= b.stock.wealth ? a : b;
-      const needy = wealthy === a ? b : a;
-      const coin = Math.min(CIV_RULES.tradeWealth, wealthy.stock.wealth);
-      if (coin > 0) {
-        wealthy.stock.wealth -= coin;
-        needy.stock.wealth += coin;
-      }
       clampStock(a);
       clampStock(b);
     }
 
-    const offMain = (a.location === 'off-island') !== (b.location === 'off-island');
-    if (offMain && rel.stance !== 'allied' && rel.stance !== 'war' && !(rel.raidCool > 0)) {
+    const aSky = a.location === 'sky-isle';
+    const bSky = b.location === 'sky-isle';
+    const skyMain = aSky !== bSky;
+    if (skyMain && rel.stance !== 'allied' && rel.stance !== 'war' && !(rel.raidCool > 0)) {
       rel.raidPressure += CIV_RULES.raid.pressurePerTick;
     }
     if (bothMain && rel.stance !== 'war' && rel.score < CIV_RULES.skirmish.scoreBelow && claimsNear(a, b, CIV_RULES.skirmish.range) && !(rel.skirmishCool > 0)) {
@@ -726,7 +745,9 @@ function diplomacyTick(state, rng, events) {
   }
 
   for (const off of state.civs) {
-    if (off.location !== 'off-island') continue;
+    if (off.location !== 'sky-isle') continue;
+    if (!state.skyIslesOpen || !state.skyIslesOpen[off.skyIsle]) continue;
+    if (state.eraIndex < 3) continue;
     if (off.raidCool > 0) continue;
     /** @type {{ rel: object, other: object }[]} */
     const ready = [];
@@ -768,7 +789,7 @@ function diplomacyTick(state, rng, events) {
  * @param {object} squad
  * @param {object[]} events
  */
-function resolveArrival(state, squad, events) {
+export function resolveArrival(state, squad, events) {
   const from = civById(state, squad.fromId);
   const to = civById(state, squad.toId);
   const rel = relationBetween(state, squad.fromId, squad.toId);
@@ -1089,9 +1110,10 @@ export function bandViolations(state) {
   /** @type {string[]} */
   const out = [];
   const health = CIV_RULES.health;
-  const boot = state.bootPopulation || state.citizens.length;
+  const mainPop = state.citizens.filter((c) => c.skyIsle < 0).length;
+  const boot = state.bootPopulation || mainPop;
   const minPop = Math.max(health.populationFloor, Math.ceil(boot * health.populationMinFraction - 1e-9));
-  if (state.citizens.length < minPop || state.citizens.length > CITIZEN_CAP) out.push('population ' + state.citizens.length);
+  if (mainPop < minPop || mainPop > CITIZEN_CAP) out.push('population ' + mainPop);
   if (state.food < 0 || state.food > 120) out.push('food ' + state.food);
   if (state.faith < 0 || state.faith > 100) out.push('faith ' + state.faith);
   let wars = 0;

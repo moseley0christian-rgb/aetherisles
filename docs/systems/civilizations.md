@@ -13,12 +13,12 @@ Boot builds one shared list, `state.civs`.
 | `reedmark` | Reedmark | `main-island` | `#c4513a` reed | -43, -33 |
 | `goldhollow` | Goldhollow | `main-island` | `#e2b143` sun | 50, 34 |
 | `mossveil` | Mossveil | `main-island` | `#2f8f62` leaf | -36, 42 |
-| `ashen-court` | Ashen Court | `off-island` | `#8d9096` ash | 78, 24 |
-| `stormreach` | Stormreach | `off-island` | `#3d6fbf` wave | -70, 40 |
+| `ashen-court` | Ashen Court | `sky-isle` 0 | `#8d9096` ash | Verdant Reach |
+| `stormreach` | Stormreach | `sky-isle` 1 | `#3d6fbf` wave | Mistveil Crag |
 
-Homes are clamped onto the isle (margin 4) at boot. Each civ stores `claims`, `stock` (food, wood, stone, wealth), `population`, `strength`, and `morale`.
+Main-isle homes are clamped onto the isle (margin 4) at boot. Sky homes follow the isle pose. Each civ stores `claims`, `stock` (food, wood, stone, wealth), `population`, `strength`, and `morale`.
 
-`location` is `main-island` or `off-island` so a later open-world pass can pin an off-island kingdom to a sky isle without a second model.
+`location` is `main-island` or `sky-isle`. Ashen Court and Stormreach start with population 12 and settle when their isle opens.
 
 Island people are bound by roster order: citizen id `n` belongs to main tribe `(n - 1) mod 3`. Each tribe starts with 6 of the 18. The daily walk is still the old calling. A calling does not farm, mine, or fight. Militia squads are the army.
 
@@ -34,8 +34,8 @@ While playing, `civTimer` counts down from `diplomacyInterval` (45s). Each tick:
 - Island tribes with fewer than `expansion.maxClaims` push a new claim `expansion.step` toward the nearest rival, jittered by the society generator.
 - Every pair's score moves by peace drift, border friction when island claims overlap, scarcity when either food is under `foodLow`, prosperity when both foods are at least `foodHigh`, and raid memory while `raids > 0`.
 - Score at or above `alliedAt` becomes `allied`. At or above `tradeAt` becomes `trade`. At or below `warAt`, and only once `elapsed` has passed `warEarliest` and the pair’s `war.cooldown` has expired, becomes `war`, up to `health.maxWars` wars at once.
-- Trade and alliance move `tradeFood` from the richer granary and `tradeWealth` from the richer purse.
-- An off-island kingdom that is not allied or at war builds `raidPressure`. At `raid.pressureAt` it launches one raid, then that kingdom and pair wait `raid.cooldown` seconds.
+- Trade and alliance no longer move stock on the diplomacy tick. Reachable pairs sail boats or airships; see [Trade](trade.md).
+- A sky-isle kingdom that is not allied or at war builds `raidPressure` once its isle is open and airships exist. At `raid.pressureAt` it launches one raid airship, then that kingdom and pair wait `raid.cooldown` seconds.
 - Two island tribes in skirmish range with a low score build `skirmishPressure` and may march, then that pair waits `skirmish.cooldown` seconds.
 
 Wars last `war.duration` seconds, then the score is lifted to at least `truceScore` and the stance leaves `war`. A score that climbs past `warAt + truceGap` during the war ends it early.

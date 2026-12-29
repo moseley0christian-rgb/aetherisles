@@ -6,6 +6,7 @@ import { stepBlooms } from './interact.js';
 import { stepCivs } from './civs.js';
 import { stepDisasters } from './disasters.js';
 import { stepSettlement } from './growth.js';
+import { followSkyResidents, stepSkyBlends, stepTrade, syncSkyUnlocks } from './trade.js';
 import { stepMeteors, stepRain } from './powers.js';
 import { createInitialState } from './state.js';
 
@@ -41,12 +42,14 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
     next = applied.state;
     events.push(...applied.events);
   }
-  const clock = stepClock(next, dt, { population: next.citizens.length, raining: next.rainTime > 0 });
+  const mainPop = next.citizens.filter((c) => c.skyIsle < 0).length;
+  const clock = stepClock(next, dt, { population: mainPop, raining: next.rainTime > 0 });
   next = clock.state;
   for (const ev of clock.events) {
     events.push(ev);
     if (ev.type === 'era') onEra(next, ev.eraIndex);
   }
+  syncSkyUnlocks(next, events);
   for (const command of post) {
     const applied = applyCommand(next, command, dt);
     next = applied.state;
@@ -59,7 +62,9 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   stepCivs(next, dt, events);
   stepDisasters(next, dt, events);
   stepSettlement(next, dt, events);
-  if (next.skyOpen) next.skyBlend = Math.min(1, next.skyBlend + dt / 4.2);
+  stepTrade(next, dt, events);
+  stepSkyBlends(next, dt);
+  followSkyResidents(next);
   sampleSkyHeights(next);
   return { state: next, events };
 }

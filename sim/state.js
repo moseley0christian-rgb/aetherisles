@@ -15,6 +15,7 @@ import {
 import { attachSocieties } from './civs.js';
 import { spawnPopulation } from './citizens.js';
 import { attachSettlement } from './growth.js';
+import { attachTrade } from './trade.js';
 import { createLayout } from './layout.js';
 import { createRng } from './rng.js';
 
@@ -73,6 +74,15 @@ import { createRng } from './rng.js';
  * @property {number} growthTimer
  * @property {number} growthRng
  * @property {number} nextStructureId
+ * @property {boolean[]} skyIslesOpen
+ * @property {number[]} skyIsleBlend
+ * @property {object[]} vessels
+ * @property {object[]} tradeRoutes
+ * @property {number} nextVesselId
+ * @property {number} tradeRng
+ * @property {number} sailTimer
+ * @property {number} coloniesFounded
+ * @property {number} tradeVoyages
  */
 
 /**
@@ -123,6 +133,8 @@ export function createInitialState(seed = CITIZEN_SEED) {
   state.citizenRng = rng.s;
   attachSocieties(state, seed);
   attachSettlement(state, seed);
+  attachTrade(state, seed);
+  if (!state.nextVesselId) state.nextVesselId = 1;
   return state;
 }
 

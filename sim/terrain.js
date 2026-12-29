@@ -1,3 +1,4 @@
+import tradeTable from '../data/trade.json' with { type: 'json' };
 import { clamp, lerp, sstep } from './math.js';
 
 /** Plaza center. Copied from `createWorld` in the prototype. */
@@ -5,6 +6,19 @@ export const PLAZA = { x: 5, z: 7 };
 
 /** Ancestor-tree position. Copied from `createWorld` in the prototype. */
 export const TREE_POS = { x: -11, z: -9 };
+
+/** Owner decision: main isle and sky isles are about 1.5× wider. */
+export const LAND_SCALE = tradeTable.landScale;
+
+/**
+ * Prototype isle radius. The seeded village still uses this rim so seed 90210
+ * keeps the same houses, fields, forest spots, and blooms.
+ * @param {number} theta
+ * @returns {number}
+ */
+export function layoutRadiusAt(theta) {
+  return 92.0 + 6.2 * Math.sin(3 * theta + 0.6) + 3.3 * Math.sin(5 * theta + 1.7) + 2.0 * Math.cos(7 * theta);
+}
 
 /**
  * @param {number} x
@@ -26,7 +40,7 @@ const TREE_H = rawHeight(TREE_POS.x, TREE_POS.z);
  * @returns {number}
  */
 export function radiusAt(theta) {
-  return 92.0 + 6.2 * Math.sin(3 * theta + 0.6) + 3.3 * Math.sin(5 * theta + 1.7) + 2.0 * Math.cos(7 * theta);
+  return layoutRadiusAt(theta) * LAND_SCALE;
 }
 
 /**

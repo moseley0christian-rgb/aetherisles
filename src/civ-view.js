@@ -4,14 +4,14 @@
  */
 import * as THREE from 'three';
 
-const CLAIM_N = 16;
+const CLAIM_N = 24;
 const SQUAD_N = 8;
 const FIGURES = 4;
 const FLAME_N = 18;
 const HAZE_N = 3;
 const CRACK_N = 4;
 const RUBBLE_N = 12;
-const BANNER_N = 8;
+const BANNER_N = 12;
 
 /**
  * @param {{ scene: THREE.Scene, groundHeight: (x: number, z: number) => number }} opts
@@ -120,9 +120,10 @@ export function createCivView({ scene, groundHeight }) {
 
   const color = new THREE.Color();
 
-  function placeBanner(slot, civ, elapsed) {
-    const y = groundHeight(civ.home.x, civ.home.z);
-    slot.group.visible = true;
+  function placeBanner(slot, civ, elapsed, sim) {
+    const isleOpen = civ.location !== 'sky-isle' || !!(sim.skyIslesOpen && sim.skyIslesOpen[civ.skyIsle]);
+    const y = civ.location === 'sky-isle' ? (civ.homeY || 48) : groundHeight(civ.home.x, civ.home.z);
+    slot.group.visible = isleOpen;
     slot.group.position.set(civ.home.x, y, civ.home.z);
     slot.group.rotation.y = elapsed * 0.15 + civ.home.x * 0.01;
     color.set(civ.banner.color);
@@ -145,8 +146,8 @@ export function createCivView({ scene, groundHeight }) {
       for (const claim of civ.claims) {
         if (claimI >= claims.length) break;
         const mesh = claims[claimI++];
-        const y = groundHeight(claim.x, claim.z) + 0.28;
-        mesh.visible = true;
+        const y = (civ.location === 'sky-isle' ? (civ.homeY || 48) : groundHeight(claim.x, claim.z)) + 0.28;
+        mesh.visible = civ.location !== 'sky-isle' || !!(sim.skyIslesOpen && sim.skyIslesOpen[civ.skyIsle]);
         mesh.position.set(claim.x, y, claim.z);
         mesh.scale.setScalar(Math.max(2, claim.radius));
         mesh.material.color.set(civ.banner.color);
@@ -158,7 +159,7 @@ export function createCivView({ scene, groundHeight }) {
     let bannerI = 0;
     for (const civ of civs) {
       if (bannerI >= banners.length) break;
-      placeBanner(banners[bannerI++], civ, elapsed);
+      placeBanner(banners[bannerI++], civ, elapsed, sim);
     }
     for (let i = bannerI; i < banners.length; i++) banners[i].group.visible = false;
 

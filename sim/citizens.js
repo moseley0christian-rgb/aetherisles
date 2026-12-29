@@ -15,7 +15,7 @@ import {
 } from './roles.js';
 import { distToRiver } from './river.js';
 import { prefersRoad, roadAim, roadSpeedScale } from './routes.js';
-import { poseOf, skyClampToIsland, skySurfaceAt } from './sky.js';
+import { isleIsOpen, poseOn, skyClampToIsland, skySurfaceAt } from './sky.js';
 import { PLAZA, clampToIsland, groundHeight } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -301,7 +301,47 @@ function movementObstacles(state) {
   return base.concat(grown.map((b) => ({ x: b.x, z: b.z, r: b.radius || 2.15 })));
 }
 
+/**
+ * Sky residents wander their own isle. They do not use main-isle roads.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @param {number} dt
+ */
+function updateSkyAI(state, rng, c, dt) {
+  if (!isleIsOpen(state, c.skyIsle)) return;
+  const pose = poseOn(c.skyIsle, state);
+  if (!pose) return;
+  const dist = Math.hypot(c.tx - c.x, c.tz - c.z);
+  if (dist > 0.42) {
+    const step = Math.min(dist, c.speed * dt);
+    const nx = c.x + ((c.tx - c.x) / dist) * step;
+    const nz = c.z + ((c.tz - c.z) / dist) * step;
+    const q = skyClampToIsland(c.skyIsle, nx, nz, 1.8, pose);
+    c.x = q.x;
+    c.z = q.z;
+    c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
+    c.targetHeading = Math.atan2(c.tx - c.x, c.tz - c.z);
+    c.moving = true;
+  } else {
+    c.wait -= dt;
+    if (c.wait <= 0) {
+      const ang = rngNext(rng) * TAU;
+      const rad = 2 + rngNext(rng) * 8;
+      const q = skyClampToIsland(c.skyIsle, c.home.x + Math.cos(ang) * rad, c.home.z + Math.sin(ang) * rad, 2.0, pose);
+      c.tx = q.x;
+      c.tz = q.z;
+      c.wait = 4 + rngNext(rng) * 6;
+    }
+  }
+  c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
+}
+
 function updateAI(state, rng, c, dt, phase) {
+  if (c.skyIsle >= 0) {
+    updateSkyAI(state, rng, c, dt);
+    return;
+  }
   const wanted = phase === 'sleep' ? 'sleep' : phase === 'leisure' ? 'leisure' : (c.role || 'Forager');
   if (c.routine !== wanted) pickTarget(state, rng, c, phase);
   const infoNow = ROLE_INFO[c.role] || ROLE_INFO.Forager;
@@ -398,7 +438,7 @@ export function movePlayer(state, c, dirX, dirZ, dt, speed = MOVE_SPEED) {
   const nx = c.x + dirX * speed * dt;
   const nz = c.z + dirZ * speed * dt;
   if (c.skyIsle >= 0) {
-    const pose = poseOf(c.skyIsle, state.skyBlend, state.elapsed);
+    const pose = poseOn(c.skyIsle, state);
     if (!pose) return false;
     const q = skyClampToIsland(c.skyIsle, nx, nz, 1.8, pose);
     c.x = q.x;
@@ -521,7 +561,7 @@ function present(c, dt) {
 export function sampleSkyHeights(state) {
   for (const c of state.citizens) {
     if (c.skyIsle < 0) continue;
-    const pose = poseOf(c.skyIsle, state.skyBlend, state.elapsed);
+    const pose = poseOn(c.skyIsle, state);
     if (!pose) continue;
     c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
   }
@@ -542,8 +582,9 @@ export function stepCitizens(state, dt, events) {
   }
   state.spawnTimer -= dt;
   const cap = targetPopulation(state.eraIndex);
+  const mainCount = state.citizens.filter((c) => c.skyIsle < 0).length;
   const canGrow = state.phase === 'playing' && state.food > 18;
-  if (canGrow && state.citizens.length < cap && state.spawnTimer <= 0) {
+  if (canGrow && mainCount < cap && state.spawnTimer <= 0) {
     const c = makeCitizen(state, rng, {
       near: {
         x: PLAZA.x + (rngNext(rng) - 0.5) * 10,
@@ -562,7 +603,7 @@ export function stepCitizens(state, dt, events) {
       eraName: ERAS[state.eraIndex].name,
     });
   }
-  if (state.citizens.length >= cap && state.spawnTimer < 0) state.spawnTimer = 0;
+  if (mainCount >= cap && state.spawnTimer < 0) state.spawnTimer = 0;
   for (const c of state.citizens) present(c, dt);
   state.citizenRng = rng.s;
 }

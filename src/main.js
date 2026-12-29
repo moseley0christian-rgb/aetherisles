@@ -4,12 +4,14 @@ import { createAudio } from 'aura-kit/media.js';
 import { createWorld } from './world.js';
 import { createCitizens } from './citizens.js';
 import { createCivView } from './civ-view.js';
+import { createTradeView } from './trade-view.js';
 import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
 import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
 import { METEOR_DELAY, gainProgress, powerRadius } from '../sim/powers.js';
-import { skyPoses } from '../sim/sky.js';
+import { skyPosesFromBlends } from '../sim/sky.js';
+import { TRADE_RULES } from '../sim/trade.js';
 import { createInitialState } from '../sim/state.js';
 import { stepHost, stepSim } from '../sim/step.js';
 
@@ -34,6 +36,7 @@ const world = createWorld({ scene, renderer, phone: touchDevice });
 world.refreshEra(0);
 const citizens = createCitizens({ scene });
 const civView = createCivView({ scene, groundHeight: world.groundHeight });
+const tradeView = createTradeView({ scene });
 const fx = createFX({ scene, camera, world, phone: touchDevice });
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
@@ -650,7 +653,8 @@ function readFrameCommands(frameDt) {
     cam.god.focus.z += (rzD * mx + fzD * my) * sp * frameDt;
     if (sim.skyOpen) {
       const fx0 = cam.god.focus.x, fz0 = cam.god.focus.z, rr = Math.hypot(fx0, fz0);
-      if (rr > 112) { cam.god.focus.x = (fx0 / rr) * 112; cam.god.focus.z = (fz0 / rr) * 112; }
+      const clampR = TRADE_RULES.godFocusClamp;
+      if (rr > clampR) { cam.god.focus.x = (fx0 / rr) * clampR; cam.god.focus.z = (fz0 / rr) * clampR; }
     } else {
       const q = world.clampToIsland(cam.god.focus.x, cam.god.focus.z, 5);
       cam.god.focus.x = q.x; cam.god.focus.z = q.z;
@@ -683,7 +687,8 @@ function updateHud() {
   if (ui.clockChip.__phase !== ci.phase) { ui.clockChip.__phase = ci.phase; ui.clockChip.dataset.phase = ci.phase; }
   setText(ui.dayText, 'Day ' + sim.day);
   if (ui.skyPill.__open !== sim.skyOpen) { ui.skyPill.__open = sim.skyOpen; ui.skyPill.classList.toggle('open', sim.skyOpen); }
-  setText(ui.skyText, sim.skyOpen ? 'Sky Open · ' + sim.skyShrineCount + '/' + world.islands.length : 'Sky Dormant');
+  const openCount = (sim.skyIslesOpen || []).filter(Boolean).length;
+  setText(ui.skyText, sim.skyOpen ? 'Sky Open · ' + openCount + '/' + world.islands.length + ' · shrines ' + sim.skyShrineCount + '/' + world.islands.length : 'Sky Dormant');
   const c = selectedCitizen();
   if (ui.card.__show !== !!c) { ui.card.__show = !!c; ui.card.classList.toggle('show', !!c); }
   if (c) {
@@ -702,7 +707,7 @@ function updateHud() {
       } else {
         const sp = world.sites.skyport, dSp = Math.hypot(c.x - sp.x, c.z - sp.z);
         if (sim.carried > 0) statusText = 'Carrying ' + sim.carried + ' spirit bloom' + (sim.carried > 1 ? 's' : '') + ' — offer them at the altar';
-        else if (dSp <= 5.2) statusText = sim.skyOpen ? 'At the Skyport — Interact to ascend the skyway' : 'At the sleeping Skyport — it awakens in the Bronze Age';
+        else if (dSp <= 5.2) statusText = !sim.skyOpen ? 'At the sleeping Skyport — it awakens in the Bronze Age' : (sim.eraIndex >= 3 ? 'At the Skyport — Interact to ascend the skyway' : 'At the Skyport — airships arrive in the Iron Age');
         else statusText = 'Living your life — you hold the reins';
       }
     } else statusText = c.status;
@@ -771,7 +776,10 @@ function presentWorld(frameDt) {
     camera,
     skyOpen: sim.skyOpen,
     skyBlend: sim.skyBlend,
-    skyPoses: skyPoses(sim.skyBlend, sim.elapsed),
+    skyPoses: skyPosesFromBlends(sim.skyIsleBlend, sim.elapsed),
+    skyIslesOpen: sim.skyIslesOpen,
+    vessels: sim.vessels,
+    tradeRoutes: sim.tradeRoutes,
     blooms: sim.blooms,
     structures: sim.structures,
     eraIndex: sim.eraIndex,
@@ -782,6 +790,7 @@ function presentWorld(frameDt) {
   });
   citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
   civView.present(sim, sim.elapsed);
+  tradeView.present(sim);
   fx.presentMeteors(sim.pendingMeteors.map((m) => ({ x: m.x, z: m.z, u: 1 - m.remaining / METEOR_DELAY })));
   fx.update(frameDt, sim.elapsed, {
     night: world.env.night,

@@ -1,0 +1,32 @@
+{
+  "_comment": "Issue #16. Unlock ages and the 1.5 land scale are owner decisions from 28 Dec 2026. Vessel cost, capacity, sail frequency, speed, and colony founding numbers are temporary placeholders until playtesting.",
+  "landScale": 1.5,
+  "godFocusClamp": 168,
+  "boatUnlockEra": 1,
+  "airshipUnlockEra": 3,
+  "isleUnlockEras": [2, 3, 4, 5],
+  "boat": {
+    "buildCost": { "food": 8, "wood": 10, "stone": 2, "wealth": 4 },
+    "capacity": 8,
+    "speed": 6,
+    "_ownerDecision": "[OWNER DECISION] Boat build cost, cargo capacity, and sail speed. Temporary placeholders for playtesting."
+  },
+  "airship": {
+    "buildCost": { "food": 10, "wood": 8, "stone": 6, "wealth": 8 },
+    "capacity": 6,
+    "speed": 7.5,
+    "_ownerDecision": "[OWNER DECISION] Airship build cost, cargo capacity, and sail speed. Temporary placeholders for playtesting."
+  },
+  "sailInterval": 45,
+  "sailInterval_ownerDecision": "[OWNER DECISION] Seconds between trade sailings. Temporary placeholder; matches the existing diplomacy interval only as a stand-in.",
+  "coinPerGood": 1,
+  "coinPerGood_ownerDecision": "[OWNER DECISION] Coin paid per unit of food, wood, or stone. Temporary placeholder so settlement can use each civ's wealth stock.",
+  "colony": {
+    "population": 6,
+    "buildCost": { "food": 12, "wood": 8, "stone": 6, "wealth": 6 },
+    "stock": { "food": 18, "wood": 10, "stone": 8, "wealth": 6 },
+    "_ownerDecision": "[OWNER DECISION] Colony starting population, founding cost, and starting stock. Temporary placeholders for playtesting."
+  },
+  "maxVessels": 8,
+  "maxVessels_ownerDecision": "[OWNER DECISION] Cap on vessels in flight at once. Temporary placeholder so a phone can keep drawing the routes."
+}

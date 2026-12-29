@@ -14,7 +14,7 @@ const GLOW_COLORS = ['#7ee8c8', '#ffe0a0', '#5ecfc4', '#b7f0d0', '#f0c56a'].map(
 
 /** Meshes only. Positions, roles, and wandering live on the sim citizen records. */
 export function createCitizens({ scene }) {
-  const CAP = CITIZEN_CAP;
+  const CAP = CITIZEN_CAP + 64;
   const dummy = new THREE.Object3D();
   const qYaw = new THREE.Quaternion();
   const qSwing = new THREE.Quaternion();
