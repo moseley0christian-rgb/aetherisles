@@ -25,3 +25,7 @@ Thumbs.db
 .idea/
 *.sublime-workspace
 *.sublime-project
+
+# Python generator cache
+__pycache__/
+*.pyc
