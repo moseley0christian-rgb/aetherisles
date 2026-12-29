@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   CARRY_MAX,
   CITIZEN_SEED,
+  AGE_PACE,
   DAY_LENGTH,
   ERAS,
   FIXED_DT,
@@ -46,6 +47,13 @@ describe('prototype constants', () => {
       'Renaissance', 'Industrial', 'Sky Mastery', 'Modern', 'Future',
     ]);
     assert.deepEqual(ERAS.map((era) => era.need), [5.2, 6.4, 7.8, 9.2, 10.6, 12, 13.6, 15.4, 17.4, 19.6, 24]);
+    assert.equal(AGE_PACE.targetSecondsPerAge, DAY_LENGTH);
+    assert.equal(AGE_PACE.faithBase, 0.0075);
+    assert.equal(AGE_PACE.faithGain, 0.0065);
+    assert.equal(AGE_PACE.referenceFaith, 56);
+    assert.equal(AGE_PACE.skyOpenMultiplier, 1.12);
+    assert.equal(AGE_PACE.foodLow, 16);
+    assert.equal(AGE_PACE.foodLowMultiplier, 0.5);
     assert.equal(ERAS[2].name, 'Bronze');
     assert.deepEqual(BASELINE_POWER_LIST, ['bless', 'harvest', 'meteor', 'rain']);
     assert.deepEqual(POWER_LIST.slice(0, 4), ['bless', 'harvest', 'meteor', 'rain']);

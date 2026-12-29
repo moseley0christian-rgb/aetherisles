@@ -4,6 +4,7 @@
  * browser and Node read the same files with no build. `FIXED_DT` stays the
  * exact `1/60` fraction named in the architecture audit.
  */
+import ages from '../data/ages.json' with { type: 'json' };
 import constants from '../data/constants.json' with { type: 'json' };
 import eras from '../data/eras.json' with { type: 'json' };
 import powers from '../data/powers.json' with { type: 'json' };
@@ -57,6 +58,23 @@ export const SPEED_LIST = constants.speeds;
  * @type {ReadonlyArray<{ name: string, sub: string, need: number }>}
  */
 export const ERAS = eras;
+
+/**
+ * Hands-off age pace and the faith, sky, and food modifiers that speed or slow it.
+ * `targetSecondsPerAge` is one in-game day (`DAY_LENGTH`). Faith coefficients
+ * and the sky and food multipliers are the prototype observations; the clock
+ * now scales them so a quiet world fills each age's `need` in about one day.
+ * @type {Readonly<{
+ *   targetSecondsPerAge: number,
+ *   faithBase: number,
+ *   faithGain: number,
+ *   referenceFaith: number,
+ *   skyOpenMultiplier: number,
+ *   foodLow: number,
+ *   foodLowMultiplier: number
+ * }>}
+ */
+export const AGE_PACE = ages;
 
 /** Every god power, baseline first. */
 export const POWER_LIST = powers.order;
