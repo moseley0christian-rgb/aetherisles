@@ -17,7 +17,7 @@ function glowTexture() {
   const t = new THREE.CanvasTexture(c); return t;
 }
 
-export function createFX({ scene, camera, world, phone = false }) {
+export function createFX({ scene, camera, world, phone = false, particleScale = 1 }) {
   const glow = glowTexture();
   const PAL = {
     gold: ['#ffe2a1', '#ffd070', '#fff2cc', '#ffbf5a'].map(col),
@@ -32,7 +32,7 @@ export function createFX({ scene, camera, world, phone = false }) {
     blight: ['#6d5a86', '#2a2036', '#b9a4d4', '#1b1424'].map(col),
   };
   // ---------------------------------------------------------------- particle pool
-  const CAP = phone ? 620 : 900;
+  const CAP = Math.round((phone ? 620 : 900) * Math.max(0.4, particleScale));
   const pos = new Float32Array(CAP * 3), colr = new Float32Array(CAP * 3);
   for (let i = 0; i < CAP; i++) pos[i * 3 + 1] = -999;
   const pGeo = new THREE.BufferGeometry();

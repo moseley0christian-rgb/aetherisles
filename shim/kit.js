@@ -22,6 +22,7 @@ export function createScene(options = {}) {
     d.position.set(6, 12, 8);
     scene.add(d);
   }
+  let draw = function () { renderer.render(scene, camera); };
   function resize() {
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
@@ -43,7 +44,7 @@ export function createScene(options = {}) {
       try { fn(dt, now); } catch (err) { console.error(err); }
     }
     if (callbacks.length) {
-      try { renderer.render(scene, camera); } catch (err) { console.error(err); }
+      try { draw(); } catch (err) { console.error(err); }
     }
     if (activeInput) activeInput.endFrame();
   }
@@ -61,6 +62,7 @@ export function createScene(options = {}) {
       callbacks.push(fn);
       return function () { const i = callbacks.indexOf(fn); if (i >= 0) callbacks.splice(i, 1); };
     },
+    setRender: function (fn) { if (typeof fn === 'function') draw = fn; },
     resize: resize
   };
 }

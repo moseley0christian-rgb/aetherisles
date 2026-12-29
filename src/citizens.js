@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import civTable from '../data/civs.json' with { type: 'json' };
 import { CITIZEN_CAP } from '../sim/citizens.js';
 import { ROLE_INFO } from '../sim/roles.js';
 
@@ -11,19 +12,23 @@ const BODY_COLORS = ['#2a93ad', '#3784c7', '#2fb8a4', '#6b74d8', '#2776a2', '#43
 const SKIN_COLORS = ['#8fe9e2', '#a5dcff', '#b7f3d9', '#c5d7ff', '#7fdfd0', '#d4e8ff'].map(col);
 const CLOAK_COLORS = ['#3f8f57', '#c39b4a', '#4f72a8', '#7c5fae', '#3f8f86', '#b4644b', '#6aa35a'].map(col);
 const GLOW_COLORS = ['#7ee8c8', '#ffe0a0', '#5ecfc4', '#b7f0d0', '#f0c56a'].map(col);
+const TRIBE = {};
+for (const tribe of civTable.tribes || []) TRIBE[tribe.id] = col(tribe.banner.color);
 
 /** Meshes only. Positions, roles, and wandering live on the sim citizen records. */
-export function createCitizens({ scene }) {
+export function createCitizens({ scene, detail = true }) {
   const CAP = CITIZEN_CAP + 64;
   const dummy = new THREE.Object3D();
   const qYaw = new THREE.Quaternion();
   const qSwing = new THREE.Quaternion();
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
   const X_AXIS = new THREE.Vector3(1, 0, 0);
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.02 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5, metalness: 0.02 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52, metalness: 0.04 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.46, metalness: 0.02 });
   const cloakMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
   const legMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0 });
+  const sashMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.04 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.02 });
   const markMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfff3c8, toneMapped: false });
   function makeMesh(geo, mat, cap, cast) {
@@ -31,13 +36,17 @@ export function createCitizens({ scene }) {
     m.frustumCulled = false; m.castShadow = !!cast; m.receiveShadow = false; m.count = cap;
     scene.add(m); return m;
   }
-  const bodyMesh = makeMesh(new THREE.CylinderGeometry(0.17, 0.25, 0.95, 7), bodyMat, CAP, true);
-  const headMesh = makeMesh(new THREE.SphereGeometry(1, 10, 8), headMat, CAP, true);
-  const cloakMesh = makeMesh(new THREE.ConeGeometry(1, 1, 7, 1, true), cloakMat, CAP, true);
-  const legMesh = makeMesh(new THREE.CylinderGeometry(0.06, 0.05, 0.62, 5), legMat, CAP * 2, false);
+  const bodyMesh = makeMesh(new THREE.CylinderGeometry(0.16, 0.22, 0.72, 8), bodyMat, CAP, true);
+  const hipMesh = makeMesh(new THREE.CylinderGeometry(0.2, 0.18, 0.22, 8), bodyMat, CAP, true);
+  const headMesh = makeMesh(new THREE.SphereGeometry(1, 12, 10), headMat, CAP, true);
+  const hairMesh = makeMesh(new THREE.SphereGeometry(1, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), hairMat, CAP, false);
+  const cloakMesh = makeMesh(new THREE.ConeGeometry(1, 1, 8, 1, true), cloakMat, CAP, true);
+  const sashMesh = makeMesh(new THREE.TorusGeometry(0.2, 0.035, 5, 12), sashMat, CAP, false);
+  const armMesh = makeMesh(new THREE.CylinderGeometry(0.045, 0.04, 0.46, 5), bodyMat, CAP * 2, false);
+  const legMesh = makeMesh(new THREE.CylinderGeometry(0.055, 0.045, 0.58, 5), legMat, CAP * 2, false);
   const markMesh = makeMesh(new THREE.OctahedronGeometry(1, 0), markMat, CAP, false);
   const eyeMesh = makeMesh(new THREE.SphereGeometry(1, 6, 5), eyeMat, CAP * 2, false);
-  [bodyMesh, headMesh, cloakMesh, legMesh, markMesh, eyeMesh].forEach((m) => { m.count = 0; });
+  [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh].forEach((m) => { m.count = 0; });
 
   const selMat = new THREE.MeshBasicMaterial({ color: 0xffd681, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const selRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 6, 30), selMat);
@@ -49,6 +58,8 @@ export function createCitizens({ scene }) {
 
   const tmpCloak = new THREE.Color();
   const tmpLeg = new THREE.Color();
+  const tmpHair = new THREE.Color();
+  const tmpSash = new THREE.Color();
   /**
    * @param {number} elapsed
    * @param {readonly object[]} list
@@ -60,32 +71,49 @@ export function createCitizens({ scene }) {
     const sel = selected || null;
     for (let i = 0; i < n; i++) {
       const c = citizens[i];
-      const bob = c.moving ? Math.abs(Math.sin(c.phase)) * 0.05 : Math.sin(elapsed * 1.7 + c.seed) * 0.022;
-      const lean = c.moving ? 0.075 : 0;
+      const walking = !!c.moving;
+      const working = !walking && c.routine && c.routine !== 'sleep' && c.routine !== 'leisure' && c.state !== 'player';
+      const sleeping = !walking && c.routine === 'sleep';
+      const bob = walking ? Math.abs(Math.sin(c.phase)) * 0.055 : sleeping ? -0.04 : Math.sin(elapsed * 1.7 + c.seed) * 0.022;
+      const lean = walking ? 0.08 : working ? 0.12 : 0;
       const y = c.y, h = c.heading;
       const sinH = Math.sin(h), cosH = Math.cos(h);
-      const bodyY = y + 0.96 + bob;
-      dummy.position.set(c.x, bodyY, c.z);
-      dummy.rotation.set(lean, h, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      dummy.position.set(c.x, y + 1.02 + bob, c.z);
+      dummy.rotation.set(lean, h, 0); dummy.scale.set(1, sleeping ? 0.92 : 1, 1); dummy.updateMatrix();
       bodyMesh.setMatrixAt(i, dummy.matrix);
-      const idleLook = c.moving ? 0 : Math.sin(elapsed * 0.7 + c.seed * 2) * 0.3;
+      dummy.position.set(c.x, y + 0.62 + bob, c.z);
+      dummy.rotation.set(lean * 0.4, h, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      hipMesh.setMatrixAt(i, dummy.matrix);
+      const idleLook = walking ? 0 : Math.sin(elapsed * 0.7 + c.seed * 2) * 0.3;
       const hrot = h + idleLook;
-      dummy.position.set(c.x, y + 1.6 + bob * 1.1, c.z);
-      dummy.rotation.set(Math.sin(elapsed * 0.9 + c.seed) * 0.04, hrot, 0); dummy.scale.set(0.218, 0.24, 0.218); dummy.updateMatrix();
+      dummy.position.set(c.x, y + 1.58 + bob * 1.1, c.z);
+      dummy.rotation.set(Math.sin(elapsed * 0.9 + c.seed) * 0.04, hrot, 0); dummy.scale.set(0.22, 0.24, 0.22); dummy.updateMatrix();
       headMesh.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(c.x, y + 0.82 + bob, c.z);
-      dummy.rotation.set(lean, h, 0); dummy.scale.set(0.36, 0.5, 0.36); dummy.updateMatrix();
+      dummy.position.set(c.x, y + 1.68 + bob * 1.1, c.z);
+      dummy.rotation.set(0.1, hrot, 0); dummy.scale.set(0.23, 0.16, 0.23); dummy.updateMatrix();
+      hairMesh.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(c.x, y + 0.86 + bob, c.z);
+      dummy.rotation.set(lean, h, 0); dummy.scale.set(0.38, 0.52, 0.38); dummy.updateMatrix();
       cloakMesh.setMatrixAt(i, dummy.matrix);
+      dummy.position.set(c.x, y + 0.78 + bob, c.z);
+      dummy.rotation.set(Math.PI / 2, h, 0); dummy.scale.set(1, 1, 1); dummy.updateMatrix();
+      sashMesh.setMatrixAt(i, dummy.matrix);
       for (let s = 0; s < 2; s++) {
         const side = s === 0 ? -1 : 1;
-        const swing = c.moving ? Math.sin(c.phase + (s === 0 ? 0 : Math.PI)) * 0.62 : 0.06 * side;
+        const swing = walking ? Math.sin(c.phase + (s === 0 ? 0 : Math.PI)) * 0.62 : working ? Math.sin(elapsed * 6 + c.seed + s) * 0.45 : 0.06 * side;
         qYaw.setFromAxisAngle(Y_AXIS, h);
         qSwing.setFromAxisAngle(X_AXIS, swing);
         dummy.quaternion.copy(qYaw).multiply(qSwing);
-        const lift = c.moving ? Math.max(0, Math.sin(c.phase + (s === 0 ? 0 : Math.PI))) * 0.035 : 0;
-        dummy.position.set(c.x + cosH * 0.1 * side, y + 0.34 + lift, c.z - sinH * 0.1 * side);
+        const lift = walking ? Math.max(0, Math.sin(c.phase + (s === 0 ? 0 : Math.PI))) * 0.035 : 0;
+        dummy.position.set(c.x + cosH * 0.1 * side, y + 0.32 + lift, c.z - sinH * 0.1 * side);
         dummy.scale.set(1, 1, 1); dummy.updateMatrix();
         legMesh.setMatrixAt(i * 2 + s, dummy.matrix);
+        const armSwing = walking ? Math.sin(c.phase + (s === 0 ? Math.PI : 0)) * 0.7 : working ? -0.8 + Math.sin(elapsed * 7 + s) * 0.35 : 0.12 * side;
+        qSwing.setFromAxisAngle(X_AXIS, armSwing);
+        dummy.quaternion.copy(qYaw).multiply(qSwing);
+        dummy.position.set(c.x + cosH * 0.22 * side + sinH * 0.02, y + 1.12 + bob, c.z - sinH * 0.22 * side + cosH * 0.02);
+        dummy.updateMatrix();
+        armMesh.setMatrixAt(i * 2 + s, dummy.matrix);
       }
       const pulse = 1 + 0.16 * Math.sin(elapsed * 3.4 + c.seed);
       dummy.quaternion.identity();
@@ -95,20 +123,31 @@ export function createCitizens({ scene }) {
       for (let s = 0; s < 2; s++) {
         const side = s === 0 ? -1 : 1;
         const lx = 0.08 * side, lz = 0.196, ly = 0.64;
-        dummy.position.set(c.x + cosH * lx + sinH * lz, y + 0.98 + ly + bob * 1.1, c.z - sinH * lx + cosH * lz);
+        dummy.position.set(c.x + cosH * lx + sinH * lz, y + 0.96 + ly + bob * 1.1, c.z - sinH * lx + cosH * lz);
         dummy.rotation.set(0, hrot, 0); dummy.scale.setScalar(0.034); dummy.updateMatrix();
         eyeMesh.setMatrixAt(i * 2 + s, dummy.matrix);
       }
       const bc = BODY_COLORS[c.bodyIdx], hc = SKIN_COLORS[c.skinIdx], cc = CLOAK_COLORS[c.cloakIdx], gc = GLOW_COLORS[c.glowIdx];
       const tint = ROLE_TINTS[c.role];
       tmpCloak.copy(cc);
-      if (tint) tmpCloak.lerp(tint, 0.6);
-      bodyMesh.setColorAt(i, bc); headMesh.setColorAt(i, hc); cloakMesh.setColorAt(i, tmpCloak); markMesh.setColorAt(i, gc);
+      if (tint) tmpCloak.lerp(tint, 0.45);
+      const tribe = c.civId && TRIBE[c.civId] ? TRIBE[c.civId] : tmpCloak;
+      tmpSash.copy(tribe);
+      tmpCloak.lerp(tribe, 0.38);
+      tmpHair.copy(hc).multiplyScalar(0.55).lerp(tribe, 0.2);
+      bodyMesh.setColorAt(i, bc); hipMesh.setColorAt(i, bc); headMesh.setColorAt(i, hc);
+      hairMesh.setColorAt(i, tmpHair); cloakMesh.setColorAt(i, tmpCloak); sashMesh.setColorAt(i, tmpSash);
+      markMesh.setColorAt(i, gc);
       legMesh.setColorAt(i * 2, tmpLeg.copy(bc).multiplyScalar(0.5)); legMesh.setColorAt(i * 2 + 1, tmpLeg.copy(bc).multiplyScalar(0.5));
+      armMesh.setColorAt(i * 2, bc); armMesh.setColorAt(i * 2 + 1, bc);
     }
-    bodyMesh.count = headMesh.count = cloakMesh.count = markMesh.count = n;
-    legMesh.count = eyeMesh.count = n * 2;
-    for (const m of [bodyMesh, headMesh, cloakMesh, legMesh, markMesh, eyeMesh]) {
+    bodyMesh.count = hipMesh.count = headMesh.count = hairMesh.count = cloakMesh.count = sashMesh.count = markMesh.count = n;
+    legMesh.count = armMesh.count = eyeMesh.count = n * 2;
+    if (!detail) {
+      hairMesh.count = 0;
+      armMesh.count = 0;
+    }
+    for (const m of [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh]) {
       m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
     if (sel && citizens.includes(sel)) {
@@ -119,7 +158,7 @@ export function createCitizens({ scene }) {
       selRing.position.set(sel.x, sel.y + 0.16, sel.z);
       const pulse = 1 + 0.08 * Math.sin(elapsed * 4.2);
       selRing.scale.setScalar(mine ? 1.15 * pulse : pulse);
-      selMarker.position.set(sel.x, sel.y + 2.45 + Math.sin(elapsed * 2.6) * 0.09, sel.z);
+      selMarker.position.set(sel.x, sel.y + 2.55 + Math.sin(elapsed * 2.6) * 0.09, sel.z);
       selMarker.rotation.y = elapsed * 1.8;
       selLight.position.set(sel.x, sel.y + 1.8, sel.z);
       selLight.color.setHex(color); selLight.intensity = 5.5 + Math.sin(elapsed * 3.1) * 1.2;

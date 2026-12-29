@@ -30,9 +30,9 @@ function mistTexture() {
 }
 
 /**
- * @param {{ scene: THREE.Scene, phone?: boolean, blocked?: (x: number, z: number) => boolean }} opts
+ * @param {{ scene: THREE.Scene, phone?: boolean, foliage?: number, blocked?: (x: number, z: number) => boolean }} opts
  */
-export function createJungle({ scene, phone = false, blocked }) {
+export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
   const rng = mulberry32(LUSH_SEED);
   const dummy = new THREE.Object3D();
   const col = (hex) => new THREE.Color(hex);
@@ -80,13 +80,17 @@ export function createJungle({ scene, phone = false, blocked }) {
   const duskMist = col('#f0ddb8');
   const nightMist = col('#1c4a48');
 
-  const reedN = phone ? 80 : 130;
-  const fernN = phone ? 60 : 100;
-  const mossN = phone ? 20 : 32;
-  const shroomN = phone ? 24 : 40;
-  const glowFernN = phone ? 32 : 52;
-  const pipN = phone ? 36 : 56;
-  const hazeN = phone ? 8 : 10;
+  const dens = Math.max(0.35, foliage);
+  const reedN = Math.round((phone ? 90 : 160) * dens);
+  const fernN = Math.round((phone ? 80 : 140) * dens);
+  const mossN = Math.round((phone ? 24 : 40) * dens);
+  const shroomN = Math.round((phone ? 32 : 56) * dens);
+  const glowFernN = Math.round((phone ? 40 : 72) * dens);
+  const pipN = Math.round((phone ? 42 : 70) * dens);
+  const hazeN = Math.round((phone ? 8 : 12) * Math.max(0.5, dens));
+  const bushN = Math.round((phone ? 36 : 70) * dens);
+  const bloomN = Math.round((phone ? 28 : 54) * dens);
+  const vineN = Math.round((phone ? 18 : 36) * dens);
 
   const reedTints = ['#1b7344', '#125e48', '#2c8a50', '#0e5854', '#3a8648', '#1a6e58'].map(col);
   const fernTints = ['#1f7a42', '#14684e', '#348a48', '#0f6158', '#4a9444', '#1d7460'].map(col);
@@ -267,6 +271,68 @@ export function createJungle({ scene, phone = false, blocked }) {
     scene.add(shore);
   }
 
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
+  const bushMesh = addInstanced(new THREE.IcosahedronGeometry(1, 0), bushMat, bushN);
+  const bushTints = ['#1f7a42', '#14684e', '#2f8a48', '#0f6158', '#3d8a40'].map(col);
+  let bi = 0;
+  let bushTries = 0;
+  while (bi < bushN && bushTries < 1800) {
+    bushTries++;
+    const a = rng() * TAU;
+    const r = 10 + Math.sqrt(rng()) * 78;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (!onIsle(x, z, 2.6) || distToRiver(x, z) < 2.2 || deny(x, z)) continue;
+    const s = 0.45 + rng() * 0.7;
+    setInst(bushMesh, bi, x, groundHeight(x, z) + s * 0.38, z, s * 1.15, s * 0.72, s * 1.05, rng() * TAU);
+    bushMesh.setColorAt(bi, bushTints[bi % bushTints.length]);
+    bi++;
+  }
+  bushMesh.count = bi;
+  finish(bushMesh);
+
+  const bloomStem = addInstanced(new THREE.CylinderGeometry(0.03, 0.045, 1, 5), stemMat, bloomN);
+  const bloomPetal = addInstanced(new THREE.SphereGeometry(1, 7, 5), new THREE.MeshStandardMaterial({
+    color: 0xe8fff4, emissive: 0x3dcaa0, emissiveIntensity: 0.08, roughness: 0.35,
+  }), bloomN);
+  const petalMat = bloomPetal.material;
+  let bfi = 0;
+  let bloomTries = 0;
+  while (bfi < bloomN && bloomTries < 1600) {
+    bloomTries++;
+    const a = rng() * TAU;
+    const r = 8 + Math.sqrt(rng()) * 76;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.4 || deny(x, z)) continue;
+    const y = groundHeight(x, z);
+    const h = 0.38 + rng() * 0.4;
+    setInst(bloomStem, bfi, x, y + h * 0.5, z, 1, h, 1);
+    setInst(bloomPetal, bfi, x, y + h * 0.95, z, 0.16 + rng() * 0.1, 0.1, 0.16 + rng() * 0.1);
+    bfi++;
+  }
+  bloomStem.count = bloomPetal.count = bfi;
+  finish(bloomStem);
+  finish(bloomPetal);
+
+  const vineMat = new THREE.MeshStandardMaterial({ color: 0x2f7a60, roughness: 0.9 });
+  const vineMesh = addInstanced(new THREE.CylinderGeometry(0.035, 0.02, 1, 4), vineMat, vineN);
+  let vi = 0;
+  let vineTries = 0;
+  while (vi < vineN && vineTries < 900) {
+    vineTries++;
+    const a = rng() * TAU;
+    const edge = radiusAt(a) - 2.4 - rng() * 3.2;
+    const x = Math.cos(a) * edge;
+    const z = Math.sin(a) * edge;
+    if (deny(x, z)) continue;
+    const len = 2.4 + rng() * 4.8;
+    setInst(vineMesh, vi, x, groundHeight(x, z) - len * 0.35, z, 1, len, 1, rng() * TAU, 0.15, 0.1);
+    vi++;
+  }
+  vineMesh.count = vi;
+  finish(vineMesh);
+
   const hazeMesh = addInstanced(new THREE.PlaneGeometry(1, 1), hazeMat, hazeN);
   let hi = 0;
   const step = Math.max(8, Math.floor((RIVER_LINE.length - 8) / hazeN));
@@ -292,6 +358,8 @@ export function createJungle({ scene, phone = false, blocked }) {
     capTeal.emissiveIntensity = (0.05 + bio * 0.96) * pulseB;
     glowFernMat.emissiveIntensity = (0.04 + bio * 0.88) * pulse;
     pipMat.emissiveIntensity = (0.04 + bio * 1.05) * pulseB;
+    petalMat.emissiveIntensity = (0.05 + bio * 1.15) * pulse;
+    petalMat.color.setRGB(0.55 + bio * 0.4, 0.85 + bio * 0.12, 0.7 + bio * 0.2);
     shoreMat.emissiveIntensity = bio * 0.8;
     shoreMat.opacity = 0.08 + bio * 0.5;
     hazeMat.color.copy(dayMist).lerp(duskMist, clamp(dusk, 0, 1)).lerp(nightMist, clamp(night, 0, 1));
