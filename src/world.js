@@ -15,6 +15,7 @@ import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } fro
 import { createJungle } from './jungle.js';
 import { makeCanopyTexture, makeGroundTexture, mistSprite } from './look.js';
 import { scaledCount } from './quality.js';
+import { applyMaps, cloneModel, finishParts, instancedFromGltf, setParts } from './art-kit.js';
 
 const TAU = Math.PI * 2;
 const col = (hex) => new THREE.Color(hex);
@@ -106,7 +107,7 @@ function makeCloudTexture() {
   });
 }
 
-export function createWorld({ scene, renderer, phone = false, quality = null }) {
+export function createWorld({ scene, renderer, phone = false, quality = null, art = null }) {
   const q = quality || { foliage: phone ? 0.45 : 1, shadowMap: phone ? 1024 : 2048, shadows: true, mist: phone ? 0.5 : 1, extraFalls: phone ? 1 : 3 };
   const rng = mulberry32(WORLD_SEED);
   const dummy = new THREE.Object3D();
@@ -142,10 +143,28 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   upgrade('assets/ground.jpg', groundTex);
   upgrade('assets/canopy.jpg', canopyTex);
   [groundTex, canopyTex].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; });
-  const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 0.95, metalness: 0 });
+  if (art && art.textures && art.textures.grass_albedo) {
+    groundTex.image = art.textures.grass_albedo.image;
+    groundTex.needsUpdate = true;
+  }
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundTex,
+    normalMap: art && art.textures ? art.textures.grass_normal || null : null,
+    roughnessMap: art && art.textures ? art.textures.grass_rough || null : null,
+    vertexColors: true, roughness: 0.95, metalness: 0,
+  });
+  if (groundMat.normalMap) groundMat.normalScale = new THREE.Vector2(0.85, 0.85);
   const underMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide });
-  const canopyMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: 0xe7ffe8, roughness: 0.84, metalness: 0, emissive: 0x1f8a52, emissiveMap: canopyTex, emissiveIntensity: 0.06 });
-  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92, metalness: 0, color: 0xd9c7b4, emissive: 0x1a6a48, emissiveIntensity: 0.04 });
+  if (art && art.textures && art.textures.canopy_albedo) {
+    canopyTex.image = art.textures.canopy_albedo.image;
+    canopyTex.needsUpdate = true;
+  }
+  if (art && art.textures && art.textures.bark_albedo) {
+    barkTex.image = art.textures.bark_albedo.image;
+    barkTex.needsUpdate = true;
+  }
+  const canopyMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: 0xe7ffe8, roughness: 0.84, metalness: 0, emissive: 0x1f8a52, emissiveMap: canopyTex, emissiveIntensity: 0.06, normalMap: art && art.textures ? art.textures.canopy_normal || null : null });
+  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92, metalness: 0, color: 0xd9c7b4, emissive: 0x1a6a48, emissiveIntensity: 0.04, normalMap: art && art.textures ? art.textures.bark_normal || null : null });
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6d8474, roughness: 0.92, metalness: 0.04, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.85 });
   const pathMat = new THREE.MeshStandardMaterial({ color: 0xa89062, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -187,7 +206,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   const fill = new THREE.DirectionalLight(0x9ed4a8, 0.42);
   fill.position.set(-40, 30, -30);
   scene.add(fill);
-  const fog = new THREE.FogExp2(0xb7dcc0, 0.0036);
+  const fog = new THREE.FogExp2(0xb7dcc0, 0.0024);
   scene.fog = fog;
   scene.background = new THREE.Color(0xb7dcc0);
   const skyMat = new THREE.ShaderMaterial({
@@ -366,13 +385,15 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   makeRibbon(riverLine, (i) => riverHalfW(i) + 0.85, 0.045, new THREE.MeshStandardMaterial({ color: 0x143f47, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   const waterMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#0a3e42') }, uShallow: { value: new THREE.Color('#2f9a86') }, uGlow: { value: new THREE.Color('#d7fff4') } },
+    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#0a3e42') }, uShallow: { value: new THREE.Color('#2f9a86') }, uGlow: { value: new THREE.Color('#d7fff4') }, uNrm: { value: (() => { if (art && art.textures && art.textures.water_normal) return art.textures.water_normal; const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() } },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      varying vec2 vUv; uniform float uTime; uniform float uNight; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uGlow;
+      varying vec2 vUv; uniform float uTime; uniform float uNight; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uGlow; uniform sampler2D uNrm;
       void main(){
         float edge = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
+        vec3 nrm = texture2D(uNrm, vUv * vec2(2.0, 8.0) + vec2(uTime * 0.03, -uTime * 0.07)).xyz * 2.0 - 1.0;
         vec3 c = mix(uDeep, uShallow, edge * 0.85 + 0.1);
+        c += vec3(0.15, 0.28, 0.26) * nrm.x;
         float rip = sin(vUv.y * 92.0 - uTime * 2.6 + sin(vUv.x * 11.0 + uTime * 0.7) * 2.0) * 0.5 + 0.5;
         float rip2 = sin(vUv.y * 38.0 + uTime * 1.4 + vUv.x * 9.0) * 0.5 + 0.5;
         float s = smoothstep(0.76, 0.98, rip) * edge;
@@ -441,7 +462,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       scene.add(extra);
     }
   }
-  const settlementView = createSettlementView({ scene });
+  const settlementView = createSettlementView({ scene, art });
     // Landmark sites (positions shared by landmarks, buildings, flora and jobs)
     const siteList = siteTable.map((s) => ({ key: s.key, x: s.x, z: s.z, r: s.r, name: s.name }));
     const sites = {}; siteList.forEach((s) => { sites[s.key] = s; });
@@ -638,6 +659,14 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     addVine(treePos.x - 1.0, TREE_H + 15.2, treePos.z - 6.6, 8.0, 1);
     vineMesh.count = vi; bulbRose.count = bri; bulbCyan.count = bci; bulbGold.count = bgi;
     [vineMesh, bulbRose, bulbCyan, bulbGold].forEach((m) => { m.instanceMatrix.needsUpdate = true; });
+    if (art && art.models && art.models.great_tree) {
+        const planted = cloneModel(art.models.great_tree, art.textures);
+      if (planted) {
+        planted.position.set(treePos.x, TREE_H, treePos.z);
+        planted.traverse((obj) => { if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; } });
+        scene.add(planted);
+      }
+    }
   }
   // Altar
   const altarLight = new THREE.PointLight(0xffc56a, 8, 16, 2);
@@ -748,6 +777,10 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         addBox(g, 1.5, 0.6, 4.6, new THREE.MeshStandardMaterial({ color: 0x77543a, roughness: 0.85 }), 3.5, 0.45, 1.4, 0.4);
         addBox(g, 0.12, 2.5, 0.12, woodMat, 3.5, 1.85, 1.0, 0.4);
         addBox(g, 0.08, 1.5, 1.7, sailMat, 3.5, 1.95, 1.0, 0.4);
+        if (art && art.models && art.models.harbor) {
+          const dock = cloneModel(art.models.harbor, art.textures);
+          if (dock) g.add(dock);
+        }
         siteGroups.harbor = g;
       }
       // Skyport
@@ -767,6 +800,10 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         const ring = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.1, 6, 40), glowCyan); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.16; g.add(ring);
         skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.15, 90, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xb7f0d8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
         skyBeam.position.set(0, 46, 0); skyBeam.visible = false; g.add(skyBeam);
+        if (art && art.models && art.models.skyport) {
+          const port = cloneModel(art.models.skyport, art.textures);
+          if (port) g.add(port);
+        }
         siteGroups.skyport = g;
       }
     }
@@ -798,6 +835,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     const leafTints = ['#e9fff0', '#f3ffe6', '#e4fff4', '#f7ffe8', '#dff8ea', '#eefae0'].map(col);
     const leafDeep = col('#c6efd4');
     let ti = 0, ci = 0, tries = 0;
+    const treePlaced = [];
       while (ti < MAXT && tries < 5600) {
       tries++;
         const a = rng() * TAU, r = 14 + Math.sqrt(rng()) * 77;
@@ -806,8 +844,10 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         if (r < 38 && rng() < 0.58) continue;
       const y = groundHeight(x, z);
       const h = 3.2 + rng() * 3.0, tr = 0.28 + rng() * 0.22;
-      setInst(trunkMesh, ti, x, y + h / 2 - 0.1, z, tr, h, tr, rng() * TAU);
+      const yaw = rng() * TAU;
+      setInst(trunkMesh, ti, x, y + h / 2 - 0.1, z, tr, h, tr, yaw);
       trunkMesh.setColorAt(ti, trunkTints[ti % 4]);
+      treePlaced.push({ x, y, z, h, s: 1.45 + tr * 1.6, yaw, variant: ti % 4 });
       ti++;
       const cs = 2.0 + rng() * 1.9;
       setInst(canMesh, ci, x, y + h + cs * 0.32, z, cs, cs * 0.74, cs, rng() * TAU, rng() * 0.2, rng() * 0.2);
@@ -828,6 +868,22 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     trunkMesh.count = ti; canMesh.count = ci;
     trunkMesh.instanceMatrix.needsUpdate = true; canMesh.instanceMatrix.needsUpdate = true;
     trunkMesh.instanceColor.needsUpdate = true; canMesh.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.tree_0) {
+      trunkMesh.visible = false;
+      canMesh.visible = false;
+      const variants = [0, 1, 2, 3].map((k) => instancedFromGltf(scene, art.models['tree_' + k], MAXT, { cast: q.shadows !== false, receive: true, textures: art.textures }));
+      const counts = [0, 0, 0, 0];
+      for (const t of treePlaced) {
+        const parts = variants[t.variant];
+        if (!parts.length) continue;
+        const i = counts[t.variant]++;
+        dummy.position.set(t.x, t.y, t.z);
+        dummy.rotation.set(0, t.yaw, 0);
+        dummy.scale.setScalar(t.s);
+        setParts(parts, i, dummy);
+      }
+      variants.forEach((parts, k) => finishParts(parts, counts[k]));
+    }
   }
   {
       const MAXF = scaledCount({ foliage: q.foliage }, 380);
@@ -846,6 +902,17 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       fi++;
     }
     fernMesh.count = fi; fernMesh.instanceMatrix.needsUpdate = true; fernMesh.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.fern) {
+      fernMesh.visible = false;
+      const parts = instancedFromGltf(scene, art.models.fern, MAXF, { receive: true, textures: art.textures });
+      for (let i = 0; i < fi; i++) {
+        fernMesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.scale.multiplyScalar(1.15);
+        setParts(parts, i, dummy);
+      }
+      finishParts(parts, fi);
+    }
   }
   {
       const MAXG = scaledCount({ foliage: q.foliage }, 640);
@@ -882,6 +949,17 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       rockMesh.setColorAt(ri, tints[ri % tints.length].clone().lerp(col('#2f6b48'), moss)); ri++;
     }
     rockMesh.count = ri; rockMesh.instanceMatrix.needsUpdate = true; rockMesh.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.rock_0) {
+      rockMesh.visible = false;
+      const parts = instancedFromGltf(scene, art.models.rock_0, MAXR, { cast: true, receive: true, textures: art.textures });
+      dummy.rotation.set(0, 0, 0);
+      for (let i = 0; i < ri; i++) {
+        rockMesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        setParts(parts, i, dummy);
+      }
+      finishParts(parts, ri);
+    }
   }
   {
       const MAXM = 96;
@@ -950,6 +1028,19 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     extraTrunk.count = ei; extraCan.count = eci;
     extraTrunk.instanceMatrix.needsUpdate = extraCan.instanceMatrix.needsUpdate = true;
     extraTrunk.instanceColor.needsUpdate = extraCan.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.tree_1) {
+      extraTrunk.visible = false;
+      extraCan.visible = false;
+      const extraParts = instancedFromGltf(scene, art.models.tree_1, extraN, { cast: q.shadows !== false, receive: true, textures: art.textures });
+      for (let i = 0; i < ei; i++) {
+        extraTrunk.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.position.y -= dummy.scale.y * 0.5;
+        dummy.scale.setScalar(1.35);
+        setParts(extraParts, i, dummy);
+      }
+      finishParts(extraParts, ei);
+    }
     const rootN = scaledCount({ foliage: q.foliage }, phone ? 18 : 36);
     const hangRoot = addInstanced(new THREE.CylinderGeometry(0.18, 0.06, 1, 5), new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.94 }), rootN);
     for (let i = 0; i < rootN; i++) {
@@ -1098,6 +1189,16 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         const sy = topYLocal(def, lx, lz), h = def.r * (0.085 + iRng() * 0.055), tr = def.r * (0.013 + iRng() * 0.008), cs = def.r * (0.08 + iRng() * 0.04);
         const st = new THREE.Mesh(barkGeo, barkMat); st.position.set(lx, sy + h * 0.5, lz); st.scale.set(tr * 2.2, h, tr * 2.2); g.add(st);
         const sc = new THREE.Mesh(crownGeo, capMat); sc.position.set(lx, sy + h + cs * 0.35, lz); sc.scale.set(cs, cs * 0.72, cs); sc.rotation.y = iRng() * TAU; g.add(sc);
+        if (art && art.models && art.models.tree_0) {
+          st.visible = false;
+          sc.visible = false;
+          const grove = cloneModel(art.models['tree_' + (k % 4)], art.textures);
+          if (grove) {
+            grove.position.set(lx, sy, lz);
+            grove.scale.setScalar(def.r * 0.045);
+            g.add(grove);
+          }
+        }
       }
       // pond hugging the surface
       {
@@ -1139,6 +1240,14 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
           root.position.set(Math.cos(a + 0.18) * skyShapeR(a) * def.r * 0.7, -len * 0.62, Math.sin(a + 0.18) * skyShapeR(a) * def.r * 0.7);
           root.rotation.z = 0.18 * Math.sin(a);
           g.add(root);
+        }
+        if (art && art.models && art.models.roots) {
+          const hang = cloneModel(art.models.roots, art.textures);
+          if (hang) {
+            hang.position.set(Math.cos(a) * skyShapeR(a) * def.r * 0.55, -0.2, Math.sin(a) * skyShapeR(a) * def.r * 0.55);
+            hang.scale.setScalar(def.r * 0.08);
+            g.add(hang);
+          }
         }
     }
       // underside crystals
@@ -1323,7 +1432,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#6eb8b0'), night * 0.45);
     fog.color.copy(cHor).lerp(cTop, 0.14);
     scene.background.copy(fog.color);
-    fog.density = lerp(0.0036, 0.0042, dayW) + duskW * 0.0007 + night * 0.0005;
+    fog.density = lerp(0.0024, 0.0028, dayW) + duskW * 0.0005 + night * 0.0004;
     // Bioluminescence eases in with the existing dusk and night weights. It only draws.
     const bio = clamp(Math.max(night, duskW * 0.5), 0, 1);
     settlementView.setNight(bio);

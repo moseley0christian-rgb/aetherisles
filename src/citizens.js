@@ -3,6 +3,8 @@ import civTable from '../data/civs.json' with { type: 'json' };
 import { CITIZEN_CAP } from '../sim/citizens.js';
 import { ROLE_INFO } from '../sim/roles.js';
 
+import { cloneModel } from './art-kit.js';
+
 const col = (hex) => new THREE.Color(hex);
 
 const ROLE_TINTS = {};
@@ -16,7 +18,7 @@ const TRIBE = {};
 for (const tribe of civTable.tribes || []) TRIBE[tribe.id] = col(tribe.banner.color);
 
 /** Meshes only. Positions, roles, and wandering live on the sim citizen records. */
-export function createCitizens({ scene, detail = true }) {
+export function createCitizens({ scene, detail = true, art = null }) {
   const CAP = CITIZEN_CAP + 64;
   const dummy = new THREE.Object3D();
   const qYaw = new THREE.Quaternion();
@@ -47,6 +49,23 @@ export function createCitizens({ scene, detail = true }) {
   const markMesh = makeMesh(new THREE.OctahedronGeometry(1, 0), markMat, CAP, false);
   const eyeMesh = makeMesh(new THREE.SphereGeometry(1, 6, 5), eyeMat, CAP * 2, false);
   [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh].forEach((m) => { m.count = 0; });
+  const artRoot = art && art.models && art.models.citizen ? art.models.citizen.scene : null;
+  const artPeople = [];
+  if (artRoot) {
+    [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh].forEach((m) => { m.visible = false; });
+    for (let i = 0; i < CAP; i++) {
+      const clone = cloneModel(art.models.citizen, art.textures);
+      clone.visible = false;
+      clone.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.material = obj.material.clone();
+        }
+      });
+      scene.add(clone);
+      artPeople.push(clone);
+    }
+  }
 
   const selMat = new THREE.MeshBasicMaterial({ color: 0xffd681, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   const selRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 6, 30), selMat);
@@ -146,6 +165,28 @@ export function createCitizens({ scene, detail = true }) {
     if (!detail) {
       hairMesh.count = 0;
       armMesh.count = 0;
+    }
+    if (artPeople.length) {
+      for (let i = 0; i < CAP; i++) {
+        const node = artPeople[i];
+        if (i >= n) { node.visible = false; continue; }
+        const c = citizens[i];
+        const walking = !!c.moving;
+        const working = !walking && c.routine && c.routine !== 'sleep' && c.routine !== 'leisure' && c.state !== 'player';
+        const bob = walking ? Math.abs(Math.sin(c.phase)) * 0.06 : Math.sin(elapsed * 1.7 + c.seed) * 0.02;
+        node.visible = true;
+        node.position.set(c.x, c.y + bob, c.z);
+        node.rotation.set(walking ? 0.06 : working ? 0.1 : 0, c.heading, 0);
+        const swing = walking ? Math.sin(c.phase) * 0.45 : working ? Math.sin(elapsed * 7 + c.seed) * 0.35 : Math.sin(elapsed * 1.4 + c.seed) * 0.05;
+        node.rotation.z = swing * 0.08;
+        const tribe = c.civId && TRIBE[c.civId] ? TRIBE[c.civId] : CLOAK_COLORS[c.cloakIdx];
+        node.traverse((obj) => {
+          if (!obj.isMesh || !obj.material || !obj.material.color) return;
+          if (obj.material.name === 'cloth' || (obj.material.userData && obj.material.userData.cloth)) {
+            obj.material.color.copy(tribe);
+          }
+        });
+      }
     }
     for (const m of [bodyMesh, hipMesh, headMesh, hairMesh, cloakMesh, sashMesh, armMesh, legMesh, markMesh, eyeMesh]) {
       m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;

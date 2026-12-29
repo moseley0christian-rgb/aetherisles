@@ -8,6 +8,7 @@ import { FAMILIES } from '../sim/architecture.js';
 import { createLayout } from '../sim/layout.js';
 import { groundHeight } from '../sim/terrain.js';
 import { makePathTexture, makeThatchTexture } from './look.js';
+import { cloneModel, finishParts, instancedFromGltf, setParts } from './art-kit.js';
 
 const CAP = rules.growth.softCap + 32;
 
@@ -29,14 +30,20 @@ function meshOf(scene, geo, mat) {
 /**
  * @param {{ scene: THREE.Scene }} opts
  */
-export function createSettlementView({ scene }) {
+export function createSettlementView({ scene, art = null }) {
   const dummy = new THREE.Object3D();
   const soot = new THREE.Color('#3a241c');
   const color = new THREE.Color();
   const bannerColor = new THREE.Color();
-  const pathTex = makePathTexture();
+  const pathTex = (art && art.textures && art.textures.path_albedo) ? art.textures.path_albedo : makePathTexture();
   pathTex.repeat.set(2, 8);
-  const thatchTex = makeThatchTexture();
+  const thatchTex = (art && art.textures && art.textures.thatch_albedo) ? art.textures.thatch_albedo : makeThatchTexture();
+  const houseArt = {};
+  if (art && art.models) {
+    for (const id of ['thatch', 'cottage', 'hall', 'brick', 'aether']) {
+      if (art.models['house_' + id]) houseArt[id] = instancedFromGltf(scene, art.models['house_' + id], CAP, { cast: true, receive: true, textures: art.textures });
+    }
+  }
 
   const geos = {
     hut: new THREE.CylinderGeometry(0.92, 1.08, 1, 10),
@@ -91,7 +98,7 @@ export function createSettlementView({ scene }) {
 
   const accent = meshOf(scene, new THREE.BoxGeometry(0.16, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }));
 
-  const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, color: 0xb08958, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xd8c4a0, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.84 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x6d4a32, roughness: 0.8 });
   const roadGroup = new THREE.Group();
@@ -289,6 +296,12 @@ export function createSettlementView({ scene }) {
         setPart(slot.glow, i, hx + fx * 0.38, y + 1.55, hz + fz * 0.38, 1.15, 0.85, 0.2, rot, glow);
         setPart(slot.extra, i, hx, y + 1.15, hz, 0.7, 0.7, 0.7, rot, glow);
       }
+      if (houseArt[family.id] && houseArt[family.id].length) {
+        dummy.position.set(hx, y, hz);
+        dummy.rotation.set(0, rot, 0);
+        dummy.scale.setScalar(scale);
+        setParts(houseArt[family.id], i, dummy);
+      }
       if (accentI < CAP) {
         const ax = hx - fx * 0.15;
         const az = hz - fz * 0.15;
@@ -301,12 +314,14 @@ export function createSettlementView({ scene }) {
     for (const family of FAMILIES) {
       const slot = families[family.id];
       const n = Math.min(cursor[family.id], CAP);
+      const hideProc = !!(houseArt[family.id] && houseArt[family.id].length);
       for (const mesh of [slot.wall, slot.roof, slot.trim, slot.glow, slot.extra]) {
         mesh.count = n;
-        mesh.visible = n > 0;
+        mesh.visible = n > 0 && !hideProc;
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
+      if (hideProc) finishParts(houseArt[family.id], n);
     }
     accent.count = accentI;
     accent.visible = accentI > 0;

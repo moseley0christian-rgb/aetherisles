@@ -1,12 +1,16 @@
 /**
- * Automatic renderer quality. Detects phones and low-end devices, then
- * scales shadows, particles, foliage, and bloom. Nothing here is a sim rule.
+ * Renderer quality. Auto detection, plus a saved Graphics setting.
+ * Modern phones boot high. Nothing here is a sim rule.
  */
+
+const STORE = 'aether-graphics';
 
 /**
  * @typedef {'low'|'medium'|'high'} QualityTier
+ * @typedef {'auto'|QualityTier} QualityPref
  * @typedef {{
  *   tier: QualityTier,
+ *   pref: QualityPref,
  *   phone: boolean,
  *   pixelRatio: number,
  *   shadows: boolean,
@@ -32,45 +36,94 @@ function rendererName() {
   }
 }
 
+function isPhoneLike() {
+  try {
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod|Android/i.test(ua)) return true;
+    return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 520;
+  } catch (e) {
+    return window.innerWidth < 520;
+  }
+}
+
+function isAppleMobile() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+
+/** @returns {QualityPref} */
+export function readGraphicsPref() {
+  try {
+    const q = new URLSearchParams(location.search).get('quality');
+    if (q === 'low' || q === 'medium' || q === 'high' || q === 'auto') return q;
+  } catch (e) { /* ignore */ }
+  try {
+    const saved = localStorage.getItem(STORE);
+    if (saved === 'low' || saved === 'medium' || saved === 'high' || saved === 'auto') return saved;
+  } catch (e) { /* ignore */ }
+  return 'auto';
+}
+
+/** @param {QualityPref} pref */
+export function writeGraphicsPref(pref) {
+  try { localStorage.setItem(STORE, pref); } catch (e) { /* ignore */ }
+}
+
 /**
+ * @param {QualityTier} tier
+ * @param {boolean} phone
+ * @param {QualityPref} pref
  * @returns {Quality}
  */
-export function detectQuality() {
-  const phone = (() => {
-    try {
-      return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 520;
-    } catch (e) {
-      return window.innerWidth < 520;
-    }
-  })();
-  const mem = Number(navigator.deviceMemory) || 8;
-  const cores = Number(navigator.hardwareConcurrency) || 8;
-  const gpu = rendererName().toLowerCase();
-  const software = /swiftshader|llvmpipe|softpipe|microsoft basic/.test(gpu);
-  /** @type {QualityTier} */
-  let tier = 'high';
-  if (phone || mem <= 3 || cores <= 2) tier = 'low';
-  else if (software || mem <= 4 || cores <= 4 || window.innerWidth < 900) tier = 'medium';
-
+export function qualityForTier(tier, phone, pref) {
   if (tier === 'low') {
     return {
-      tier, phone: true, pixelRatio: 1.25, shadows: false, shadowMap: 512,
-      foliage: 0.42, particles: 0.5, bloom: false, mist: 0.45, extraFalls: 1,
-      citizenDetail: false,
+      tier, pref, phone, pixelRatio: 1.25, shadows: false, shadowMap: 512,
+      foliage: 0.55, particles: 0.55, bloom: false, mist: 0.5, extraFalls: 1,
+      citizenDetail: true,
     };
   }
   if (tier === 'medium') {
     return {
-      tier, phone, pixelRatio: 1.5, shadows: true, shadowMap: 1024,
-      foliage: 0.72, particles: 0.75, bloom: false, mist: 0.75, extraFalls: 2,
+      tier, pref, phone, pixelRatio: 1.6, shadows: true, shadowMap: 1024,
+      foliage: 0.82, particles: 0.8, bloom: true, mist: 0.8, extraFalls: 2,
       citizenDetail: true,
     };
   }
   return {
-    tier, phone, pixelRatio: 2, shadows: true, shadowMap: 2048,
+    tier: 'high', pref, phone, pixelRatio: 2, shadows: true, shadowMap: 2048,
     foliage: 1, particles: 1, bloom: true, mist: 1, extraFalls: 3,
     citizenDetail: true,
   };
+}
+
+/** @returns {QualityTier} */
+export function detectTier() {
+  const phone = isPhoneLike();
+  const mem = Number(navigator.deviceMemory) || 0;
+  const cores = Number(navigator.hardwareConcurrency) || 0;
+  const gpu = rendererName().toLowerCase();
+  const software = /swiftshader|llvmpipe|softpipe|microsoft basic/.test(gpu);
+  const apple = isAppleMobile() || /apple gpu|apple a\d|apple m\d/.test(gpu);
+
+  if (apple && !software) return 'high';
+  if (software && !apple) return 'medium';
+  if ((mem && mem <= 2) || (cores && cores <= 2)) return 'low';
+  if (phone && cores && cores <= 4 && mem && mem <= 3) return 'medium';
+  if (phone) return 'high';
+  if ((mem && mem <= 4) || (cores && cores <= 4)) return 'medium';
+  return 'high';
+}
+
+/**
+ * @returns {Quality}
+ */
+export function detectQuality() {
+  const pref = readGraphicsPref();
+  const phone = isPhoneLike();
+  const tier = pref === 'auto' ? detectTier() : pref;
+  return qualityForTier(tier, phone, pref);
 }
 
 /**

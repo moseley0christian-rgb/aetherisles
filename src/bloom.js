@@ -27,7 +27,7 @@ export async function createBloom(renderer, scene, camera, enabled) {
     ]);
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.42, 0.78);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.35, 0.82);
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
     return {
