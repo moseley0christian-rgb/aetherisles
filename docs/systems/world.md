@@ -8,7 +8,8 @@ Seed `90210` is one generator shared with the prototype’s decorative draws. `c
 
 The main isle is a height field around the origin.
 
-- `radiusAt(theta)` = `92 + 6.2·sin(3θ+0.6) + 3.3·sin(5θ+1.7) + 2·cos(7θ)`.
+- `layoutRadiusAt(theta)` = `92 + 6.2·sin(3θ+0.6) + 3.3·sin(5θ+1.7) + 2·cos(7θ)`. The seeded village still uses this rim.
+- `radiusAt(theta)` = `layoutRadiusAt(theta) · 1.5`. Walking, growth, and the drawn coast use the wider isle.
 - `rawHeight` is a radial dome plus two hills: base `1.45 + 2.1·clamp(1 − r/108, 0, 1)^1.15`, plus `sin(x·0.052+0.7)·cos(z·0.046−0.4)` and `0.52·sin((x+z)·0.082+1.3)`.
 - `groundHeight` flattens toward the plaza height inside a smooth step from radius 7 to 11.5, and toward the ancestor-tree height (weight `0.92`) inside a smooth step from 8 to 12.5. Toward the rim, from `0.86·radiusAt` to `1.02·radiusAt`, height lerps toward `0.55` with weight `rim · 0.8`.
 - `clampToIsland(x, z, margin = 1.5)` pulls a point back inside `max(4, radiusAt − margin)`.
@@ -55,7 +56,7 @@ Work spots the callings use (`workSpots`) are the forest list, the field centers
 
 ## Sky isles
 
-The sky starts closed (`skyOpen` false, `skyBlend` 0). It opens when the age index first reaches 2 (Bronze). All four isles open together. Issue `#18` adds several civilizations, but the sky gate is still the one age index. Per-isle unlocks stay `[OWNER DECISION]`. Off-island kingdoms are roster entries with `location: "off-island"` so a later pass can bind them to a sky isle. They do not live on an isle yet.
+The sky starts closed (`skyOpen` false, `skyBlend` 0). Isles open one at a time: Verdant Reach at Bronze, Mistveil Crag at Iron, Emberdrift at Classical, Halo Arch at Medieval. `skyOpen` becomes true when the first isle opens. Ashen Court lives on Verdant Reach and Stormreach lives on Mistveil Crag. See [Trade](trade.md).
 
 Once open, every step eases `skyBlend` toward 1 by `dt / 4.2`. A pose is:
 
@@ -67,10 +68,10 @@ Once open, every step eases `skyBlend` toward 1 by `dt / 4.2`. A pose is:
 
 | Isle | x | z | y | r | accent | phase | rotSpeed |
 | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| Verdant Reach | 52 | −34 | 48 | 23 | `0x6ff7ff` | 0.3 | 0 |
-| Mistveil Crag | −54 | −28 | 50 | 20 | `0xa79bff` | 1.7 | 0 |
-| Emberdrift | −38 | 58 | 44 | 18 | `0xffc36a` | 2.9 | 0 |
-| Halo Arch | 46 | 44 | 56 | 16 | `0xff93dd` | 4.1 | 0 |
+| Verdant Reach | 78 | −51 | 48 | 34.5 | `0x6ff7ff` | 0.3 | 0 |
+| Mistveil Crag | −81 | −42 | 50 | 30 | `0xa79bff` | 1.7 | 0 |
+| Emberdrift | −57 | 87 | 44 | 27 | `0xffc36a` | 2.9 | 0 |
+| Halo Arch | 69 | 66 | 56 | 24 | `0xff93dd` | 4.1 | 0 |
 
 Every `rotSpeed` is 0, so yaw stays at `phase`. Whether any isle spins is `[OWNER DECISION]`. Do not invent a speed.
 
@@ -82,16 +83,16 @@ Local sites, in isle space, scale with `r`: pad `(0.34r, 0.30r)`, shrine `(−0.
 
 Only a possessed citizen acts.
 
-- At the skyport, within `5.2` of site `skyport`: if the sky is closed, the interaction reports that the skyway wakes at Bronze and changes nothing. If it is open, the citizen travels to isle 0 (Verdant Reach), landing inward from that isle’s pad.
+- At the skyport, within `5.2` of site `skyport`: if the sky is closed, the interaction reports that the skyway wakes at Bronze and changes nothing. If the isle is open but airships have not unlocked, the citizen stays on the main isle. From Iron, the citizen travels to isle 0 (Verdant Reach), landing inward from that isle’s pad.
 - On a sky isle, within `4.4` of that isle’s shrine: the first visit sets `skyShrines[i]`, increments `skyShrineCount`, adds faith `10` (cap 100), food `10` (cap 120), mood `18` (clamp 5..100), and progress `0.85`. When the fourth shrine wakes and `pilgrimDone` is still false, `pilgrimDone` becomes true, faith gains another `15`, and progress gains `2.4`. A later visit of a shrine that is already awake adds mood `4` and leaves faith, food, and progress alone.
 - On a sky isle, within `4.2` of that isle’s pad: interact travels to `(index + 1) mod 4`. The pad cycle does not return to the main isle.
 - `{type:'travel', isle:-1}` returns the possessed citizen to the skyport approach (the site point plus `(0.6, 6.4)`, then obstacle-resolved). Releasing possession while `skyIsle >= 0` is the other way home: the citizen is placed at the plaza and AI resumes. See [Citizens](citizens.md).
 
-Citizen AI never sets `skyIsle`. Bless and meteor skip any citizen with `skyIsle >= 0`, so a possessed pilgrim is outside those two powers for as long as they stand on a sky isle. Harvest, rain, food, and faith are global and still apply.
+Sky-isle residents wander their own isle. Bless and meteor skip any citizen with `skyIsle >= 0`. Harvest, rain, food, and faith are global and still apply.
 
-No citizen lives on a sky isle. Pads, shrines, groves, and ponds are sites. Settlements, ships, and trade routes are Phase 5. How many civilizations a sky isle starts with, whether shrines remain once someone lives there, and every cargo and ship number are `[OWNER DECISION]`.
+The four shrines remain beside the settlements. Vessel costs and cargo numbers are `[OWNER DECISION]` placeholders in `data/trade.json`. See [Trade](trade.md).
 
-The god-camera focus clamp (112 when the sky is open, otherwise the isle edge) lives in `src/main.js`. It is not a sim rule. Whether that clamp stays is `[OWNER DECISION]`.
+The god-camera focus clamp is 168 when the sky is open (`112 × 1.5`), otherwise the isle edge. It lives in `src/main.js`. It is not a sim rule.
 
 ## Renderer look
 

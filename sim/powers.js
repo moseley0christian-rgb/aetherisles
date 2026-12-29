@@ -6,6 +6,7 @@ import { CITIZEN_CAP, applyArea, makeCitizen, onEra, pickRole, strikeAt, targetP
 import { clamp } from './math.js';
 import { rngNext } from './rng.js';
 import { clampToIsland, groundHeight, radiusAt } from './terrain.js';
+import { syncSkyUnlocks } from './trade.js';
 
 /** Flight time copied from the effect rock (`dur: 0.58`). */
 export const METEOR_DELAY = 0.58;
@@ -80,6 +81,7 @@ export function gainProgress(state, amount, events) {
     events.push(ev);
     onEra(state, ev.eraIndex);
   }
+  syncSkyUnlocks(state, events);
 }
 
 /**
@@ -88,7 +90,8 @@ export function gainProgress(state, amount, events) {
  */
 function lifeRoom(state) {
   const def = POWERS.new_life;
-  const people = state.citizens.length < targetPopulation(state.eraIndex) && state.citizens.length < CITIZEN_CAP;
+  const mainCount = state.citizens.filter((c) => c.skyIsle < 0).length;
+  const people = mainCount < targetPopulation(state.eraIndex) && mainCount < CITIZEN_CAP;
   const blooms = state.blooms.length < (def.bloomCap || 0);
   return people || blooms;
 }
@@ -315,7 +318,8 @@ export function applyCast(state, power, x, z, events) {
     const cap = targetPopulation(state.eraIndex);
     let born = 0;
     const wantPeople = def.spawnCitizens || 0;
-    while (born < wantPeople && state.citizens.length < cap && state.citizens.length < CITIZEN_CAP) {
+    const mainCount = () => state.citizens.filter((c) => c.skyIsle < 0).length;
+    while (born < wantPeople && mainCount() < cap && mainCount() < CITIZEN_CAP) {
       const c = makeCitizen(state, rng, { near: { x, z }, spread: Math.max(2.4, radius * 0.7) });
       c.role = pickRole(state.citizens.length, state.eraIndex);
       c.status = 'Called into the world';

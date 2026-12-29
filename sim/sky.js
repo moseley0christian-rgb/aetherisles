@@ -17,10 +17,13 @@ import islandTable from '../data/islands.json' with { type: 'json' };
  * @property {number} accent
  * @property {number} rotSpeed
  * @property {number} phase
+ * @property {number} unlockEra
+ * @property {string|null} founder
  * @property {{ x: number, z: number }} padLocal
  * @property {{ x: number, z: number }} shrineLocal
  * @property {{ x: number, z: number }} treeLocal
  * @property {{ x: number, z: number }} pondLocal
+ * @property {{ x: number, z: number }} homeLocal
  */
 
 /**
@@ -50,11 +53,14 @@ const DEFS = islandTable.map((row) => {
     accent: accentNumber(row.accent),
     rotSpeed: row.rotSpeed,
     phase: row.phase,
+    unlockEra: row.unlockEra,
+    founder: row.founder || null,
   };
   d.padLocal = { x: d.r * 0.34, z: d.r * 0.30 };
   d.shrineLocal = { x: -d.r * 0.34, z: d.r * 0.20 };
   d.treeLocal = { x: d.r * 0.04, z: -d.r * 0.24 };
   d.pondLocal = { x: -d.r * 0.02, z: d.r * 0.46 };
+  d.homeLocal = { x: d.r * 0.08, z: d.r * 0.02 };
   return d;
 });
 
@@ -109,6 +115,34 @@ export function skyPoses(skyBlend, elapsed) {
 }
 
 /**
+ * Per-isle blends. A closed isle stays at blend 0.
+ * @param {number[]|undefined} blends
+ * @param {number} elapsed
+ * @returns {SkyPose[]}
+ */
+export function skyPosesFromBlends(blends, elapsed) {
+  return ISLAND_DEFS.map((def, i) => skyPose(def, blends && blends[i] != null ? blends[i] : 0, elapsed));
+}
+
+/**
+ * @param {{ skyIsleBlend?: number[], skyBlend?: number }} state
+ * @param {number} index
+ */
+export function blendOf(state, index) {
+  if (state && state.skyIsleBlend && state.skyIsleBlend[index] != null) return state.skyIsleBlend[index];
+  return state && state.skyBlend ? state.skyBlend : 0;
+}
+
+/**
+ * @param {{ skyIslesOpen?: boolean[], skyOpen?: boolean }} state
+ * @param {number} index
+ */
+export function isleIsOpen(state, index) {
+  if (state && state.skyIslesOpen) return !!state.skyIslesOpen[index];
+  return !!(state && state.skyOpen);
+}
+
+/**
  * @param {number} index
  * @param {number} skyBlend
  * @param {number} elapsed
@@ -118,6 +152,14 @@ export function poseOf(index, skyBlend, elapsed) {
   const def = ISLAND_DEFS[index];
   if (!def) return null;
   return skyPose(def, skyBlend, elapsed);
+}
+
+/**
+ * @param {number} index
+ * @param {{ skyIsleBlend?: number[], skyBlend?: number, elapsed: number }} state
+ */
+export function poseOn(index, state) {
+  return poseOf(index, blendOf(state, index), state.elapsed);
 }
 
 /**

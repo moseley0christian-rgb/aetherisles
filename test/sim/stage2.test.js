@@ -199,7 +199,9 @@ describe('spirit blooms and sky', () => {
     assert.equal(state.eraIndex, 2);
     assert.equal(state.skyOpen, true);
     assert.equal(events.some((ev) => ev.type === 'era' && ev.name === 'Bronze' && ev.openedSky), true);
-    const id = state.citizens[0].id;
+    gainProgress(state, ERAS[2].need + ERAS[3].need + ERAS[4].need, events);
+    assert.equal(state.eraIndex, 5);
+    const id = state.citizens.find((c) => c.skyIsle < 0).id;
     let pilgrim = applyCommand(state, { type: 'possess', citizenId: id }).state;
     const port = placeAtSkyport(pilgrim, id);
     pilgrim = port.state;

@@ -7,6 +7,7 @@ import { rngNext } from './rng.js';
 import {
   ISLAND_DEFS,
   poseOf,
+  poseOn,
   skyClampToIsland,
   skyLocalToWorld,
   skyPadWorld,
@@ -14,6 +15,8 @@ import {
   skySurfaceAt,
 } from './sky.js';
 import { clampToIsland, groundHeight } from './terrain.js';
+import { airshipsUnlocked, canTravelToIsle } from './trade.js';
+import { isleIsOpen } from './sky.js';
 
 /**
  * @param {import('./state.js').SimState} state
@@ -21,9 +24,24 @@ import { clampToIsland, groundHeight } from './terrain.js';
  * @param {object[]} events
  * @returns {boolean}
  */
-export function travelTo(state, toIsle, events) {
+export function travelTo(state, toIsle, events, opts = {}) {
   const c = findCitizen(state, state.possessedId);
   if (!c) return false;
+  if (toIsle >= 0 && !opts.debug && !canTravelToIsle(state, toIsle)) {
+    events.push({
+      type: 'toast',
+      text: !isleIsOpen(state, toIsle)
+        ? 'That sky isle is still closed'
+        : 'Airships reach the sky isles in the Iron Age',
+    });
+    events.push({
+      type: 'chronicle',
+      text: !isleIsOpen(state, toIsle)
+        ? 'The skyway to that isle is still shut'
+        : 'The sky isles can be seen, but no airship yet flies',
+    });
+    return false;
+  }
   if (toIsle < 0) {
     c.skyIsle = -1;
     const sp = createLayout().siteByKey.skyport;
@@ -45,7 +63,7 @@ export function travelTo(state, toIsle, events) {
   }
   const isle = Math.max(0, Math.min(ISLAND_DEFS.length - 1, toIsle));
   const def = ISLAND_DEFS[isle];
-  const pose = poseOf(isle, state.skyBlend, state.elapsed);
+  const pose = poseOn(isle, state);
   if (!pose) return false;
   const pad = skyLocalToWorld(isle, def.padLocal.x, def.padLocal.z, pose);
   const ctr = skyLocalToWorld(isle, 0, 0, pose);
@@ -79,8 +97,9 @@ export function travelTo(state, toIsle, events) {
 function visitShrine(state, i, events) {
   const c = findCitizen(state, state.possessedId);
   if (!c) return;
-  const sh = skyShrineWorld(i, state.skyBlend, state.elapsed);
+  const pose = poseOn(i, state);
   const def = ISLAND_DEFS[i];
+  const sh = pose ? skyLocalToWorld(i, def.shrineLocal.x, def.shrineLocal.z, pose) : skyShrineWorld(i, state.skyBlend, state.elapsed);
   if (!state.skyShrines[i]) {
     state.skyShrines = state.skyShrines.slice();
     state.skyShrines[i] = true;
@@ -139,14 +158,23 @@ export function interact(state, events) {
   if (c.skyIsle >= 0) {
     const i = c.skyIsle;
     const def = ISLAND_DEFS[i];
-    const sh = skyShrineWorld(i, state.skyBlend, state.elapsed);
+    const poseHere = poseOn(i, state);
+    const sh = poseHere ? skyLocalToWorld(i, def.shrineLocal.x, def.shrineLocal.z, poseHere) : skyShrineWorld(i, state.skyBlend, state.elapsed);
     if (Math.hypot(c.x - sh.x, c.z - sh.z) <= 4.4) {
       visitShrine(state, i, events);
       return true;
     }
-    const pad = skyPadWorld(i, state.skyBlend, state.elapsed);
+    const pad = poseHere ? skyLocalToWorld(i, def.padLocal.x, def.padLocal.z, poseHere) : skyPadWorld(i, state.skyBlend, state.elapsed);
     if (Math.hypot(c.x - pad.x, c.z - pad.z) <= 4.2) {
-      travelTo(state, (i + 1) % ISLAND_DEFS.length, events);
+      let nextIsle = (i + 1) % ISLAND_DEFS.length;
+      for (let n = 0; n < ISLAND_DEFS.length; n++) {
+        const cand = (i + 1 + n) % ISLAND_DEFS.length;
+        if (canTravelToIsle(state, cand)) {
+          nextIsle = cand;
+          break;
+        }
+      }
+      travelTo(state, nextIsle, events);
       return true;
     }
     events.push({ type: 'chronicle', text: c.name + ' explores ' + def.name + ' — seek the shrine crystal, or the glowing skyway pad' });
@@ -193,6 +221,11 @@ export function interact(state, events) {
       events.push({ type: 'fx', kind: 'skyport-asleep', x: sp.x, y: c.y, z: sp.z });
       events.push({ type: 'chronicle', text: 'The Skyport pillars are silent — the floating isles sleep far above the clouds' });
       events.push({ type: 'toast', text: 'The skyway awakens when the Bronze Age begins' });
+      return false;
+    }
+    if (!airshipsUnlocked(state)) {
+      events.push({ type: 'chronicle', text: 'The first sky isle hangs in view, but airships are not yet built' });
+      events.push({ type: 'toast', text: 'Airships reach the sky isles in the Iron Age' });
       return false;
     }
     return travelTo(state, 0, events);

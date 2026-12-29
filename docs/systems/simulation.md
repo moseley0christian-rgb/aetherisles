@@ -35,8 +35,9 @@ While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks cit
 9. Civilizations: squad movement, repair, and, when `civTimer` elapses, diplomacy. See [Civilizations](civilizations.md).
 10. Disasters: wildfire, quake, and blight. Rain is already updated, so this step sees it.
 11. Settlement growth, when `growthTimer` elapses. See [Buildings](building.md). It uses `growthRng` only.
-12. If the sky is open, `skyBlend` moves toward 1 by `dt / 4.2`, clamped at 1.
-13. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that final `skyBlend` and `elapsed`.
+12. Trade: isle unlocks, vessel motion, route refresh, and colony founding. See [Trade](trade.md).
+13. Each open isle eases its own blend toward 1 by `dt / 4.2`. `skyBlend` is the maximum of those blends.
+14. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that isle’s blend and `elapsed`.
 
 `dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier and does not read the wall clock. `state.speed` is `0` (pause), `1`, `2`, or `5`. `stepHost` in `sim/step.js` runs that many `stepSim(..., 1/60)` calls. Pause runs none: it still applies one-shot commands, so a paused world can arm a power, change the brush, or unpause, and `elapsed` does not move. A held move is ignored while paused and repeated on every step otherwise. One-shot commands run on the first step only. A stored speed outside that list runs zero steps. `{type:'setSpeed', multiplier}` rejects anything else as `bad-speed`. The page’s animation frame multiplies its real-time accumulator by the same speed, so a steady 60 Hz frame is `speed` fixed steps and a slow frame still catches up in `1/60` steps, clamped at `0.25 · speed` seconds. Pause adds nothing to the accumulator. Camera motion uses the frame delta in the view and keeps moving while the sim is paused.
 
@@ -64,7 +65,7 @@ The clock, when `phase` is `'playing'`:
 | `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, shrine, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
 | `possess` | `citizenId` finite | While playing, if that citizen exists and is not already the possessed one. Sets `mode` to `'possess'`, clears `armedPower`, and takes that citizen out of AI. Possessing someone else first releases the previous citizen. |
 | `release` | — | While possessing. `mode` becomes `'watch'`. The citizen returns to AI. On a sky isle, release also sends them to the plaza. See [Citizens](citizens.md). |
-| `travel` | `isle` integer `-1` or `0..3` | While playing and possessing. `-1` returns to the skyport. `0..3` lands on that sky isle. The command does not check `skyOpen`. The skyport *interaction* does. |
+| `travel` | `isle` integer `-1` or `0..3` | While playing and possessing. `-1` returns to the skyport. `0..3` lands on that sky isle only when the isle is open and airships have unlocked. |
 
 Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside `POWER_LIST` (`bad-power`), a speed outside `0/1/2/5` (`bad-speed`), a brush outside `S/M/L` (`bad-brush`), a travel isle other than `-1` or `0..3` (`bad-isle`).
 

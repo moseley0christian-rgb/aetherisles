@@ -129,17 +129,19 @@
     {
       "id": "ashen-court",
       "name": "Ashen Court",
-      "location": "off-island",
+      "location": "sky-isle",
+      "skyIsle": 0,
       "banner": { "color": "#8d9096", "emblem": "ash" },
-      "home": { "x": 78, "z": 24 },
+      "home": { "x": 0, "z": 0 },
       "stock": { "food": 36, "wood": 16, "stone": 20, "wealth": 22 }
     },
     {
       "id": "stormreach",
       "name": "Stormreach",
-      "location": "off-island",
+      "location": "sky-isle",
+      "skyIsle": 1,
       "banner": { "color": "#3d6fbf", "emblem": "wave" },
-      "home": { "x": -70, "z": 40 },
+      "home": { "x": 0, "z": 0 },
       "stock": { "food": 34, "wood": 14, "stone": 12, "wealth": 18 }
     }
   ]

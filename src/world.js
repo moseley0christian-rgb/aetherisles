@@ -1311,6 +1311,8 @@ export function createWorld({ scene, renderer, phone = false }) {
     islands.forEach((g, i) => {
       const def = g.userData.def;
       const pose = st.skyPoses && st.skyPoses[i];
+      const isleOpen = !st.skyIslesOpen || !!st.skyIslesOpen[i];
+      g.visible = isleOpen;
       if (pose) {
         g.position.set(pose.x, pose.y, pose.z);
         g.scale.setScalar(pose.scale);

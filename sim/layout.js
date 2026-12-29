@@ -14,7 +14,7 @@ import {
 } from './routes.js';
 import { mulberry32 } from './rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from './river.js';
-import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, slopeAt } from './terrain.js';
+import { PLAZA, TREE_POS, clampToIsland, groundHeight, layoutRadiusAt, radiusAt, slopeAt } from './terrain.js';
 
 const TAU = Math.PI * 2;
 
@@ -118,7 +118,8 @@ function distToSpots(x, z, spots) {
 export function buildingSiteOk(x, z, world) {
   const p = BUILDING_RULES.placement;
   if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-  const edge = radiusAt(Math.atan2(z, x)) - p.rimMargin;
+  const rim = world.rimRadiusAt || radiusAt;
+  const edge = rim(Math.atan2(z, x)) - p.rimMargin;
   if (Math.hypot(x, z) > edge) return false;
   if (slopeAt(x, z) > p.maxSlope) return false;
   if (distToRiver(x, z) < p.riverClearance) return false;
@@ -153,7 +154,7 @@ export function buildingSiteOk(x, z, world) {
  */
 function relocateHouse(house, buildings, world) {
   const others = buildings.filter((other) => other !== house);
-  const probe = { ...world, buildings: others, forestSpots: world.forestSpots || [] };
+  const probe = { ...world, buildings: others, forestSpots: world.forestSpots || [], rimRadiusAt: world.rimRadiusAt || layoutRadiusAt };
   if (buildingSiteOk(house.x, house.z, probe)) return false;
   for (let ring = 0.7; ring <= 22; ring += 0.7) {
     for (let k = 0; k < 20; k++) {
@@ -192,7 +193,7 @@ export function createLayout(seed = WORLD_SEED) {
   const fields = [];
   for (const [x, z, rot] of fieldCands) {
     if (fields.length >= 14) break;
-    if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - 7) continue;
+    if (Math.hypot(x, z) > layoutRadiusAt(Math.atan2(z, x)) - 7) continue;
     if (distToRiver(x, z) < 7.5) continue;
     if (distToSites(x, z) < 2.4) continue;
     if (Math.hypot(x - BRIDGE.x, z - BRIDGE.z) < 6.5) continue;
@@ -214,7 +215,7 @@ export function createLayout(seed = WORLD_SEED) {
       const rad = d.rMin + rng() * (d.rMax - d.rMin);
       const x = d.cx + Math.cos(ang) * rad;
       const z = d.cz + Math.sin(ang) * rad;
-      if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - 7.5) continue;
+      if (Math.hypot(x, z) > layoutRadiusAt(Math.atan2(z, x)) - 7.5) continue;
       if (distToRiver(x, z) < 6.6) continue;
       if (Math.hypot(x - TREE_POS.x, z - TREE_POS.z) < 8.8 || Math.hypot(x - ALTAR.x, z - ALTAR.z) < 4.4) continue;
       if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < 10.4) continue;
@@ -246,6 +247,7 @@ export function createLayout(seed = WORLD_SEED) {
     sites,
     bridges: network.bridges,
     roads: network.roads,
+    rimRadiusAt: layoutRadiusAt,
   };
   for (const house of buildings) relocateHouse(house, buildings, settleWorld);
   for (const road of network.roads) detourRoadAroundHouses(road.points, buildings);
@@ -254,7 +256,7 @@ export function createLayout(seed = WORLD_SEED) {
   const allSpots = buildings.map((b) => ({ x: b.x, z: b.z, r: 3.25 })).concat(sites.map((s) => ({ x: s.x, z: s.z, r: s.r + 2.3 })));
   const floraFree = (x, z, tree) => {
     const r = Math.hypot(x, z);
-    if (r > radiusAt(Math.atan2(z, x)) - (tree ? 3.8 : 2.4)) return false;
+    if (r > layoutRadiusAt(Math.atan2(z, x)) - (tree ? 3.8 : 2.4)) return false;
     if (distToRiver(x, z) < (tree ? 5.5 : 3.6)) return false;
     if (distToSpots(x, z, allSpots) < (tree ? 2.6 : 0.8)) return false;
     if (Math.hypot(x - TREE_POS.x, z - TREE_POS.z) < (tree ? 10.5 : 5.8)) return false;
@@ -302,7 +304,7 @@ export function createLayout(seed = WORLD_SEED) {
     let ok = false;
     for (let k = 0; k < 14 && !ok; k++) {
       const r = Math.hypot(px, pz);
-      if (r < radiusAt(Math.atan2(pz, px)) - 5 && distToSpots(px, pz, allSpots) > 1.5 && Math.hypot(px - PLAZA.x, pz - PLAZA.z) > 7.8
+      if (r < layoutRadiusAt(Math.atan2(pz, px)) - 5 && distToSpots(px, pz, allSpots) > 1.5 && Math.hypot(px - PLAZA.x, pz - PLAZA.z) > 7.8
         && distToRiver(px, pz) > 2.8 && Math.hypot(px - TREE_POS.x, pz - TREE_POS.z) > 4 && Math.hypot(px - ALTAR.x, pz - ALTAR.z) > 2.4
         && !fields.some((f) => Math.hypot(f.x - px, f.z - pz) < 4.2) && !blooms.some((b) => Math.hypot(b.x - px, b.z - pz) < 5)) ok = true;
       else {
@@ -321,7 +323,7 @@ export function createLayout(seed = WORLD_SEED) {
       if (waterSpots.length >= 18) break;
       const x = RIVER_LINE[i].x + f.nx * hw * side;
       const z = RIVER_LINE[i].z + f.nz * hw * side;
-      if (Math.hypot(x, z) < radiusAt(Math.atan2(z, x)) - 3.5 && distToSpots(x, z, allSpots) > 0.8) waterSpots.push({ x, z });
+      if (Math.hypot(x, z) < layoutRadiusAt(Math.atan2(z, x)) - 3.5 && distToSpots(x, z, allSpots) > 0.8) waterSpots.push({ x, z });
     }
   }
   const plazaSpots = [];

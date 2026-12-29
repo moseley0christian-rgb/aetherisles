@@ -22,7 +22,7 @@ import {
   ROLE_INFO,
   SKIN_COLOR_COUNT,
 } from '../../sim/roles.js';
-import { poseOf, skyClampToIsland } from '../../sim/sky.js';
+import { poseOn, skyClampToIsland } from '../../sim/sky.js';
 import { createInitialState } from '../../sim/state.js';
 import { stepSim } from '../../sim/step.js';
 import { PLAZA, groundHeight, radiusAt } from '../../sim/terrain.js';
@@ -88,8 +88,8 @@ function insideMain(x, z, margin) {
  * @param {number} skyBlend
  * @param {number} elapsed
  */
-function insideSky(index, x, z, skyBlend, elapsed) {
-  const pose = poseOf(index, skyBlend, elapsed);
+function insideSky(index, x, z, state) {
+  const pose = poseOn(index, state);
   if (!pose) return false;
   const q = skyClampToIsland(index, x, z, 1.8, pose);
   return Math.hypot(q.x - x, q.z - z) <= 1e-3;
@@ -142,7 +142,7 @@ function nearestAi(state, avoidId = 0) {
   let best = null;
   let score = Infinity;
   for (const c of state.citizens) {
-    if (c.state !== 'ai' || c.id === avoidId) continue;
+    if (c.state !== 'ai' || c.id === avoidId || c.skyIsle >= 0) continue;
     const d = Math.hypot(c.x - PLAZA.x, c.z - PLAZA.z);
     if (d < score) {
       score = d;
@@ -224,9 +224,10 @@ function assertHealthy(state, step, before, events, phases) {
   }
 
   const cap = targetPopulation(state.eraIndex);
-  assert.ok(state.citizens.length <= cap, `step ${step} pop ${state.citizens.length} cap ${cap}`);
-  assert.ok(state.citizens.length <= CITIZEN_CAP, `step ${step} mesh cap`);
-  assert.ok(state.citizens.length >= 1, `step ${step} empty roster`);
+  const mainPop = state.citizens.filter((c) => c.skyIsle < 0).length;
+  assert.ok(mainPop <= cap, `step ${step} pop ${mainPop} cap ${cap}`);
+  assert.ok(mainPop <= CITIZEN_CAP, `step ${step} mesh cap`);
+  assert.ok(mainPop >= 1, `step ${step} empty roster`);
 
   const ids = new Set();
   let players = 0;
@@ -249,8 +250,8 @@ function assertHealthy(state, step, before, events, phases) {
     assert.ok(Number.isFinite(c.home.x) && Number.isFinite(c.home.z), `step ${step} home`);
     if (c.skyIsle >= 0) {
       onSky += 1;
-      assert.equal(c.state, 'player', `step ${step} sky citizen ${c.id} is not the player`);
-      assert.ok(insideSky(c.skyIsle, c.x, c.z, state.skyBlend, state.elapsed), `step ${step} sky bounds ${c.id}`);
+      if (c.state === 'player') assert.ok(insideSky(c.skyIsle, c.x, c.z, state), `step ${step} sky bounds ${c.id}`);
+      else assert.ok(state.skyIslesOpen && state.skyIslesOpen[c.skyIsle], `step ${step} sky resident on closed isle ${c.id}`);
     } else {
       const margin = c.state === 'player' ? 2.2 : 2.4;
       assert.ok(insideMain(c.x, c.z, margin), `step ${step} main bounds ${c.id}`);
@@ -258,8 +259,7 @@ function assertHealthy(state, step, before, events, phases) {
     }
     if (c.state === 'player') players += 1;
     else {
-      assert.equal(c.skyIsle, -1, `step ${step} ai on sky ${c.id}`);
-      if (before.ids.has(c.id)) {
+      if (c.skyIsle < 0 && before.ids.has(c.id)) {
         if (phase === 'sleep') {
           assert.equal(c.routine, 'sleep', `step ${step} ${c.name} routine`);
           phases.sawSleep = true;
@@ -274,7 +274,7 @@ function assertHealthy(state, step, before, events, phases) {
     }
   }
   assert.ok(players <= 1, `step ${step} players ${players}`);
-  assert.ok(onSky <= 1, `step ${step} sky walkers`);
+  assert.ok(onSky <= 1 + state.citizens.filter((c) => c.skyIsle >= 0 && c.state !== 'player').length, `step ${step} sky walkers`);
   if (state.mode === 'possess') {
     assert.equal(players, 1, `step ${step} possess without a player`);
     const who = findCitizen(state, state.possessedId);
@@ -297,7 +297,9 @@ function assertHealthy(state, step, before, events, phases) {
     }
   }
   if (state.citizens.length > before.count) {
-    assert.ok(events.some((ev) => ev.type === 'birth'), `step ${step} population grew without a birth`);
+    const born = events.some((ev) => ev.type === 'birth');
+    const settled = state.citizens.some((c) => c.skyIsle >= 0 && !before.ids.has(c.id));
+    assert.ok(born || settled, `step ${step} population grew without a birth`);
   }
   let maxId = 0;
   for (const id of ids) if (id > maxId) maxId = id;
@@ -347,7 +349,7 @@ export function runQuiet(seed, steps) {
     assertHealthy(state, i, before, stepped.events, phases);
     assert.equal(state.rainTime, 0, `quiet rain at ${i}`);
     assert.equal(state.meteorCasts, 0, `quiet meteor at ${i}`);
-    assert.equal(state.citizens.length, 18, `quiet pop at ${i}`);
+    assert.equal(state.citizens.filter((c) => c.skyIsle < 0).length, 18, `quiet pop at ${i}`);
     assert.equal(state.eraIndex, 0, `quiet era at ${i}`);
   }
   for (const [id, distance] of traveled) {
@@ -415,6 +417,10 @@ export function runActive(seed, steps) {
       assert.ok(who, 'no citizen to take onto a sky isle');
       skyId = who.id;
       commands.push({ type: 'possess', citizenId: skyId });
+      state.eraIndex = Math.max(state.eraIndex, 3);
+      state.skyOpen = true;
+      state.skyIslesOpen = [true, true, false, false];
+      state.skyIsleBlend = [1, 1, 0, 0];
     } else if (i === 81) {
       commands.push({ type: 'travel', isle: 1 });
     } else if (i > 81 && i < 130 && state.mode === 'possess') {
@@ -444,7 +450,11 @@ export function runActive(seed, steps) {
       commands.push({ type: 'interact' });
     } else if (i === 351 && state.mode === 'possess') {
       commands.push({ type: 'release' });
-    } else if (pilgrimStage === 0 && state.skyOpen && state.mode !== 'possess' && i > 1000) {
+    } else if (pilgrimStage === 0 && state.mode !== 'possess' && i > 1000) {
+      state.eraIndex = Math.max(state.eraIndex, 5);
+      state.skyOpen = true;
+      state.skyIslesOpen = [true, true, true, true];
+      state.skyIsleBlend = [1, 1, 1, 1];
       const who = nearestAi(state, 0);
       assert.ok(who, 'no pilgrim');
       pilgrimId = who.id;

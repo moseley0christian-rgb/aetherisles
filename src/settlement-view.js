@@ -8,7 +8,7 @@ import { FAMILIES } from '../sim/architecture.js';
 import { createLayout } from '../sim/layout.js';
 import { groundHeight } from '../sim/terrain.js';
 
-const CAP = rules.growth.softCap;
+const CAP = rules.growth.softCap + 32;
 
 /**
  * @param {THREE.Scene} scene

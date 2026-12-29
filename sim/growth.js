@@ -3,6 +3,7 @@ import { buildingSiteOk, createLayout } from './layout.js';
 import { wedgeOwner } from './civs.js';
 import { BUILDING_RULES, channelTouch, detourRoadAroundHouses, houseRoadClearance, linkAnchors, nearestRoadPoint } from './routes.js';
 import { rngNext } from './rng.js';
+import { ISLAND_DEFS, isleIsOpen, poseOn, skyClampToIsland, skyLocalToWorld, skySurfaceAt, skyWorldToLocal } from './sky.js';
 import { clampToIsland, groundHeight } from './terrain.js';
 
 export { buildingSiteOk };
@@ -120,6 +121,47 @@ function pMargin() {
 }
 
 /**
+ * Seeded pad search on a sky isle, in isle-local space.
+ * @param {import('./state.js').SimState} state
+ * @param {object} civ
+ * @param {{ s: number }} rng
+ */
+function findSkyPad(state, civ, rng) {
+  const def = ISLAND_DEFS[civ.skyIsle];
+  const pose = poseOn(civ.skyIsle, state);
+  if (!def || !pose) return null;
+  const g = BUILDING_RULES.growth;
+  const owned = (state.grownBuildings || []).filter((b) => b.civId === civ.id);
+  for (let k = 0; k < g.tries; k++) {
+    const ang = rngNext(rng) * TAU;
+    const rad = 4 + rngNext(rng) * def.r * 0.45;
+    const around = owned.length && k >= g.tries * 0.45 ? owned[(rngNext(rng) * owned.length) | 0] : null;
+    let lx;
+    let lz;
+    if (around) {
+      const loc = skyWorldToLocal(civ.skyIsle, around.x, around.z, pose);
+      lx = loc.lx + Math.cos(ang) * (5 + rngNext(rng) * 6);
+      lz = loc.lz + Math.sin(ang) * (5 + rngNext(rng) * 6);
+    } else {
+      lx = def.homeLocal.x + Math.cos(ang) * rad;
+      lz = def.homeLocal.z + Math.sin(ang) * rad;
+    }
+    const world = skyLocalToWorld(civ.skyIsle, lx, lz, pose);
+    const q = skyClampToIsland(civ.skyIsle, world.x, world.z, 3.2, pose);
+    const loc = skyWorldToLocal(civ.skyIsle, q.x, q.z, pose);
+    if (Math.hypot(loc.lx, loc.lz) > def.r * 0.78) continue;
+    if (Math.hypot(loc.lx - def.shrineLocal.x, loc.lz - def.shrineLocal.z) < 5) continue;
+    if (Math.hypot(loc.lx - def.padLocal.x, loc.lz - def.padLocal.z) < 5) continue;
+    if (Math.hypot(loc.lx - def.treeLocal.x, loc.lz - def.treeLocal.z) < 5) continue;
+    if (Math.hypot(loc.lx - def.pondLocal.x, loc.lz - def.pondLocal.z) < 4.5) continue;
+    const crowded = (state.grownBuildings || []).some((b) => b.skyIsle === civ.skyIsle && Math.hypot(b.x - q.x, b.z - q.z) < 5.05);
+    if (crowded) continue;
+    return { x: q.x, z: q.z, y: skySurfaceAt(civ.skyIsle, q.x, q.z, pose) };
+  }
+  return null;
+}
+
+/**
  * @param {import('./state.js').SimState} state
  * @param {object} civ
  * @param {{ s: number }} rng
@@ -128,12 +170,14 @@ function pMargin() {
  */
 export function tryGrow(state, civ, rng, events, opts = {}) {
   const g = BUILDING_RULES.growth;
-  if (!civ || civ.location !== 'main-island') return false;
+  if (!civ || (civ.location !== 'main-island' && civ.location !== 'sky-isle')) return false;
+  if (civ.location === 'sky-isle' && !isleIsOpen(state, civ.skyIsle)) return false;
   const layout = createLayout();
-  const total = layout.buildings.length + (state.grownBuildings ? state.grownBuildings.length : 0);
+  const mainHouses = layout.buildings.length + (state.grownBuildings || []).filter((b) => b.skyIsle == null || b.skyIsle < 0).length;
   const cap = opts.softCap == null ? g.softCap : opts.softCap;
-  if (total >= cap) return false;
-  if ((state.citizens ? state.citizens.length : 0) >= g.popSoftCap) return false;
+  if (civ.location === 'main-island' && mainHouses >= cap) return false;
+  const mainCount = state.citizens ? state.citizens.filter((c) => c.skyIsle < 0).length : 0;
+  if (civ.location === 'main-island' && mainCount >= g.popSoftCap) return false;
   const owned = (state.grownBuildings || []).filter((b) => b.civId === civ.id).length;
   if (!opts.free && civ.population < g.popPerHouse * (owned + 1)) return false;
   if (!opts.free) {
@@ -141,7 +185,7 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     if (civ.stock.wood - g.woodCost < g.woodReserve) return false;
     if (civ.stock.stone - g.stoneCost < g.stoneReserve) return false;
   }
-  const pad = findPad(state, civ, rng);
+  const pad = civ.location === 'sky-isle' ? findSkyPad(state, civ, rng) : findPad(state, civ, rng);
   if (!pad) return false;
   if (!opts.free) {
     civ.stock.food -= g.foodCost;
@@ -156,7 +200,7 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     id: 'grown-' + layoutIndex,
     x: pad.x,
     z: pad.z,
-    y: groundHeight(pad.x, pad.z),
+    y: civ.location === 'sky-isle' ? pad.y : groundHeight(pad.x, pad.z),
     rot: Math.atan2(civ.home.x - pad.x, civ.home.z - pad.z),
     variant,
     tint,
@@ -169,7 +213,7 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     civId: civ.id,
     radius: BUILDING_RULES.placement.footprint,
     grown: true,
-    layoutIndex,
+    skyIsle: civ.location === 'sky-isle' ? civ.skyIsle : -1,
   };
   state.grownBuildings.push(building);
   state.structures.push({
@@ -186,6 +230,13 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     tierId: family.id,
     upgradeLeft: 0,
   });
+  if (civ.location === 'sky-isle') {
+    events.push({
+      type: 'chronicle',
+      text: civ.name + ' raises a ' + family.name.toLowerCase() + ' house on open ground',
+    });
+    return true;
+  }
   const near = nearestRoadPoint(building.x, building.z, state.roads);
   if (!near || near.dist > BUILDING_RULES.road.clusterGap) {
     const from = near

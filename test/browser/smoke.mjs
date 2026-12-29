@@ -600,14 +600,31 @@ try {
   if (advanced !== 'ok') fail('addProgress hook was ' + advanced);
   const sky = await until(
     cdp,
-    (p) => p.sky === 'Sky Open · 0/4' && p.era === 'Bronze',
-    'Bronze did not open the four sky isles',
+    (p) => /Sky Open · 1\/4/.test(p.sky) && p.era === 'Bronze',
+    'Bronze did not open the first sky isle',
     8000,
   );
   if (sky) console.log('sky', sky.sky, 'era', sky.era);
 
   await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', bubbles: true }));`);
   await frames(cdp, 3);
+  const blocked = await evaluate(cdp, `(() => {
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.travelSky;
+    if (typeof fn !== 'function') return -2;
+    return fn(0);
+  })()`);
+  await frames(cdp, 2);
+  if (blocked !== -1) fail('Bronze travel to the first sky isle should stay blocked, got ' + blocked);
+
+  const iron = await evaluate(cdp, `(() => {
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.addProgress;
+    if (typeof fn !== 'function') return 'missing';
+    fn(20);
+    return 'ok';
+  })()`);
+  if (iron !== 'ok') fail('Iron addProgress hook was ' + iron);
+  await until(cdp, (p) => p.era === 'Iron' || p.era === 'Classical' || p.era === 'Medieval', 'Iron did not arrive', 8000);
+
   const isle = await evaluate(cdp, `(() => {
     const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.travelSky;
     if (typeof fn !== 'function') return -2;

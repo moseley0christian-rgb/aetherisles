@@ -9,8 +9,8 @@ describe('terrain', () => {
     assert.equal(rawHeight(-11, -9), 3.1496815109619156);
     assert.equal(groundHeight(0, 0), 4.590718990489067);
     assert.deepEqual(clampToIsland(500, -20, 1.5), {
-      x: 98.49856677255356,
-      z: -3.939942670902143,
+      x: 148.4972508778717,
+      z: -5.939890035114868,
     });
   });
 
@@ -23,7 +23,7 @@ describe('terrain', () => {
       }
     }
     const hash = createHash('sha256').update(JSON.stringify(samples)).digest('hex');
-    assert.equal(hash, 'de2e116a8d3d7033ea16ba34ad27e258b3a6ca3390868b45086c79629d17c87d');
+    assert.equal(hash, '18b473ddf1ec912d8e596359da2d4e1de24d6d750030a5e1e288ae4d4c350970');
   });
 
   it('keeps a far point inside the isle radius minus the margin', () => {

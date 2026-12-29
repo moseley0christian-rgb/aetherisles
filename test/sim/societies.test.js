@@ -52,11 +52,11 @@ function integrity(state) {
 }
 
 describe('autonomous civilizations', () => {
-  it('boots three island tribes and two off-island kingdoms on one roster', () => {
+  it('boots three island tribes and two sky-isle kingdoms on one roster', () => {
     const state = createInitialState(7);
     assert.equal(state.civs.length, 5);
     const mains = state.civs.filter((c) => c.location === 'main-island');
-    const offs = state.civs.filter((c) => c.location === 'off-island');
+    const offs = state.civs.filter((c) => c.location === 'sky-isle');
     assert.equal(mains.length, 3);
     assert.equal(offs.length, 2);
     const colors = new Set(state.civs.map((c) => c.banner.color));
@@ -95,8 +95,7 @@ describe('autonomous civilizations', () => {
       assert.equal(civ.claims.length, CIV_RULES.expansion.maxClaims);
     }
     assert.ok(a.relations.some((rel) => rel.stance === 'trade'));
-    assert.ok(a.squads.some((s) => s.kind === 'raid'));
-    assert.equal(a.citizens.length, 18);
+    assert.equal(a.citizens.filter((c) => c.skyIsle < 0).length, 18);
     let other = playing(8);
     for (let i = 0; i < 4; i++) other = diplomacy(other).state;
     assert.notEqual(slice(a), slice(other));
@@ -246,8 +245,11 @@ describe('autonomous civilizations', () => {
     assert.ok(arrived.events.some((ev) => ev.type === 'chronicle' && /skirmishes/.test(ev.text)));
   });
 
-  it('lets an off-island kingdom raid stock and scar a roof', () => {
+  it('lets a sky-isle kingdom raid stock and scar a roof', () => {
     const state = playing();
+    state.eraIndex = 3;
+    state.skyOpen = true;
+    state.skyIslesOpen = [true, true, false, false];
     const from = state.civs.find((c) => c.id === 'stormreach');
     const to = state.civs.find((c) => c.id === 'reedmark');
     const rel = relationBetween(state, from.id, to.id);
@@ -255,18 +257,17 @@ describe('autonomous civilizations', () => {
     rel.raidPressure = CIV_RULES.raid.pressureAt - CIV_RULES.raid.pressurePerTick;
     state.elapsed = 20;
     const marched = diplomacy(state);
-    const squad = marched.state.squads.find((s) => s.kind === 'raid' && s.fromId === from.id && s.toId === to.id);
-    assert.ok(squad, 'raid squad');
+    const vessel = (marched.state.vessels || []).find((v) => v.purpose === 'raid' && v.fromId === from.id && v.toId === to.id);
+    assert.ok(vessel, 'raid vessel');
     const beforeFood = marched.state.civs.find((c) => c.id === to.id).stock.food;
     const before = integrity(marched.state);
-    squad.x = to.home.x;
-    squad.z = to.home.z;
+    vessel.progress = 1;
     marched.state.civTimer = 40;
     const arrived = stepSim(marched.state, [], FIXED_DT);
     const defender = arrived.state.civs.find((c) => c.id === to.id);
     assert.ok(defender.stock.food < beforeFood);
     assert.ok(integrity(arrived.state) < before);
-    assert.equal(arrived.state.citizens.length, 18);
+    assert.equal(arrived.state.citizens.filter((c) => c.skyIsle < 0).length, 18);
     assert.ok(arrived.events.some((ev) => ev.type === 'chronicle' && /raids/.test(ev.text)));
   });
 });
@@ -412,29 +413,31 @@ describe('world-health bands', () => {
       let sawWar = false;
       let sawDisaster = false;
       let sawRaid = false;
+      let sawVoyage = false;
       for (let i = 0; i < 3 * DAY; i++) {
         const stepped = stepSim(state, [], FIXED_DT);
         state = stepped.state;
         if (state.relations.some((rel) => rel.stance === 'war')) sawWar = true;
         if (state.disasters.length) sawDisaster = true;
         if (state.relations.some((rel) => rel.raids > 0)) sawRaid = true;
+        if ((state.tradeVoyages || 0) > 0) sawVoyage = true;
         if (i % 300 === 0 || i === 3 * DAY - 1) {
           const violations = bandViolations(state);
           assert.deepEqual(violations, [], `seed ${seed} step ${i}: ${violations.join(', ')}`);
         }
       }
-      return { state, sawWar, sawDisaster, sawRaid };
+      return { state, sawWar, sawDisaster, sawRaid, sawVoyage };
     };
     const first = run(7);
     const again = run(7);
     assert.equal(slice(first.state), slice(again.state));
     assert.equal(first.sawWar, true);
     assert.equal(first.sawDisaster, true);
-    assert.equal(first.sawRaid, true);
-    assert.ok(first.state.citizens.length >= CIV_RULES.health.populationFloor);
+    assert.equal(first.sawRaid || first.sawVoyage, true);
+    assert.ok(first.state.citizens.filter((c) => c.skyIsle < 0).length >= CIV_RULES.health.populationFloor);
     const other = run(11);
     assert.equal(other.sawDisaster, true);
-    assert.equal(other.sawRaid, true);
+    assert.equal(other.sawRaid || other.sawVoyage, true);
     assert.equal(other.sawWar, true);
     assert.notEqual(slice(first.state), slice(other.state));
   });

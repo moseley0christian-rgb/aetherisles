@@ -66,7 +66,7 @@ For each island tribe, in roster order, a house is added when:
 - that tribe’s population is at least `2` times (its grown houses + 1)
 - food, wood, and stone stay at or above `14`, `3`, and `1` after paying `4`, `3`, and `2`
 
-The pad is a seeded search of `48` tries around the tribe’s home, then around houses that tribe already has. The first try that passes the terrain tests is the pad. The structure is appended with integrity `1` and `collapsed` false, so wars, raids, repair, and Bless still scar and mend it. Off-island kingdoms do not build on this isle.
+The pad is a seeded search of `48` tries around the tribe’s home, then around houses that tribe already has. The first try that passes the terrain tests is the pad. The structure is appended with integrity `1` and `collapsed` false, so wars, raids, repair, and Bless still scar and mend it. Sky-isle civs grow houses on their own isle after it opens. The 96-house soft cap still counts main-isle houses only. The wider rim gives those tribes more legal pads.
 
 The birth cap `min(90, 18 + era · 6)` is not this ceiling. `popSoftCap` `90` only stops new houses. It does not change births.
 

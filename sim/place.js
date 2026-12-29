@@ -4,10 +4,9 @@ import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
 import { cloneState } from './state.js';
 import {
   ISLAND_DEFS,
-  poseOf,
+  poseOn,
   skyClampToIsland,
   skyLocalToWorld,
-  skyPadWorld,
   skySurfaceAt,
 } from './sky.js';
 import { clampToIsland, groundHeight } from './terrain.js';
@@ -84,14 +83,15 @@ export function placeAtShrine(state, id, index) {
   const c = findCitizen(next, id);
   if (!c) return { state: next, error: 'missing' };
   const idx = Math.max(0, Math.min(ISLAND_DEFS.length - 1, Number(index) || 0));
+  if (!next.skyIslesOpen || !next.skyIslesOpen[idx]) return { state, error: 'isle closed' };
   /** @type {object[]} */
   const events = [];
   if (c.skyIsle !== idx) {
     next.possessedId = id;
     next.mode = 'possess';
-    travelTo(next, idx, events);
+    travelTo(next, idx, events, { debug: true });
   }
-  const pose = poseOf(idx, next.skyBlend, next.elapsed);
+  const pose = poseOn(idx, next);
   if (!pose) return { state: next, error: 'missing', events };
   const sh = skyLocalToWorld(idx, ISLAND_DEFS[idx].shrineLocal.x, ISLAND_DEFS[idx].shrineLocal.z, pose);
   const ctr = skyLocalToWorld(idx, 0, 0, pose);
@@ -128,6 +128,8 @@ export function placeAtShrine(state, id, index) {
  */
 export function placeAtPad(state, id, index) {
   if (!state.skyOpen) return { state, error: 'sky closed' };
+  const closedIdx = Math.max(0, Math.min(ISLAND_DEFS.length - 1, Number(index) || 0));
+  if (!state.skyIslesOpen || !state.skyIslesOpen[closedIdx]) return { state, error: 'isle closed' };
   const next = cloneState(state);
   const c = findCitizen(next, id);
   if (!c) return { state: next, error: 'missing' };
@@ -137,11 +139,11 @@ export function placeAtPad(state, id, index) {
   if (c.skyIsle !== idx) {
     next.possessedId = id;
     next.mode = 'possess';
-    travelTo(next, idx, events);
+    travelTo(next, idx, events, { debug: true });
   }
-  const pose = poseOf(idx, next.skyBlend, next.elapsed);
+  const pose = poseOn(idx, next);
   if (!pose) return { state: next, error: 'missing', events };
-  const pad = skyPadWorld(idx, next.skyBlend, next.elapsed);
+  const pad = skyLocalToWorld(idx, ISLAND_DEFS[idx].padLocal.x, ISLAND_DEFS[idx].padLocal.z, pose);
   const q = skyClampToIsland(idx, pad.x, pad.z, 1.6, pose);
   const who = findCitizen(next, id);
   who.skyIsle = idx;
