@@ -10,7 +10,7 @@
 - State round-trips through `JSON.parse(JSON.stringify(state))`. The citizen generator resumes from the integer `citizenRng`. The seeded layout is still rebuilt by `createLayout()` from `WORLD_SEED` (`90210`). Roads, bridges, and houses grown after boot are copied onto the state so a settlement can extend them. `growthRng` is that stream.
 - `state.seed` is the citizen seed the boot recorded (`CITIZEN_SEED` = `7` unless the caller passes another). Steps draw from `citizenRng`, which starts equal to that seed and then advances. `state.worldSeed` records `90210`. The layout cache keys off the constant, so writing a different `worldSeed` onto the state does not move houses.
 - Unknown command types and non-finite coordinates are rejected. The state object is returned unchanged.
-- Content tables (ages, powers, names, callings, leisure sentences, sites, field candidates, bloom candidates, house districts, boot constants, and island definitions) live in `data/`. `sim/` and the page load them with `import ... with { type: 'json' }`. The move does not retune them. `FIXED_DT` stays `1/60` in `sim/constants.js`.
+- Content tables (ages, age pace, powers, names, callings, leisure sentences, sites, field candidates, bloom candidates, house districts, boot constants, and island definitions) live in `data/`. `sim/` and the page load them with `import ... with { type: 'json' }`. Age `need` values stay the prototype’s. Hands-off pace lives in `data/ages.json`. `FIXED_DT` stays `1/60` in `sim/constants.js`.
 
 ## Boot state
 
@@ -45,7 +45,7 @@ The clock, when `phase` is `'playing'`:
 
 - `tod` increases by `dt / 170`. If `tod >= 1`, it subtracts 1 once and `day` increases by 1. A single step does not wrap a second time.
 - Each positive power cooldown decreases by `dt`, floored at 0.
-- Age progress, food, and faith use the formulas in [Resources](resources.md). On the last age (Future, index 10), progress instead increases by the raw `dt` and is capped at that age’s `need` (`24`). No further age event fires.
+- Age progress, food, and faith use the formulas in [Resources](resources.md). A quiet world advances ages on its own, about one age per in-game day, and reaches Future in about 30 minutes of simulation time. Blessings, offerings, and high faith speed that climb. Blight, low faith, and food under 16 slow it. None of those player actions is required for the next age. On the last age (Future, index 10), progress instead increases by the raw `dt` and is capped at that age’s `need` (`24`). No further age event fires. The page’s `addProgress` hook remains a debug aid.
 - Milestone events fire when progress in the current age first crosses 25%, 50%, and 75% of that age’s `need`. Crossing into a new age clears the three flags. The same step can set them again if the leftover fill is already past a line.
 
 ## Commands

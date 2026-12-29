@@ -1,4 +1,4 @@
-import { DAY_LENGTH, ERAS, POWER_LIST } from './constants.js';
+import { AGE_PACE, DAY_LENGTH, ERAS, POWER_LIST } from './constants.js';
 import { clamp } from './math.js';
 import { cloneState } from './state.js';
 
@@ -74,6 +74,27 @@ export function applyProgress(state, amount) {
 }
 
 /**
+ * Hands-off fill rate for the current age, in progress units per second.
+ * At `referenceFaith`, food at or above `foodLow`, and the sky closed, the
+ * current age's `need` fills in `targetSecondsPerAge`. Faith, an open sky, and
+ * low food only scale that rate. Tuning lives in `data/ages.json`.
+ * @param {{ eraIndex: number, faith: number, food: number, skyOpen: boolean }} state
+ * @returns {number}
+ */
+export function progressRate(state) {
+  const era = ERAS[state.eraIndex];
+  const need = era ? era.need : 0;
+  const target = AGE_PACE.targetSecondsPerAge;
+  const nominal = target > 0 ? need / target : 0;
+  const faithTerm = AGE_PACE.faithBase + (state.faith / 100) * AGE_PACE.faithGain;
+  const faithRef = AGE_PACE.faithBase + (AGE_PACE.referenceFaith / 100) * AGE_PACE.faithGain;
+  const faithMul = faithRef > 0 ? faithTerm / faithRef : 1;
+  const skyMul = state.skyOpen ? AGE_PACE.skyOpenMultiplier : 1;
+  const foodMul = state.food < AGE_PACE.foodLow ? AGE_PACE.foodLowMultiplier : 1;
+  return nominal * faithMul * skyMul * foodMul;
+}
+
+/**
  * Playing-branch formulas copied from `tick` in the prototype.
  * While `phase` is `intro`, only `elapsed` advances. The page still passes the clamped frame delta here.
  * @param {SimState} state
@@ -107,7 +128,7 @@ export function stepClock(state, dt, env) {
   const events = [];
   const last = ERAS.length - 1;
   if (next.eraIndex < last) {
-    const rate = (0.0075 + (next.faith / 100) * 0.0065) * (1 + next.eraIndex * 0.02) * (1 + (next.skyOpen ? 0.12 : 0)) * (next.food < 16 ? 0.5 : 1);
+    const rate = progressRate(next);
     const applied = applyProgress(next, rate * dt);
     next.progress = applied.progress;
     next.eraIndex = applied.eraIndex;
