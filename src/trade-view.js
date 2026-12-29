@@ -12,29 +12,40 @@ const ROUTE_N = 16;
  * @param {{ scene: THREE.Scene }} opts
  */
 export function createTradeView({ scene }) {
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.78 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xc4a06a, roughness: 0.7 });
+  const sailMat = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.7, side: THREE.DoubleSide });
+  const balloonMat = new THREE.MeshStandardMaterial({ color: 0xd8c48a, roughness: 0.42, metalness: 0.06 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0xdffaf4, emissive: 0x1a8f84, emissiveIntensity: 0.35, roughness: 0.3 });
   const vessels = [];
   for (let i = 0; i < VESSEL_N; i++) {
     const group = new THREE.Group();
-    const hull = new THREE.Mesh(
-      new THREE.BoxGeometry(1.8, 0.38, 0.7),
-      new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.8 }),
-    );
-    hull.position.y = 0.2;
-    const sail = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.9, 1.1),
-      new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.7, side: THREE.DoubleSide }),
-    );
-    sail.position.set(0, 0.9, 0);
-    const balloon = new THREE.Mesh(
-      new THREE.SphereGeometry(0.7, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0xd8c48a, roughness: 0.45 }),
-    );
-    balloon.position.y = 1.35;
-    balloon.scale.set(1.15, 0.8, 0.8);
-    group.add(hull, sail, balloon);
+    const hull = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), hullMat);
+    hull.scale.set(1.7, 0.42, 0.72);
+    hull.position.y = 0.18;
+    hull.castShadow = true;
+    const keel = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.18), trimMat);
+    keel.position.y = 0.02;
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 1.35, 6), trimMat);
+    mast.position.set(0.05, 0.95, 0);
+    const sail = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.15), sailMat);
+    sail.position.set(0.08, 1.05, 0.02);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.38), trimMat);
+    cabin.position.set(-0.35, 0.42, 0);
+    const balloon = new THREE.Mesh(new THREE.SphereGeometry(0.78, 12, 10), balloonMat);
+    balloon.position.y = 1.55;
+    balloon.scale.set(1.2, 0.82, 0.82);
+    const gondola = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 0.42), hullMat);
+    gondola.position.y = 0.85;
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 5), glowMat);
+    fin.rotation.z = Math.PI / 2;
+    fin.position.set(-0.7, 1.55, 0);
+    const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), glowMat);
+    lamp.position.set(0.55, 0.42, 0);
+    group.add(hull, keel, mast, sail, cabin, balloon, gondola, fin, lamp);
     group.visible = false;
     scene.add(group);
-    vessels.push({ group, hull, sail, balloon });
+    vessels.push({ group, hull, keel, mast, sail, cabin, balloon, gondola, fin, lamp });
   }
 
   const routes = [];
@@ -49,9 +60,6 @@ export function createTradeView({ scene }) {
     routes.push(line);
   }
 
-  /**
-   * @param {import('../sim/state.js').SimState} sim
-   */
   function present(sim) {
     const list = sim.vessels || [];
     for (let i = 0; i < vessels.length; i++) {
@@ -66,8 +74,14 @@ export function createTradeView({ scene }) {
       slot.group.rotation.y = Math.atan2(vessel.tx - vessel.x, vessel.tz - vessel.z);
       const air = vessel.kind === 'airship';
       slot.sail.visible = !air;
+      slot.mast.visible = !air;
+      slot.cabin.visible = !air;
+      slot.keel.visible = !air;
       slot.balloon.visible = air;
-      slot.hull.scale.set(air ? 0.85 : 1, 1, 1);
+      slot.gondola.visible = air;
+      slot.fin.visible = air;
+      slot.hull.visible = !air;
+      slot.lamp.position.y = air ? 0.95 : 0.42;
     }
 
     const lines = sim.tradeRoutes || [];

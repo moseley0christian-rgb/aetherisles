@@ -13,6 +13,8 @@ import { RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js
 import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
 import { createJungle } from './jungle.js';
+import { makeCanopyTexture, makeGroundTexture, mistSprite } from './look.js';
+import { scaledCount } from './quality.js';
 
 const TAU = Math.PI * 2;
 const col = (hex) => new THREE.Color(hex);
@@ -29,30 +31,11 @@ function canvasTex(size, draw) {
 }
 
 function makeGroundFallback() {
-  return canvasTex(256, (g, s) => {
-    g.fillStyle = '#1c5a38'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2600; i++) {
-      const x = Math.random() * s, y = Math.random() * s, r = 1 + Math.random() * 4;
-      const palette = ['#1f6b3e', '#14543c', '#2f8a48', '#0f5c50', '#3d7a3a', '#1a6a58'];
-      g.fillStyle = palette[(Math.random() * palette.length) | 0];
-      g.globalAlpha = 0.22 + Math.random() * 0.35;
-      g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-    }
-    g.globalAlpha = 1;
-  });
+  return makeGroundTexture();
 }
 
 function makeCanopyFallback() {
-  return canvasTex(256, (g, s) => {
-    g.fillStyle = '#14543c'; g.fillRect(0, 0, s, s);
-    for (let i = 0; i < 260; i++) {
-      const x = Math.random() * s, y = Math.random() * s, r = 6 + Math.random() * 18;
-      g.fillStyle = ['#1c7a48', '#2f9a58', '#146858', '#3aaa62', '#0f5e48'][(Math.random() * 5) | 0];
-      g.globalAlpha = 0.6;
-      g.beginPath(); g.ellipse(x, y, r, r * 0.55, Math.random() * TAU, 0, TAU); g.fill();
-    }
-    g.globalAlpha = 1;
-  });
+  return makeCanopyTexture();
 }
 
 function makeBarkTexture() {
@@ -123,7 +106,8 @@ function makeCloudTexture() {
   });
 }
 
-export function createWorld({ scene, renderer, phone = false }) {
+export function createWorld({ scene, renderer, phone = false, quality = null }) {
+  const q = quality || { foliage: phone ? 0.45 : 1, shadowMap: phone ? 1024 : 2048, shadows: true, mist: phone ? 0.5 : 1, extraFalls: phone ? 1 : 3 };
   const rng = mulberry32(WORLD_SEED);
   const dummy = new THREE.Object3D();
   const maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
@@ -190,8 +174,9 @@ export function createWorld({ scene, renderer, phone = false }) {
   const hemi = new THREE.HemisphereLight(0xd7f0c8, 0x1a3d2c, 1.15);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff0d2, 3.0);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(phone ? 1024 : 2048, phone ? 1024 : 2048);
+  sun.castShadow = q.shadows !== false;
+  const shadowMap = q.shadowMap || (phone ? 1024 : 2048);
+  sun.shadow.mapSize.set(shadowMap, shadowMap);
   const sc = 106;
   sun.shadow.camera.left = -sc; sun.shadow.camera.right = sc;
   sun.shadow.camera.top = sc; sun.shadow.camera.bottom = -sc;
@@ -228,6 +213,9 @@ export function createWorld({ scene, renderer, phone = false }) {
         float tw = 0.55 + 0.45 * sin(uTime * 1.7 + n * 50.0);
         float star = step(0.985, n) * tw * smoothstep(0.02, 0.35, d.y) * uNight;
         base += vec3(0.78, 0.9, 1.0) * star;
+        float cloud = hash(floor(uv * 7.0 + uTime * 0.01));
+        float band = smoothstep(0.42, 0.78, cloud) * smoothstep(0.08, 0.42, d.y) * (1.0 - uNight * 0.55);
+        base = mix(base, mix(uHorizon, vec3(1.0), 0.35), band * 0.28);
         gl_FragColor = vec4(base, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -257,10 +245,14 @@ export function createWorld({ scene, renderer, phone = false }) {
         const v = 0.94 + 0.07 * Math.sin(x * 0.31 + z * 0.17) + 0.04 * Math.cos(z * 0.4 - x * 0.13);
         const rimMix = sstep(0.82, 1.0, t);
         const bank = 1 - sstep(3.2, 18, distToRiver(x, z));
+        const hx = groundHeight(x + 1.1, z) - groundHeight(x - 1.1, z);
+        const hz = groundHeight(x, z + 1.1) - groundHeight(x, z - 1.1);
+        const slope = Math.min(1, Math.hypot(hx, hz) * 0.55);
+        const moss = 0.08 * Math.sin(x * 0.17 + z * 0.13);
         colr.push(
-          lerp(0.74, 0.58, rimMix) * lerp(1, 0.82, bank) * v,
-          lerp(0.98, 0.74, rimMix) * lerp(1, 1.05, bank) * v,
-          lerp(0.78, 0.62, rimMix) * lerp(1, 0.92, bank) * v,
+          lerp(0.74, 0.52, rimMix) * lerp(1, 0.78, bank) * lerp(1, 0.72, slope) * v,
+          lerp(0.98, 0.70, rimMix) * lerp(1, 1.02, bank) * lerp(1, 0.8, slope) * (v + moss),
+          lerp(0.78, 0.58, rimMix) * lerp(1, 0.88, bank) * lerp(1, 0.7, slope) * v,
         );
       }
     }
@@ -382,10 +374,12 @@ export function createWorld({ scene, renderer, phone = false }) {
         float edge = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
         vec3 c = mix(uDeep, uShallow, edge * 0.85 + 0.1);
         float rip = sin(vUv.y * 92.0 - uTime * 2.6 + sin(vUv.x * 11.0 + uTime * 0.7) * 2.0) * 0.5 + 0.5;
+        float rip2 = sin(vUv.y * 38.0 + uTime * 1.4 + vUv.x * 9.0) * 0.5 + 0.5;
         float s = smoothstep(0.76, 0.98, rip) * edge;
         c += uGlow * s * (0.16 + uNight * 0.42);
         c += vec3(1.0, 0.86, 0.55) * s * uNight * 0.2;
-        float foam = smoothstep(0.68, 0.98, 1.0 - edge) * 0.28;
+        c += vec3(0.55, 0.85, 0.8) * rip2 * 0.08;
+        float foam = smoothstep(0.62, 0.98, 1.0 - edge) * (0.34 + 0.18 * rip);
         c += vec3(0.9, 0.98, 0.94) * foam;
         gl_FragColor = vec4(c, mix(0.68, 0.93, edge));
         #include <tonemapping_fragment>
@@ -429,6 +423,23 @@ export function createWorld({ scene, renderer, phone = false }) {
       fall.lookAt(ex + fr.tx * 24, fall.position.y, ez + fr.tz * 24);
     fall.renderOrder = 3;
     scene.add(fall);
+    const mistMap = mistSprite();
+    const mistMat = new THREE.MeshBasicMaterial({ map: mistMap, color: 0xd7f4ea, transparent: true, opacity: 0.28, depthWrite: false, fog: false });
+    const mist = new THREE.Mesh(new THREE.PlaneGeometry(10, 6), mistMat);
+    mist.position.set(ex + fr.tx * 3.2, groundHeight(ex, ez) - 36, ez + fr.tz * 3.2);
+    mist.lookAt(ex + fr.tx * 20, mist.position.y, ez + fr.tz * 20);
+    scene.add(mist);
+    const extraFalls = q.extraFalls || 1;
+    for (let fi = 0; fi < extraFalls; fi++) {
+      const a = dir + 1.7 + fi * 1.9;
+      const rr = radiusAt(a) - 1.2;
+      const fx = Math.cos(a) * rr, fz = Math.sin(a) * rr;
+      const extra = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 28, 1, 8), wfMat);
+      extra.position.set(fx, groundHeight(fx, fz) - 13.5, fz);
+      extra.lookAt(fx + Math.cos(a) * 18, extra.position.y, fz + Math.sin(a) * 18);
+      extra.renderOrder = 3;
+      scene.add(extra);
+    }
   }
   const settlementView = createSettlementView({ scene });
     // Landmark sites (positions shared by landmarks, buildings, flora and jobs)
@@ -474,7 +485,6 @@ export function createWorld({ scene, renderer, phone = false }) {
   }
   const buildings = layout.buildings.map((b) => ({ ...b }));
   const obstacles = [{ x: treePos.x, z: treePos.z, r: 2.9 }, { x: altar.x, z: altar.z, r: 1.6 }];
-  const spirePositions = [];
   const fieldBases = [];
   const fieldScorch = new THREE.Color('#6a5430');
   let shownEra = 0;
@@ -731,8 +741,9 @@ export function createWorld({ scene, renderer, phone = false }) {
       // River Harbor
       {
         const s = sites.harbor, g = new THREE.Group(), y = groundHeight(s.x, s.z); g.position.set(s.x, y, s.z); scene.add(g);
-        for (let i = 0; i < 7; i++) addBox(g, 2.2, 0.16, 0.44, woodMat, 0, 0.28 + 0.02 * Math.sin(i), -3 + i * 1.05);
-        for (const sx of [-0.95, 0.95]) addBox(g, 0.16, 0.24, 7.0, woodMat, sx, 0.42, 0.2);
+        for (let i = 0; i < 9; i++) addBox(g, 2.4, 0.14, 0.38, woodMat, 0, 0.28 + 0.02 * Math.sin(i), -3.4 + i * 0.9);
+        for (const sx of [-1.05, 1.05]) addBox(g, 0.16, 0.28, 8.0, woodMat, sx, 0.46, 0.2);
+        for (const pz of [-3.2, 0.2, 3.4]) addCyl(g, 0.1, 0.12, 1.1, 6, woodMat, 1.35, 0.2, pz);
         for (const [lx, lz] of [[-1.2, -2.8], [1.2, 1.6], [-1.2, 3.2]]) { addCyl(g, 0.07, 0.09, 2.5, 5, woodMat, lx, 1.4, lz); addCrystal(g, glowGold, lx, 2.85, lz, 0.32); }
         addBox(g, 1.5, 0.6, 4.6, new THREE.MeshStandardMaterial({ color: 0x77543a, roughness: 0.85 }), 3.5, 0.45, 1.4, 0.4);
         addBox(g, 0.12, 2.5, 0.12, woodMat, 3.5, 1.85, 1.0, 0.4);
@@ -748,6 +759,9 @@ export function createWorld({ scene, renderer, phone = false }) {
           const o = addCrystal(g, glowCyan, sx, 6.55, 0, 0.75); skyOrbs.push(o);
         }
         addBox(g, 7.6, 0.4, 0.7, stoneMat, 0, 5.95, 0);
+        addBox(g, 8.4, 0.18, 3.4, stoneMat, 0, 0.12, 1.6);
+        addCyl(g, 0.18, 0.22, 2.4, 6, woodMat, -2.2, 1.2, 2.4);
+        addCyl(g, 0.18, 0.22, 2.4, 6, woodMat, 2.2, 1.2, 2.4);
         const pad = new THREE.Mesh(new THREE.CircleGeometry(2.8, 32), new THREE.MeshBasicMaterial({ color: 0x66ecff, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide }));
         pad.rotation.x = -Math.PI / 2; pad.position.y = 0.14; g.add(pad);
         const ring = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.1, 6, 40), glowCyan); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.16; g.add(ring);
@@ -816,7 +830,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     trunkMesh.instanceColor.needsUpdate = true; canMesh.instanceColor.needsUpdate = true;
   }
   {
-      const MAXF = 310;
+      const MAXF = scaledCount({ foliage: q.foliage }, 380);
     const fernMesh = addInstanced(new THREE.ConeGeometry(0.9, 1, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), MAXF);
     fernMesh.receiveShadow = true;
     const tints = ['#1f7a42', '#14684c', '#2f8a48', '#0f6158', '#3d8a40', '#1a6e56'].map(col);
@@ -834,7 +848,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     fernMesh.count = fi; fernMesh.instanceMatrix.needsUpdate = true; fernMesh.instanceColor.needsUpdate = true;
   }
   {
-      const MAXG = 520;
+      const MAXG = scaledCount({ foliage: q.foliage }, 640);
     const grassMesh = addInstanced(new THREE.ConeGeometry(0.5, 1, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), MAXG);
     const tints = ['#2f8a48', '#1d7a58', '#4a9a44', '#176858', '#6aaa48'].map(col);
     let gi = 0, tries = 0;
@@ -899,6 +913,7 @@ export function createWorld({ scene, renderer, phone = false }) {
   const jungle = createJungle({
     scene,
     phone,
+    foliage: q.foliage,
     blocked(x, z) {
       if (Math.hypot(x - plaza.x, z - plaza.z) < 9) return true;
       if (Math.hypot(x - treePos.x, z - treePos.z) < 6.2) return true;
@@ -909,6 +924,44 @@ export function createWorld({ scene, renderer, phone = false }) {
       return false;
     },
   });
+  // Extra canopy, kept off the shared layout stream.
+  {
+    const extraRng = mulberry32(0x51f10a);
+    const extraN = scaledCount({ foliage: q.foliage }, phone ? 40 : 90);
+    const extraTrunk = addInstanced(new THREE.CylinderGeometry(0.55, 0.82, 1, 6), barkMat, extraN, { cast: q.shadows !== false });
+    const extraCan = addInstanced(new THREE.IcosahedronGeometry(1, 1), canopyMat, extraN * 2, { cast: q.shadows !== false });
+    let ei = 0, eci = 0, tries = 0;
+    while (ei < extraN && tries < 2400) {
+      tries++;
+      const a = extraRng() * TAU, r = 16 + Math.sqrt(extraRng()) * 86;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (!floraFree(x, z, true)) continue;
+      const y = groundHeight(x, z);
+      const h = 2.6 + extraRng() * 3.4, tr = 0.22 + extraRng() * 0.2;
+      setInst(extraTrunk, ei, x, y + h / 2, z, tr, h, tr, extraRng() * TAU);
+      extraTrunk.setColorAt(ei, col(ei % 2 ? '#e6fff1' : '#f4ffe8'));
+      const cs = 1.6 + extraRng() * 1.7;
+      setInst(extraCan, eci, x, y + h + cs * 0.3, z, cs, cs * 0.7, cs, extraRng() * TAU);
+      extraCan.setColorAt(eci, col('#e9fff0')); eci++;
+      setInst(extraCan, eci, x + (extraRng() - 0.5) * cs * 0.6, y + h + cs * 0.62, z + (extraRng() - 0.5) * cs * 0.6, cs * 0.62, cs * 0.5, cs * 0.62, extraRng() * TAU);
+      extraCan.setColorAt(eci, col('#dff8ea')); eci++;
+      ei++;
+    }
+    extraTrunk.count = ei; extraCan.count = eci;
+    extraTrunk.instanceMatrix.needsUpdate = extraCan.instanceMatrix.needsUpdate = true;
+    extraTrunk.instanceColor.needsUpdate = extraCan.instanceColor.needsUpdate = true;
+    const rootN = scaledCount({ foliage: q.foliage }, phone ? 18 : 36);
+    const hangRoot = addInstanced(new THREE.CylinderGeometry(0.18, 0.06, 1, 5), new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.94 }), rootN);
+    for (let i = 0; i < rootN; i++) {
+      const a = extraRng() * TAU;
+      const rr = radiusAt(a) - 1.4;
+      const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+      const len = 6 + extraRng() * 10;
+      setInst(hangRoot, i, x, groundHeight(x, z) - len * 0.45, z, 1, len, 1, a, 0.12, 0.08);
+    }
+    hangRoot.count = rootN;
+    hangRoot.instanceMatrix.needsUpdate = true;
+  }
   // ---------------------------------------------------------------- spirit blooms (gatherable)
   const blooms = layout.blooms.map((b) => ({ x: b.x, z: b.z, y: b.y, active: true, timer: 0, id: b.id }));
   const bloomStem = addInstanced(new THREE.CylinderGeometry(0.035, 0.06, 1, 5), new THREE.MeshStandardMaterial({ color: 0x7de6c4, roughness: 0.5, emissive: 0x1a7a58, emissiveIntensity: 0.35 }), blooms.length);
@@ -1072,13 +1125,21 @@ export function createWorld({ scene, renderer, phone = false }) {
       const wf = new THREE.Mesh(new THREE.PlaneGeometry(def.r * 0.13, wfH, 1, 8), wfMat);
       wf.position.set(wfx, topYLocal(def, wfx, wfz) - wfH * 0.42, wfz);
       wf.rotation.y = Math.atan2(-Math.cos(toCenter), -Math.sin(toCenter)); wf.renderOrder = 3; g.add(wf);
-      // hanging vines
+      // hanging vines and thicker roots
     const vineMat = new THREE.MeshStandardMaterial({ color: 0x2f7a60, roughness: 0.9 });
-      for (let k = 0; k < 7; k++) {
-        const a = toCenter + 0.7 + k * 1.25 + 0.3 * Math.sin(k * 2.1 + def.phase);
-        const len = def.r * (0.18 + 0.11 * (((k * 37) % 5) / 5)) + 1.5;
-        const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.05, len, 5), vineMat);
+    const rootMat = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.92 });
+      const vineCount = phone ? 8 : 14;
+      for (let k = 0; k < vineCount; k++) {
+        const a = toCenter + 0.7 + k * (TAU / vineCount) + 0.3 * Math.sin(k * 2.1 + def.phase);
+        const len = def.r * (0.22 + 0.14 * (((k * 37) % 5) / 5)) + 1.8;
+        const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.04, len, 5), vineMat);
         vine.position.set(Math.cos(a) * skyShapeR(a) * def.r * 0.84, -len / 2 - 0.02 * def.r, Math.sin(a) * skyShapeR(a) * def.r * 0.84); g.add(vine);
+        if (k % 2 === 0) {
+          const root = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.08, len * 1.15, 6), rootMat);
+          root.position.set(Math.cos(a + 0.18) * skyShapeR(a) * def.r * 0.7, -len * 0.62, Math.sin(a + 0.18) * skyShapeR(a) * def.r * 0.7);
+          root.rotation.z = 0.18 * Math.sin(a);
+          g.add(root);
+        }
     }
       // underside crystals
     const cryMat = new THREE.MeshStandardMaterial({ color: 0xe7fff8, emissive: isleGlow, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.08 });
@@ -1255,14 +1316,14 @@ export function createWorld({ scene, renderer, phone = false }) {
     sun.intensity = sunI + moonI;
     sun.color.copy(elev >= -0.02 ? cSun : MOON_COL);
       sun.position.copy(cSunDir).multiplyScalar(170).add(sun.target.position);
-    hemi.intensity = 0.5 + dayW * 0.72 + duskW * 0.12;
+    hemi.intensity = 0.58 + dayW * 0.78 + duskW * 0.14;
     hemi.color.copy(cHor).lerp(col('#e7f6df'), 0.28);
     hemi.groundColor.copy(col('#1a3d2c')).lerp(col('#102830'), night * 0.55 + duskW * 0.2);
     fill.intensity = 0.18 + dayW * 0.22 + night * 0.1;
     fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#6eb8b0'), night * 0.45);
     fog.color.copy(cHor).lerp(cTop, 0.14);
     scene.background.copy(fog.color);
-    fog.density = lerp(0.0034, 0.0038, dayW) + duskW * 0.0006 + night * 0.0004;
+    fog.density = lerp(0.0036, 0.0042, dayW) + duskW * 0.0007 + night * 0.0005;
     // Bioluminescence eases in with the existing dusk and night weights. It only draws.
     const bio = clamp(Math.max(night, duskW * 0.5), 0, 1);
     settlementView.setNight(bio);
@@ -1391,7 +1452,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     scene, sun, hemi, env, groundTex, canopyTex,
     treePos, plaza, altar, bridge, lowerY, PLAZA_H, TREE_H,
     groundHeight, radiusAt, clampToIsland, resolveObstacles, distToRiver,
-    obstacles, buildings, fields, blooms, islands, workSpots, spirePositions,
+    obstacles, buildings, fields, blooms, islands, workSpots,
       sites, siteList, siteGroups, siteSpots,
     refreshEra, setBloomActive, setSkyOpen, update,
       skyLocalToWorld, skySurfaceAt, skyClampToIsland, skyIsleIndexAt, skyPadWorld, skyShrineWorld,

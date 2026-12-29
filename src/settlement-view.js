@@ -7,6 +7,7 @@ import rules from '../data/buildings.json' with { type: 'json' };
 import { FAMILIES } from '../sim/architecture.js';
 import { createLayout } from '../sim/layout.js';
 import { groundHeight } from '../sim/terrain.js';
+import { makePathTexture, makeThatchTexture } from './look.js';
 
 const CAP = rules.growth.softCap + 32;
 
@@ -33,24 +34,39 @@ export function createSettlementView({ scene }) {
   const soot = new THREE.Color('#3a241c');
   const color = new THREE.Color();
   const bannerColor = new THREE.Color();
+  const pathTex = makePathTexture();
+  pathTex.repeat.set(2, 8);
+  const thatchTex = makeThatchTexture();
 
   const geos = {
-    hut: new THREE.CylinderGeometry(0.92, 1.05, 1, 9),
+    hut: new THREE.CylinderGeometry(0.92, 1.08, 1, 10),
     roof: new THREE.ConeGeometry(1, 1, 8),
     steep: new THREE.ConeGeometry(1, 1, 4),
     box: new THREE.BoxGeometry(1, 1, 1),
-    post: new THREE.CylinderGeometry(0.08, 0.1, 1, 5),
-    column: new THREE.CylinderGeometry(0.14, 0.16, 1, 6),
+    post: new THREE.CylinderGeometry(0.07, 0.09, 1, 6),
+    column: new THREE.CylinderGeometry(0.12, 0.15, 1, 8),
     crystal: new THREE.OctahedronGeometry(0.45, 0),
     window: new THREE.BoxGeometry(0.28, 0.36, 0.08),
-    plinth: new THREE.CylinderGeometry(0.7, 0.86, 0.35, 6),
+    plinth: new THREE.CylinderGeometry(0.78, 0.96, 0.38, 8),
+    door: new THREE.BoxGeometry(0.38, 0.62, 0.08),
+    chimney: new THREE.BoxGeometry(0.22, 0.55, 0.22),
+    eave: new THREE.BoxGeometry(1, 0.08, 1),
   };
 
-  /** @type {Record<string, { wall: THREE.InstancedMesh, roof: THREE.InstancedMesh, trim: THREE.InstancedMesh, glow: THREE.InstancedMesh }>} */
+  /** @type {Record<string, { wall: THREE.InstancedMesh, roof: THREE.InstancedMesh, trim: THREE.InstancedMesh, glow: THREE.InstancedMesh, extra: THREE.InstancedMesh }>} */
   const families = {};
   for (const family of FAMILIES) {
-    const wallMat = new THREE.MeshStandardMaterial({ color: family.wall, roughness: family.id === 'aether' ? 0.35 : 0.86, metalness: family.id === 'aether' ? 0.18 : 0.02 });
-    const roofMat = new THREE.MeshStandardMaterial({ color: family.roof, roughness: 0.78, metalness: 0.04 });
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: family.wall,
+      roughness: family.id === 'aether' ? 0.32 : family.id === 'brick' ? 0.78 : 0.86,
+      metalness: family.id === 'aether' ? 0.2 : 0.02,
+    });
+    const roofMat = new THREE.MeshStandardMaterial({
+      color: family.roof,
+      map: family.id === 'thatch' ? thatchTex : null,
+      roughness: 0.78,
+      metalness: 0.04,
+    });
     const trimMat = new THREE.MeshStandardMaterial({ color: family.trim, roughness: 0.7 });
     const glowMat = new THREE.MeshStandardMaterial({
       color: family.glow,
@@ -58,40 +74,32 @@ export function createSettlementView({ scene }) {
       emissiveIntensity: family.id === 'aether' || family.id === 'brick' ? 0.45 : 0.12,
       roughness: 0.4,
     });
+    const extraMat = new THREE.MeshStandardMaterial({ color: family.trim, roughness: 0.74 });
     const wallGeo = family.id === 'thatch' ? geos.hut : family.id === 'aether' ? geos.plinth : geos.box;
-    const roofGeo = family.id === 'hall' || family.id === 'aether' ? geos.steep : geos.roof;
+    const roofGeo = family.id === 'hall' || family.id === 'aether' ? geos.steep : family.id === 'brick' ? geos.eave : geos.roof;
     const trimGeo = family.id === 'cottage' || family.id === 'hall' ? geos.column : family.id === 'aether' ? geos.crystal : geos.post;
-    const glowGeo = family.id === 'brick' || family.id === 'aether' ? geos.window : geos.crystal;
+    const glowGeo = family.id === 'brick' || family.id === 'aether' || family.id === 'hall' ? geos.window : geos.crystal;
+    const extraGeo = family.id === 'thatch' ? geos.door : family.id === 'aether' ? geos.crystal : geos.chimney;
     families[family.id] = {
       wall: meshOf(scene, wallGeo, wallMat),
       roof: meshOf(scene, roofGeo, roofMat),
       trim: meshOf(scene, trimGeo, trimMat),
       glow: meshOf(scene, glowGeo, glowMat),
+      extra: meshOf(scene, extraGeo, extraMat),
     };
   }
 
   const accent = meshOf(scene, new THREE.BoxGeometry(0.16, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }));
 
-  const roadMat = new THREE.MeshStandardMaterial({ color: 0xa89062, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, color: 0xb08958, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.84 });
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x6d4a32, roughness: 0.8 });
   const roadGroup = new THREE.Group();
   const bridgeGroup = new THREE.Group();
   scene.add(roadGroup, bridgeGroup);
   let roadKey = '';
   let bridgeKey = '';
 
-  /**
-   * @param {THREE.InstancedMesh} mesh
-   * @param {number} i
-   * @param {number} x
-   * @param {number} y
-   * @param {number} z
-   * @param {number} sx
-   * @param {number} sy
-   * @param {number} sz
-   * @param {number} ry
-   * @param {THREE.Color} tint
-   */
   function setPart(mesh, i, x, y, z, sx, sy, sz, ry, tint) {
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, ry, 0);
@@ -106,6 +114,7 @@ export function createSettlementView({ scene }) {
     const n = points.length;
     if (n < 2) return;
     const pos = [];
+    const uv = [];
     const idx = [];
     const across = 2;
     for (let i = 0; i < n; i++) {
@@ -122,6 +131,7 @@ export function createSettlementView({ scene }) {
         const x = points[i].x + nx * halfW * side;
         const z = points[i].z + nz * halfW * side;
         pos.push(x, groundHeight(x, z) + 0.07, z);
+        uv.push(side < 0 ? 0 : 1, i * 0.35);
       }
     }
     for (let i = 0; i < n - 1; i++) {
@@ -130,6 +140,7 @@ export function createSettlementView({ scene }) {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, roadMat);
@@ -139,22 +150,31 @@ export function createSettlementView({ scene }) {
 
   function drawBridge(bridge) {
     const y = groundHeight(bridge.x, bridge.z) + 0.5;
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.26, rules.road.width * 2.6), deckMat);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.22, rules.road.width * 2.7), deckMat);
     deck.position.set(bridge.x, y, bridge.z);
     deck.rotation.y = bridge.yaw;
     deck.castShadow = true;
     deck.receiveShadow = true;
     bridgeGroup.add(deck);
     for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.42, 0.12), deckMat);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.12, 0.1), railMat);
       rail.position.set(
-        bridge.x + bridge.tx * side * rules.road.width * 1.15,
-        y + 0.36,
-        bridge.z + bridge.tz * side * rules.road.width * 1.15,
+        bridge.x + bridge.tx * side * rules.road.width * 1.2,
+        y + 0.42,
+        bridge.z + bridge.tz * side * rules.road.width * 1.2,
       );
       rail.rotation.y = bridge.yaw;
       rail.castShadow = true;
       bridgeGroup.add(rail);
+      for (const end of [-0.42, 0.42]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.7, 6), railMat);
+        post.position.set(
+          bridge.x + Math.cos(bridge.yaw) * bridge.span * end + bridge.tx * side * rules.road.width * 1.2,
+          y + 0.28,
+          bridge.z + Math.sin(bridge.yaw) * bridge.span * end + bridge.tz * side * rules.road.width * 1.2,
+        );
+        bridgeGroup.add(post);
+      }
     }
   }
 
@@ -165,9 +185,6 @@ export function createSettlementView({ scene }) {
     group.clear();
   }
 
-  /**
-   * @param {object} st
-   */
   function present(st) {
     const layout = createLayout();
     const era = typeof st.eraIndex === 'number' ? st.eraIndex : 0;
@@ -186,7 +203,6 @@ export function createSettlementView({ scene }) {
       bridgeKey = bridgeSig;
     }
 
-    /** @type {Map<number, { wear: number, collapsed: boolean, civId: string, tierId?: string, tier?: number }>} */
     const wearOf = new Map();
     for (const s of st.structures || []) {
       if (s.kind !== 'building') continue;
@@ -199,11 +215,9 @@ export function createSettlementView({ scene }) {
         tier: s.tier,
       });
     }
-    /** @type {Map<string, string>} */
     const banners = new Map();
     for (const civ of st.civs || []) banners.set(civ.id, civ.banner && civ.banner.color);
 
-    /** @type {object[]} */
     const list = [];
     for (const b of layout.buildings) {
       if (b.unlockEra > era) continue;
@@ -211,7 +225,6 @@ export function createSettlementView({ scene }) {
     }
     for (const b of st.grownBuildings || []) list.push(b);
 
-    /** @type {Record<string, number>} */
     const cursor = {};
     for (const family of FAMILIES) cursor[family.id] = 0;
     let accentI = 0;
@@ -224,10 +237,11 @@ export function createSettlementView({ scene }) {
       const slot = families[family.id];
       if (!slot) continue;
       const i = cursor[family.id]++;
+      if (i >= CAP) continue;
       const wear = mark ? mark.wear : 0;
       const rot = b.rot || 0;
       const y = b.y == null ? groundHeight(b.x, b.z) : b.y;
-      const scale = 0.92 + (b.variant || 0) * 0.28;
+      const scale = 1.04 + (b.variant || 0) * 0.3;
       const civId = (mark && mark.civId) || b.civId;
       const banner = civId ? banners.get(civId) : null;
       color.set(family.wall);
@@ -242,35 +256,42 @@ export function createSettlementView({ scene }) {
       const glow = new THREE.Color(family.glow);
       const hx = b.x;
       const hz = b.z;
+      const fx = Math.sin(rot);
+      const fz = Math.cos(rot);
       if (family.id === 'thatch') {
         setPart(slot.wall, i, hx, y + 0.85, hz, scale, 1.65, scale, rot, color);
-        setPart(slot.roof, i, hx, y + 1.95, hz, scale * 1.35, 1.15, scale * 1.35, rot, roof);
-        setPart(slot.trim, i, hx + Math.sin(rot) * scale, y + 0.75, hz + Math.cos(rot) * scale, 1, 1.5, 1, rot, trim);
-        setPart(slot.glow, i, hx, y + 1.15, hz, 0.35, 0.35, 0.35, rot, glow);
+        setPart(slot.roof, i, hx, y + 2.05, hz, scale * 1.42, 1.28, scale * 1.42, rot, roof);
+        setPart(slot.trim, i, hx + fx * scale * 0.95, y + 0.78, hz + fz * scale * 0.95, 1, 1.55, 1, rot, trim);
+        setPart(slot.glow, i, hx + fx * 0.15, y + 1.18, hz + fz * 0.15, 0.32, 0.32, 0.32, rot, glow);
+        setPart(slot.extra, i, hx + fx * scale * 0.92, y + 0.55, hz + fz * scale * 0.92, 1, 1, 1, rot, trim);
       } else if (family.id === 'cottage') {
-        setPart(slot.wall, i, hx, y + 0.85, hz, 1.7 * scale, 1.55, 1.35 * scale, rot, color);
-        setPart(slot.roof, i, hx, y + 1.9, hz, 1.15 * scale, 0.95, 1.35 * scale, rot, roof);
-        setPart(slot.trim, i, hx + Math.sin(rot) * 0.7, y + 0.8, hz + Math.cos(rot) * 0.7, 1, 1.7, 1, rot, trim);
-        setPart(slot.glow, i, hx + Math.sin(rot) * 0.2, y + 1.05, hz + Math.cos(rot) * 0.2, 0.7, 0.55, 0.7, rot, glow);
+        setPart(slot.wall, i, hx, y + 0.9, hz, 1.75 * scale, 1.65, 1.4 * scale, rot, color);
+        setPart(slot.roof, i, hx, y + 2.05, hz, 1.22 * scale, 1.05, 1.42 * scale, rot, roof);
+        setPart(slot.trim, i, hx + fx * 0.72, y + 0.85, hz + fz * 0.72, 1, 1.75, 1, rot, trim);
+        setPart(slot.glow, i, hx + fx * 0.55, y + 1.12, hz + fz * 0.55, 0.85, 0.7, 0.2, rot, glow);
+        setPart(slot.extra, i, hx - fx * 0.45, y + 2.35, hz - fz * 0.45, 1, 1.1, 1, rot, trim);
       } else if (family.id === 'hall') {
-        setPart(slot.wall, i, hx, y + 1.15, hz, 1.85 * scale, 2.2, 1.45 * scale, rot, color);
-        setPart(slot.roof, i, hx, y + 2.55, hz, 1.05 * scale, 1.7, 1.25 * scale, rot + 0.2, roof);
-        setPart(slot.trim, i, hx - Math.sin(rot) * 0.55, y + 2.15, hz - Math.cos(rot) * 0.55, 0.7, 1.3, 0.7, rot, trim);
-        setPart(slot.glow, i, hx + Math.sin(rot) * 0.4, y + 1.4, hz + Math.cos(rot) * 0.4, 0.45, 0.7, 0.45, rot, glow);
+        setPart(slot.wall, i, hx, y + 1.2, hz, 1.95 * scale, 2.3, 1.5 * scale, rot, color);
+        setPart(slot.roof, i, hx, y + 2.7, hz, 1.15 * scale, 1.85, 1.32 * scale, rot + 0.2, roof);
+        setPart(slot.trim, i, hx - fx * 0.7, y + 1.15, hz - fz * 0.7, 0.85, 2.2, 0.85, rot, trim);
+        setPart(slot.glow, i, hx + fx * 0.78 * scale, y + 1.45, hz + fz * 0.78 * scale, 1, 1.15, 1, rot, glow);
+        setPart(slot.extra, i, hx + fx * 0.2, y + 3.15, hz + fz * 0.2, 1, 1.15, 1, rot, trim);
       } else if (family.id === 'brick') {
-        setPart(slot.wall, i, hx, y + 1.35, hz, 1.55 * scale, 2.5, 1.35 * scale, rot, color);
-        setPart(slot.roof, i, hx, y + 2.85, hz, 1.2 * scale, 0.7, 1.15 * scale, rot, roof);
-        setPart(slot.trim, i, hx, y + 2.15, hz, 1.35 * scale, 1.15, 1.15 * scale, rot, trim);
-        setPart(slot.glow, i, hx + Math.sin(rot) * 0.78 * scale, y + 1.55, hz + Math.cos(rot) * 0.78 * scale, 1, 1, 1,2, rot, glow);
+        setPart(slot.wall, i, hx, y + 1.4, hz, 1.6 * scale, 2.6, 1.4 * scale, rot, color);
+        setPart(slot.roof, i, hx, y + 2.78, hz, 1.75 * scale, 1, 1.55 * scale, rot, roof);
+        setPart(slot.trim, i, hx, y + 2.15, hz, 1.42 * scale, 0.12, 1.22 * scale, rot, trim);
+        setPart(slot.glow, i, hx + fx * 0.82 * scale, y + 1.55, hz + fz * 0.82 * scale, 1.15, 1.2, 1, rot, glow);
+        setPart(slot.extra, i, hx - fx * 0.4, y + 3.05, hz - fz * 0.4, 1, 1.2, 1, rot, trim);
       } else {
-        setPart(slot.wall, i, hx, y + 0.2, hz, scale, 1, scale, rot, color);
-        setPart(slot.roof, i, hx, y + 2.4, hz, 0.42 * scale, 3.4, 0.42 * scale, rot, roof);
-        setPart(slot.trim, i, hx, y + 4.15, hz, 0.85, 1.3, 0.85, rot, trim);
-        setPart(slot.glow, i, hx + Math.sin(rot) * 0.35, y + 1.6, hz + Math.cos(rot) * 0.35, 1.1, 0.7, 1.1, rot, glow);
+        setPart(slot.wall, i, hx, y + 0.22, hz, scale, 1, scale, rot, color);
+        setPart(slot.roof, i, hx, y + 2.55, hz, 0.48 * scale, 3.6, 0.48 * scale, rot, roof);
+        setPart(slot.trim, i, hx, y + 4.35, hz, 0.9, 1.4, 0.9, rot, trim);
+        setPart(slot.glow, i, hx + fx * 0.38, y + 1.55, hz + fz * 0.38, 1.15, 0.85, 0.2, rot, glow);
+        setPart(slot.extra, i, hx, y + 1.15, hz, 0.7, 0.7, 0.7, rot, glow);
       }
       if (accentI < CAP) {
-        const ax = hx - Math.sin(rot) * 0.15;
-        const az = hz - Math.cos(rot) * 0.15;
+        const ax = hx - fx * 0.15;
+        const az = hz - fz * 0.15;
         bannerColor.set(banner || family.trim);
         setPart(accent, accentI, ax, y + (family.id === 'aether' ? 2.2 : 1.55), az, 1, family.id === 'hall' ? 1.3 : 0.85, 1, rot, bannerColor);
         accentI++;
@@ -279,8 +300,8 @@ export function createSettlementView({ scene }) {
 
     for (const family of FAMILIES) {
       const slot = families[family.id];
-      const n = cursor[family.id];
-      for (const mesh of [slot.wall, slot.roof, slot.trim, slot.glow]) {
+      const n = Math.min(cursor[family.id], CAP);
+      for (const mesh of [slot.wall, slot.roof, slot.trim, slot.glow, slot.extra]) {
         mesh.count = n;
         mesh.visible = n > 0;
         mesh.instanceMatrix.needsUpdate = true;
@@ -293,9 +314,6 @@ export function createSettlementView({ scene }) {
     if (accent.instanceColor) accent.instanceColor.needsUpdate = true;
   }
 
-  /**
-   * @param {number} bio
-   */
   function setNight(bio) {
     for (const family of FAMILIES) {
       const glow = families[family.id].glow.material;
