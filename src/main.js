@@ -14,30 +14,36 @@ import { skyPosesFromBlends } from '../sim/sky.js';
 import { TRADE_RULES } from '../sim/trade.js';
 import { createInitialState } from '../sim/state.js';
 import { stepHost, stepSim } from '../sim/step.js';
+import { detectQuality } from './quality.js';
+import { createBloom } from './bloom.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const AS = window.AuraSlice || (window.AuraSlice = { expose() {}, exposeAction() {}, state: { get: async () => ({ value: null }), set: async () => {}, delete: async () => {} } });
 
-const touchDevice = (() => { try { return window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 520; } catch (e) { return window.innerWidth < 520; } })();
+const quality = detectQuality();
+const touchDevice = quality.phone;
 
 const kit = createScene({ container: $('app'), background: '#06171d', camera: 'perspective', controls: 'none', lights: false });
 const scene = kit.scene, camera = kit.camera, renderer = kit.renderer;
 if (kit.controls) kit.controls.enabled = false;
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touchDevice ? 1.5 : 2));
-renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio));
+renderer.shadowMap.enabled = quality.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 camera.near = 0.25; camera.far = 950;
 
-const world = createWorld({ scene, renderer, phone: touchDevice });
+const bloom = await createBloom(renderer, scene, camera, quality.bloom);
+kit.setRender(() => bloom.render());
+
+const world = createWorld({ scene, renderer, phone: touchDevice, quality });
 world.refreshEra(0);
-const citizens = createCitizens({ scene });
+const citizens = createCitizens({ scene, detail: quality.citizenDetail });
 const civView = createCivView({ scene, groundHeight: world.groundHeight });
 const tradeView = createTradeView({ scene });
-const fx = createFX({ scene, camera, world, phone: touchDevice });
+const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
   moveY: { axis: { negative: ['KeyS', 'ArrowDown'], positive: ['KeyW', 'ArrowUp'], gamepadAxis: 1 } },
@@ -183,6 +189,7 @@ window.addEventListener('resize', () => {
     if (!cam.userZoomed) { cam.god.dist = L.narrow ? 230 : 150; cam.god.pitch = L.narrow ? 0.84 : 0.62; cam.close.dist = L.narrow ? 4.8 : 5.8; }
   }
   lastLayout = L;
+  bloom.setSize(L.w, L.h);
 });
 function orbitOffset(yaw, pitch, dist, out) {
   const cp = Math.cos(pitch);
@@ -917,6 +924,8 @@ AS.expose('rainTime', () => sim.rainTime);
 AS.expose('islandCount', () => world.islands.length);
 AS.expose('drawCalls', () => (renderer.info ? renderer.info.render.calls : 0));
 AS.expose('triangles', () => (renderer.info ? renderer.info.render.triangles : 0));
+AS.expose('qualityTier', () => quality.tier);
+AS.expose('bloomOn', () => !!bloom.enabled);
 AS.exposeAction('nextCitizen', () => { const cmd = cycleCommand(); if (cmd) queue(cmd); });
 AS.exposeAction('assume', () => { const cmd = assumeCommand(); if (cmd) queue(cmd); });
 AS.exposeAction('nudgePlayer', (dx, dy, secs = 0.6) => {
