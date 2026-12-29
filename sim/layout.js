@@ -4,10 +4,17 @@ import fieldCands from '../data/fields.json' with { type: 'json' };
 import siteTable from '../data/sites.json' with { type: 'json' };
 import { tierForEra } from './architecture.js';
 import { WORLD_SEED } from './constants.js';
-import { planRoadNetwork } from './routes.js';
+import {
+  BUILDING_RULES,
+  detourRoadAroundHouses,
+  distToRoad,
+  houseRoadClearance,
+  nearBridge,
+  planRoadNetwork,
+} from './routes.js';
 import { mulberry32 } from './rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from './river.js';
-import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt } from './terrain.js';
+import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, slopeAt } from './terrain.js';
 
 const TAU = Math.PI * 2;
 
@@ -104,11 +111,71 @@ function distToSpots(x, z, spots) {
 }
 
 /**
+ * @param {number} x
+ * @param {number} z
+ * @param {{ buildings: object[], fields: object[], forestSpots: object[], sites: object[], bridges: object[], roads?: object[] }} world
+ */
+export function buildingSiteOk(x, z, world) {
+  const p = BUILDING_RULES.placement;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
+  const edge = radiusAt(Math.atan2(z, x)) - p.rimMargin;
+  if (Math.hypot(x, z) > edge) return false;
+  if (slopeAt(x, z) > p.maxSlope) return false;
+  if (distToRiver(x, z) < p.riverClearance) return false;
+  if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < p.plazaClearance) return false;
+  if (Math.hypot(x - TREE_POS.x, z - TREE_POS.z) < p.treeLandmark) return false;
+  if (Math.hypot(x - ALTAR.x, z - ALTAR.z) < p.altarClearance) return false;
+  for (const b of world.buildings) {
+    if (Math.hypot(b.x - x, b.z - z) < p.buildingClearance) return false;
+  }
+  for (const f of world.fields) {
+    if (Math.hypot(f.x - x, f.z - z) < p.fieldClearance) return false;
+  }
+  for (const t of world.forestSpots) {
+    if (Math.hypot(t.x - x, t.z - z) < p.treeClearance) return false;
+  }
+  for (const s of world.sites) {
+    if (Math.hypot(s.x - x, s.z - z) - s.r < p.siteClearance) return false;
+  }
+  for (const bridge of world.bridges) {
+    if (Math.hypot(bridge.x - x, bridge.z - z) < p.bridgeClearance) return false;
+  }
+  if (world.roads && world.roads.length && distToRoad(x, z, world.roads) < houseRoadClearance() - 1e-4) return false;
+  return true;
+}
+
+/**
+ * Move a seeded plot to the nearest pad that passes the grown-house tests.
+ * Search is deterministic and does not draw on the world generator.
+ * @param {BuildingRecord} house
+ * @param {BuildingRecord[]} buildings
+ * @param {{ fields: object[], forestSpots: object[], sites: object[], bridges: object[], roads: object[] }} world
+ */
+function relocateHouse(house, buildings, world) {
+  const others = buildings.filter((other) => other !== house);
+  const probe = { ...world, buildings: others, forestSpots: world.forestSpots || [] };
+  if (buildingSiteOk(house.x, house.z, probe)) return false;
+  for (let ring = 0.7; ring <= 22; ring += 0.7) {
+    for (let k = 0; k < 20; k++) {
+      const ang = (k / 20) * TAU + house.idx * 0.31;
+      const q = clampToIsland(house.x + Math.cos(ang) * ring, house.z + Math.sin(ang) * ring, 3.2);
+      if (!buildingSiteOk(q.x, q.z, probe)) continue;
+      house.x = q.x;
+      house.z = q.z;
+      house.y = groundHeight(q.x, q.z);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * @param {number} [seed]
  * @returns {Layout}
  */
 export function createLayout(seed = WORLD_SEED) {
-  if (cached && cached.seed === seed) return cached;
+  const hit = layoutCache.get(seed);
+  if (hit) return hit;
   const rng = mulberry32(seed);
   const sites = SITE_LIST.map((s) => ({ ...s }));
   const siteByKey = {};
@@ -172,6 +239,18 @@ export function createLayout(seed = WORLD_SEED) {
     b.tierId = family.id;
   });
 
+  const network = planRoadNetwork();
+  const settleWorld = {
+    fields,
+    forestSpots: [],
+    sites,
+    bridges: network.bridges,
+    roads: network.roads,
+  };
+  for (const house of buildings) relocateHouse(house, buildings, settleWorld);
+  for (const road of network.roads) detourRoadAroundHouses(road.points, buildings);
+  for (const house of buildings) relocateHouse(house, buildings, settleWorld);
+
   const allSpots = buildings.map((b) => ({ x: b.x, z: b.z, r: 3.25 })).concat(sites.map((s) => ({ x: s.x, z: s.z, r: s.r + 2.3 })));
   const floraFree = (x, z, tree) => {
     const r = Math.hypot(x, z);
@@ -182,7 +261,7 @@ export function createLayout(seed = WORLD_SEED) {
     if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < (tree ? 10.5 : 8.4)) return false;
     if (Math.hypot(x - ALTAR.x, z - ALTAR.z) < 3.6) return false;
     if (fields.some((f) => Math.hypot(f.x - x, f.z - z) < (tree ? 5.4 : 4.1))) return false;
-    if (Math.hypot(x - BRIDGE.x, z - BRIDGE.z) < 4.2) return false;
+    if (nearBridge(x, z, network.bridges, 4.2) || distToRoad(x, z, network.roads) < 1.6) return false;
     return true;
   };
 
@@ -289,16 +368,27 @@ export function createLayout(seed = WORLD_SEED) {
     skyport: siteSpots.skyport,
   };
 
-  const network = planRoadNetwork();
-  cached = {
+  const settled = {
+    fields,
+    forestSpots,
+    sites,
+    bridges: network.bridges,
+    roads: network.roads,
+  };
+  for (const house of buildings) relocateHouse(house, buildings, settled);
+  for (const road of network.roads) detourRoadAroundHouses(road.points, buildings);
+  for (const house of buildings) relocateHouse(house, buildings, settled);
+
+  const layout = {
     seed, buildings, fields, forestSpots, blooms, sites, siteByKey, workSpots,
     roads: network.roads, bridges: network.bridges,
   };
-  return cached;
+  layoutCache.set(seed, layout);
+  return layout;
 }
 
-/** @type {Layout|null} */
-let cached = null;
+/** @type {Map<number, Layout>} */
+const layoutCache = new Map();
 
 /**
  * Building, site, tree, and altar circles for one age. Radius formula copied from refreshEra.

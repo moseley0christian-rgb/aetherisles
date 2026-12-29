@@ -1,16 +1,15 @@
 import * as THREE from 'three';
 import { asset } from 'aura-kit/media.js';
-import bloomCands from '../data/blooms.json' with { type: 'json' };
 import districtTable from '../data/districts.json' with { type: 'json' };
-import fieldCands from '../data/fields.json' with { type: 'json' };
 import islandTable from '../data/islands.json' with { type: 'json' };
 import siteTable from '../data/sites.json' with { type: 'json' };
 import { SKY_GROVE_SEED_BASE, SKY_GROVE_SEED_STRIDE, WORLD_SEED } from '../sim/constants.js';
 import { ALTAR, createLayout } from '../sim/layout.js';
+import { distToRoad, nearBridge } from '../sim/routes.js';
 import { createSettlementView } from './settlement-view.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
-import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
 import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
 import { createJungle } from './jungle.js';
@@ -136,7 +135,10 @@ export function createWorld({ scene, renderer, phone = false }) {
   const PLAZA_H = rawHeight(plaza.x, plaza.z);
   const TREE_H = rawHeight(treePos.x, treePos.z);
   const riverLine = RIVER_LINE;
-  const bridge = BRIDGE;
+  const layout = createLayout();
+  const bridges = layout.bridges;
+  const roads = layout.roads;
+  const bridge = bridges[0] || { x: 0, z: 0 };
   // ---------------------------------------------------------------- textures & core materials
   const groundTex = makeGroundFallback();
   const canopyTex = makeCanopyFallback();
@@ -442,26 +444,14 @@ export function createWorld({ scene, renderer, phone = false }) {
     disc.rotation.x = -Math.PI / 2; disc.position.set(plaza.x, PLAZA_H + 0.075, plaza.z); disc.receiveShadow = true; scene.add(disc);
   }
   // ---------------------------------------------------------------- fields
-  const fields = [];
-  {
-    for (const [x, z, rot] of fieldCands) {
-        if (fields.length >= 14) break;
-      if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - 7) continue;
-        if (distToRiver(x, z) < 7.5) continue;
-        if (distToSites(x, z) < 2.4) continue;
-        if (Math.hypot(x - bridge.x, z - bridge.z) < 6.5) continue;
-      if (Math.hypot(x - treePos.x, z - treePos.z) < 10 || Math.hypot(x - plaza.x, z - plaza.z) < 13) continue;
-        if (fields.some((f) => Math.hypot(f.x - x, f.z - z) < 7)) continue;
-      fields.push({ x, z, rot });
-    }
-  }
+  const fields = layout.fields.map((f) => ({ x: f.x, z: f.z, rot: f.rot }));
   const fieldMesh = addInstanced(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), fields.length);
   fieldMesh.receiveShadow = true;
   const fieldTints = ['#7d9a4d', '#a4aa55', '#5f9a60', '#c2a75a', '#6fa75b', '#9e9f4b'].map(col);
-  // ---------------------------------------------------------------- buildings
-  const buildings = [];
+  // Spend the prototype house draws so later decorative flora stays on the same stream.
   {
       const districts = districtTable.map((d) => ({ cx: d.cx, cz: d.cz, rMin: d.rMin, rMax: d.rMax, count: d.count }));
+      const ghost = [];
       for (const d of districts) {
         let made = 0, localTries = 0;
         while (made < d.count && localTries < 3200) {
@@ -474,84 +464,31 @@ export function createWorld({ scene, renderer, phone = false }) {
           if (Math.hypot(x - plaza.x, z - plaza.z) < 10.4) continue;
           if (distToSites(x, z) < 3.8) continue;
           if (fields.some((f) => Math.hypot(f.x - x, f.z - z) < 6.2)) continue;
-          if (Math.hypot(x - bridge.x, z - bridge.z) < 6.0) continue;
-          if (buildings.some((b) => Math.hypot(b.x - x, b.z - z) < 5.3)) continue;
-          buildings.push({ x, z, y: groundHeight(x, z), rot: Math.atan2(d.cx - x, d.cz - z), variant: rng(), tint: rng(), unlockEra: 0, idx: buildings.length });
+          if (nearBridge(x, z, bridges, 6.0)) continue;
+          if (ghost.some((b) => Math.hypot(b.x - x, b.z - z) < 5.3)) continue;
+          rng(); rng();
+          ghost.push({ x, z });
           made++;
         }
       }
-    buildings.sort((a, b) => Math.hypot(a.x - plaza.x, a.z - plaza.z) - Math.hypot(b.x - plaza.x, b.z - plaza.z));
-      const rest = Math.max(1, buildings.length - 8);
-      buildings.forEach((b, i) => {
-        b.idx = i;
-        b.unlockEra = i < 8 ? 0 : Math.min(10, 1 + Math.floor(((i - 8) / rest) * 10));
-      });
   }
-  const wallPal = ['#d9b98a', '#e2c491', '#e6cc9c', '#c8bca6', '#ece4cf', '#d9c29a', '#d99574', '#9aa6ac', '#bfe6df', '#eef2ee', '#e6dcff'].map(col);
-  const roofPal = ['#3f8f6b', '#c7a252', '#3c9a97', '#446b8f', '#c7714a', '#36588f', '#3f8f86', '#5b6770', '#45e0d8', '#a7bccb', '#a986ff'].map(col);
-  const wallTints = ['#e8c9a2', '#d7a982', '#f0d4aa', '#c6b39c', '#e4b28d', '#bfa88a'].map(col);
-  const roofTints = ['#3f8b70', '#b1774d', '#4d8f9a', '#7c6bb5', '#c59a4e', '#3e7d7e'].map(col);
-  const wallMesh = addInstanced(new THREE.CylinderGeometry(0.86, 1.0, 1, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, metalness: 0.03 }), buildings.length, { cast: true, receive: true });
-  const roofMesh = addInstanced(new THREE.ConeGeometry(1, 1, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.05 }), buildings.length, { cast: true });
-  const windowMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xffc56a, emissiveIntensity: 0.35, roughness: 0.34 }), buildings.length);
-  const hearthMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), glowGold, buildings.length);
-  const spireMesh = addInstanced(new THREE.ConeGeometry(1, 1, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.25 }), buildings.length, { cast: true });
-  const beaconMesh = addInstanced(new THREE.OctahedronGeometry(1, 0), glowCyan, buildings.length);
+  const buildings = layout.buildings.map((b) => ({ ...b }));
   const obstacles = [{ x: treePos.x, z: treePos.z, r: 2.9 }, { x: altar.x, z: altar.z, r: 1.6 }];
-  let spirePositions = [];
-  const wallBases = [];
-  const roofBases = [];
+  const spirePositions = [];
   const fieldBases = [];
-  const soot = new THREE.Color('#3a241c');
   const fieldScorch = new THREE.Color('#6a5430');
   let shownEra = 0;
   function refreshEra(era) {
     shownEra = era;
-    let wc = 0, sc2 = 0;
     obstacles.length = 0;
     obstacles.push({ x: treePos.x, z: treePos.z, r: 2.9 }, { x: altar.x, z: altar.z, r: 1.6 });
       for (const s of siteList) obstacles.push({ x: s.x, z: s.z, r: s.r });
-    spirePositions = [];
     for (const b of buildings) {
       if (b.unlockEra > era) continue;
         const growth = 1 + Math.min(0.66, (era - b.unlockEra) * 0.12);
-        const fut = era >= 10 ? 0.6 : era >= 9 ? 0.32 : 0;
       const rBase = (1.55 + b.variant * 0.55) * growth;
-      let hBase = (1.75 + b.variant * 0.55) * growth * (b.unlockEra >= 3 ? 1.2 : 1);
-      hBase *= 1 + fut;
-      const roofH = (1.45 + b.variant * 0.55) * growth * (1 + (era >= 5 ? 0.16 : 0));
-      const r = b.rot;
-      setInst(wallMesh, wc, b.x, b.y - 0.08 + hBase / 2, b.z, rBase, hBase, rBase, r);
-      const wallC = wallTints[(b.idx + 1) % wallTints.length].clone().lerp(wallPal[era], 0.68);
-      wallMesh.setColorAt(wc, wallC);
-      wallBases[wc] = wallC.clone();
-      setInst(roofMesh, wc, b.x, b.y - 0.08 + hBase + roofH * 0.47, b.z, rBase * 1.24, roofH, rBase * 1.24, r + 0.2);
-      const roofC = roofTints[(b.idx + 2) % roofTints.length].clone().lerp(roofPal[era], 0.72).multiplyScalar(0.9 + b.tint * 0.22);
-      roofMesh.setColorAt(wc, roofC);
-      roofBases[wc] = roofC.clone();
-      const fx = b.x + Math.sin(r) * rBase * 0.94, fz = b.z + Math.cos(r) * rBase * 0.94;
-      setInst(windowMesh, wc, fx, b.y + hBase * 0.56, fz, 0.24 + b.variant * 0.07, 0.32 + b.variant * 0.08, 0.2, r);
-      const hx = b.x - Math.sin(r) * rBase * 0.42, hz = b.z - Math.cos(r) * rBase * 0.42;
-      setInst(hearthMesh, wc, hx, b.y + 0.2, hz, 0.18, 0.11, 0.18, r);
-      wc++;
-      const tall = b.unlockEra >= 6 || (era >= 4 && b.variant > 0.66);
-      if (tall) {
-        const spH = 4.4 + growth * 2.2 + (era >= 9 ? 2.5 : 0);
-        setInst(spireMesh, sc2, b.x, b.y - 0.08 + hBase + roofH * 0.82 + spH * 0.46, b.z, rBase * 0.34, spH, rBase * 0.34, r + 0.4);
-        spireMesh.setColorAt(sc2, roofPal[era].clone().multiplyScalar(0.85));
-        const by = b.y - 0.08 + hBase + roofH * 0.82 + spH * 0.92;
-        setInst(beaconMesh, sc2, b.x, by, b.z, 0.24, 0.36, 0.24, r);
-        spirePositions.push({ x: b.x, y: by, z: b.z });
-        sc2++;
-      }
       obstacles.push({ x: b.x, z: b.z, r: rBase + 0.55 });
     }
-    for (const mesh of [wallMesh, roofMesh, windowMesh, hearthMesh, spireMesh, beaconMesh]) {
-      mesh.count = 0;
-      mesh.visible = false;
-    }
-    void wc;
-    void sc2;
     fieldMesh.count = era >= 1 ? fields.length : 0; fieldMesh.visible = era >= 1;
     fieldMesh.instanceMatrix.needsUpdate = true; if (fieldMesh.instanceColor) fieldMesh.instanceColor.needsUpdate = true;
   }
@@ -569,16 +506,6 @@ export function createWorld({ scene, renderer, phone = false }) {
         wearOf.set(s.kind + ':' + s.layoutIndex, wear);
       }
     }
-    let wc = 0;
-    for (const b of buildings) {
-      if (b.unlockEra > era) continue;
-      const wear = wearOf.get('building:' + b.idx) || 0;
-      if (wallBases[wc]) wallMesh.setColorAt(wc, wallBases[wc].clone().lerp(soot, wear));
-      if (roofBases[wc]) roofMesh.setColorAt(wc, roofBases[wc].clone().lerp(soot, Math.min(1, wear * 0.92)));
-      wc++;
-    }
-    if (wallMesh.instanceColor) wallMesh.instanceColor.needsUpdate = true;
-    if (roofMesh.instanceColor) roofMesh.instanceColor.needsUpdate = true;
     if (era >= 1) {
       for (let i = 0; i < fields.length; i++) {
         const wear = wearOf.get('field:' + i) || 0;
@@ -845,7 +772,7 @@ export function createWorld({ scene, renderer, phone = false }) {
     if (Math.hypot(x - plaza.x, z - plaza.z) < (tree ? 10.5 : 8.4)) return false;
     if (Math.hypot(x - altar.x, z - altar.z) < 3.6) return false;
     if (fields.some((f) => Math.hypot(f.x - x, f.z - z) < (tree ? 5.4 : 4.1))) return false;
-    if (Math.hypot(x - bridge.x, z - bridge.z) < 4.2) return false;
+    if (nearBridge(x, z, bridges, 4.2) || distToRoad(x, z, roads) < 1.6) return false;
     return true;
   }
   const forestSpots = [];
@@ -976,26 +903,14 @@ export function createWorld({ scene, renderer, phone = false }) {
       if (Math.hypot(x - plaza.x, z - plaza.z) < 9) return true;
       if (Math.hypot(x - treePos.x, z - treePos.z) < 6.2) return true;
       if (Math.hypot(x - altar.x, z - altar.z) < 3.4) return true;
-      if (Math.hypot(x - bridge.x, z - bridge.z) < 4.6) return true;
+      if (nearBridge(x, z, bridges, 4.6) || distToRoad(x, z, roads) < 1.8) return true;
       if (distToSpots(x, z, allSpots) < 1.15) return true;
       if (fields.some((f) => Math.hypot(f.x - x, f.z - z) < 3.6)) return true;
       return false;
     },
   });
   // ---------------------------------------------------------------- spirit blooms (gatherable)
-  const blooms = [];
-  for (const [cx, cz] of bloomCands) {
-      if (blooms.length >= 18) break;
-    let px = cx, pz = cz, ok = false;
-    for (let k = 0; k < 14 && !ok; k++) {
-      const r = Math.hypot(px, pz);
-      if (r < radiusAt(Math.atan2(pz, px)) - 5 && distToSpots(px, pz, allSpots) > 1.5 && Math.hypot(px - plaza.x, pz - plaza.z) > 7.8 &&
-        distToRiver(px, pz) > 2.8 && Math.hypot(px - treePos.x, pz - treePos.z) > 4 && Math.hypot(px - altar.x, pz - altar.z) > 2.4 &&
-        !fields.some((f) => Math.hypot(f.x - px, f.z - pz) < 4.2) && !blooms.some((b) => Math.hypot(b.x - px, b.z - pz) < 5)) ok = true;
-      else { px += Math.cos(k * 2.3) * 2.4; pz += Math.sin(k * 2.3) * 2.4; }
-    }
-    if (ok) { const y = groundHeight(px, pz); blooms.push({ x: px, z: pz, y, active: true, timer: 0, id: blooms.length }); }
-  }
+  const blooms = layout.blooms.map((b) => ({ x: b.x, z: b.z, y: b.y, active: true, timer: 0, id: b.id }));
   const bloomStem = addInstanced(new THREE.CylinderGeometry(0.035, 0.06, 1, 5), new THREE.MeshStandardMaterial({ color: 0x7de6c4, roughness: 0.5, emissive: 0x1a7a58, emissiveIntensity: 0.35 }), blooms.length);
   const bloomOrb = addInstanced(new THREE.OctahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xe8fff4, emissive: 0x3dcaa0, emissiveIntensity: 1.1, roughness: 0.2 }), blooms.length);
   function setBloomActive(i, active) {
@@ -1355,7 +1270,6 @@ export function createWorld({ scene, renderer, phone = false }) {
     glowCyan.emissiveIntensity = (0.08 + bio * 0.95) * pulse;
     glowRose.emissiveIntensity = (0.07 + bio * 0.92) * pulse;
     glowGold.emissiveIntensity = 0.22 + bio * 1.15;
-    windowMesh.material.emissiveIntensity = 0.18 + bio * 1.45;
     altarCrystal.material.emissiveIntensity = 0.45 + bio * 1.25;
     bloomOrb.material.emissiveIntensity = 0.75 + bio * 0.65;
     canopyMat.emissiveIntensity = 0.04 + bio * 0.4;
@@ -1471,20 +1385,6 @@ export function createWorld({ scene, renderer, phone = false }) {
     }
     function skyPadWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.padLocal.x, d.padLocal.z) : { x: 0, y: 0, z: 0 }; }
     function skyShrineWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.shrineLocal.x, d.shrineLocal.z) : { x: 0, y: 0, z: 0 }; }
-  const layout = createLayout();
-  const layoutPairs = [['buildings', buildings, layout.buildings], ['blooms', blooms, layout.blooms], ['forest', forestSpots, layout.forestSpots], ['fields', fields, layout.fields]];
-  for (const [name, view, simList] of layoutPairs) {
-    if (view.length !== simList.length) {
-      console.error('sim layout ' + name + ' count diverged');
-      break;
-    }
-    for (let i = 0; i < view.length; i++) {
-      if (view[i].x !== simList[i].x || view[i].z !== simList[i].z) {
-        console.error('sim layout ' + name + ' diverged at ' + i);
-        break;
-      }
-    }
-  }
   return {
     scene, sun, hemi, env, groundTex, canopyTex,
     treePos, plaza, altar, bridge, lowerY, PLAZA_H, TREE_H,

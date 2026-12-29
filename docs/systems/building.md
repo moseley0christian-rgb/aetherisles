@@ -2,7 +2,7 @@
 
 Issue `#17`. Placement, roads, bridges, and organic growth live in `sim/`. The page only draws the records. Every new number is in `data/buildings.json` or `data/architecture.json`. Food, faith, cooldowns, the birth cap, and `DAY_LENGTH` are unchanged.
 
-The seeded village of 66 houses is still the prototype layout (`createLayout`, world seed `90210`). Those plots keep `unlockEra`, so the starting village still reveals with the age and the obstacle radii stay the ones [World](world.md) already records. That reveal is not the growth rule. A new house is appended only when a tribe’s population and stock can pay for a pad that passes the terrain tests.
+The seeded village of 66 houses is still the prototype layout (`createLayout`, world seed `90210`). Those plots keep `unlockEra`, so the starting village still reveals with the age and the obstacle radii stay the ones [World](world.md) already records. After the hub roads exist, a seeded plot that fails `buildingSiteOk` — including slope, river, bridge, and road clearance — moves to the nearest valid pad. That reveal is not the growth rule. A new house is appended only when a tribe’s population and stock can pay for a pad that passes the same tests.
 
 ## Terrain queries
 
@@ -35,15 +35,15 @@ The view no longer draws the single hardcoded deck or the baseline path ribbons.
 
 ## Roads
 
-`planRoadNetwork` links Reedmark, Goldhollow, and Mossveil to each other and each of them to the plaza. Samples are `3.2` apart. The road width drawn by the view is `1.15`.
+`planRoadNetwork` links Reedmark, Goldhollow, and Mossveil to each other and each of them to the plaza. Samples start `3.2` apart, then the polyline densifies and detours so no house footprint sits on the road. Clearance is the house footprint `2.15` plus the drawn half-width `1.15`. The road width drawn by the view is `1.15`.
 
-Citizens prefer a road when the trip is longer than `12` and the calling is not gathering. Gathering spots are `forest`, `fields`, `water`, and `rim`. Those walks cut the grass. Sleep and leisure use the road when the trip is long and both ends are within `8` of a road. On the road (`2.15` or closer) the step is multiplied by `1.12`. The stored `speed` is not changed. A possessed player and a militia squad still march in a straight line. Squads do not snap to roads.
+Citizens prefer a road when the trip is longer than `12` and the calling is not gathering. Gathering spots are `forest`, `fields`, `water`, and `rim`. Those walks cut the grass. Sleep and leisure use the road when the trip is long and both ends are within `8` of a road. On the road (`2.15` or closer) the step is multiplied by `1.12`. The stored `speed` is not changed. A possessed player still cuts the grass. A militia squad prefers a road on a long march and uses a bridge when the straight line would enter the channel.
 
-A new cluster farther than `16` from the network gets a spur. The spur is kept when it does not cross the channel, or when the crossing produced a bridge.
+A new cluster farther than `16` from the network gets a spur. The spur stops short of the house footprint and detours around other houses. It is kept when it does not cross the channel, or when the crossing produced a bridge.
 
 ## Five families
 
-`data/architecture.json` maps the eleven ages onto five mesh families. The renderer picks the family from the building’s `tierId`. A grown house stores the age it was built. A seeded house stores the family of its `unlockEra`. Damaged and collapsed states still come from `state.structures`: wear darkens the mesh, a collapsed house is hidden, and the rubble and tribe banners from issue `#18` stay. A small cloth on each standing house takes the owner’s banner color when the structure has a `civId`.
+`data/architecture.json` maps the eleven ages onto five mesh families. The renderer picks the family from `state.structures[].tierId`. A house starts as the family of the age that revealed or built it. When the age advances, each standing house adopts the current family after `2 + (layoutIndex % 7) · 3.5` seconds. The stagger is deterministic. Damaged and collapsed states still come from `state.structures`: wear darkens the mesh, a collapsed house is hidden, and the rubble and tribe banners from issue `#18` stay. A small cloth on each standing house takes the owner’s banner color when the structure has a `civId`.
 
 | Tier | Family | Ages |
 | ---: | --- | --- |
@@ -57,15 +57,28 @@ Sky Mastery is age index 8 and Modern is 9, so tier 5 is not the next row after 
 
 ## Organic growth
 
-`stepSettlement` runs after disasters, only while `phase` is `'playing'`. It draws on `growthRng` (`seed + 17017`), not the citizen generator and not `societyRng`. The timer starts at `36` seconds and resets by `36` after each attempt.
+`stepSettlement` runs after disasters, only while `phase` is `'playing'`. It draws on `growthRng` (`seed + 17017`), not the citizen generator and not `societyRng`. The timer starts at `16` seconds and resets by `16` after each attempt.
 
 For each island tribe, in roster order, a house is added when:
 
 - standing houses plus seeded houses are under the soft cap `96`
 - the isle’s population is under `90`
-- that tribe’s population is at least `4` times (its grown houses + 1)
-- food, wood, and stone stay at or above `18`, `4`, and `2` after paying `6`, `5`, and `3`
+- that tribe’s population is at least `2` times (its grown houses + 1)
+- food, wood, and stone stay at or above `14`, `3`, and `1` after paying `4`, `3`, and `2`
 
 The pad is a seeded search of `48` tries around the tribe’s home, then around houses that tribe already has. The first try that passes the terrain tests is the pad. The structure is appended with integrity `1` and `collapsed` false, so wars, raids, repair, and Bless still scar and mend it. Off-island kingdoms do not build on this isle.
 
 The birth cap `min(90, 18 + era · 6)` is not this ceiling. `popSoftCap` `90` only stops new houses. It does not change births.
+
+The polish pass changed these growth knobs so organic houses, rather than the 66 seeded `unlockEra` plots, are the main expander. The soft cap stays 96.
+
+| Key | Old | New |
+| --- | ---: | ---: |
+| `growth.interval` | 36 | 16 |
+| `growth.popPerHouse` | 4 | 2 |
+| `growth.foodCost` | 6 | 4 |
+| `growth.woodCost` | 5 | 3 |
+| `growth.stoneCost` | 3 | 2 |
+| `growth.foodReserve` | 18 | 14 |
+| `growth.woodReserve` | 4 | 3 |
+| `growth.stoneReserve` | 2 | 1 |

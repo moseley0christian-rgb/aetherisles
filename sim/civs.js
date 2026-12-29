@@ -9,6 +9,8 @@ import { CITIZEN_CAP } from './citizens.js';
 import { createLayout } from './layout.js';
 import { clamp } from './math.js';
 import { rngNext } from './rng.js';
+import { nearestRiverSample } from './river.js';
+import { inRiverChannel, squadAim } from './routes.js';
 import { PLAZA, clampToIsland } from './terrain.js';
 
 /** @type {typeof civTable} */
@@ -157,6 +159,7 @@ export function attachSocieties(state, seed) {
       population: row.location === 'off-island' ? 12 : 0,
       strength: 0,
       morale: CIV_RULES.morale.start,
+      raidCool: 0,
     });
   }
   state.civs = civs;
@@ -176,6 +179,9 @@ export function attachSocieties(state, seed) {
         warLeft: 0,
         raidPressure: 0,
         skirmishPressure: 0,
+        warCool: 0,
+        raidCool: 0,
+        skirmishCool: 0,
       });
     }
   }
@@ -364,23 +370,43 @@ export function chillMood(state, x, z, radius, amount) {
 }
 
 /**
+ * Casualties come from the defending tribe nearest the clash. Ties break
+ * toward a non-player, then the lower citizen id.
  * @param {import('./state.js').SimState} state
  * @param {string} civId
  * @param {object[]} events
  * @param {string} why
+ * @param {number} [x]
+ * @param {number} [z]
  */
-function fellFromCiv(state, civId, events, why) {
+function fellFromCiv(state, civId, events, why, x, z) {
   if (state.elapsed < CIV_RULES.casualtyEarliest) return null;
   let idx = -1;
+  let best = Infinity;
+  const clashX = Number.isFinite(x) ? x : 0;
+  const clashZ = Number.isFinite(z) ? z : 0;
+  const ranked = Number.isFinite(x) && Number.isFinite(z);
   for (let i = 0; i < state.citizens.length; i++) {
     const c = state.citizens[i];
     if (c.civId !== civId || c.skyIsle >= 0) continue;
-    if (c.state === 'player') {
-      if (idx < 0) idx = i;
-      continue;
+    if (!ranked) {
+      if (c.state === 'player') {
+        if (idx < 0) idx = i;
+        continue;
+      }
+      idx = i;
+      break;
     }
+    const d = Math.hypot(c.x - clashX, c.z - clashZ);
+    const player = c.state === 'player' ? 1 : 0;
+    const bestPlayer = idx >= 0 && state.citizens[idx].state === 'player' ? 1 : 0;
+    const better = idx < 0
+      || d < best - 1e-9
+      || (Math.abs(d - best) <= 1e-9 && player < bestPlayer)
+      || (Math.abs(d - best) <= 1e-9 && player === bestPlayer && c.id < state.citizens[idx].id);
+    if (!better) continue;
+    best = d;
     idx = i;
-    break;
   }
   if (idx < 0) return null;
   const c = state.citizens[idx];
@@ -432,6 +458,7 @@ function endWar(state, rel, events, text) {
   if (rel.stance === 'war') rel.stance = 'neutral';
   rel.warLeft = 0;
   rel.kills = 0;
+  rel.warCool = CIV_RULES.war.cooldown || 0;
   state.squads = state.squads.filter((s) => !pairMatches(s, rel) || (s.kind !== 'war' && s.kind !== 'skirmish'));
   const a = civById(state, rel.a);
   const b = civById(state, rel.b);
@@ -591,6 +618,8 @@ function expandCiv(state, civ, rng, events) {
  */
 function launchRaid(state, from, to, rel, events) {
   rel.raidPressure = 0;
+  rel.raidCool = CIV_RULES.raid.cooldown || 0;
+  from.raidCool = CIV_RULES.raid.cooldown || 0;
   const squad = spawnSquad(state, from, to, 'raid', CIV_RULES.raid.members);
   if (!squad) return;
   events.push({
@@ -608,6 +637,7 @@ function launchRaid(state, from, to, rel, events) {
  */
 function launchSkirmish(state, from, to, rel, events) {
   rel.skirmishPressure = 0;
+  rel.skirmishCool = CIV_RULES.skirmish.cooldown || 0;
   const squad = spawnSquad(state, from, to, 'skirmish', CIV_RULES.skirmish.members);
   if (!squad) return;
   events.push({
@@ -654,7 +684,7 @@ function diplomacyTick(state, rng, events) {
           spawnSquad(state, b, a, 'war', CIV_RULES.war.squadMembers);
         }
       }
-    } else if (rel.score <= CIV_RULES.warAt && state.elapsed >= CIV_RULES.warEarliest) {
+    } else if (rel.score <= CIV_RULES.warAt && state.elapsed >= CIV_RULES.warEarliest && !(rel.warCool > 0)) {
       if (state.relations.filter((r) => r.stance === 'war').length < CIV_RULES.health.maxWars) startWar(state, rel, events);
     } else {
       const next = stanceFromScore(rel.score, rel.stance);
@@ -687,19 +717,23 @@ function diplomacyTick(state, rng, events) {
     }
 
     const offMain = (a.location === 'off-island') !== (b.location === 'off-island');
-    if (offMain && rel.stance !== 'allied' && rel.stance !== 'war') rel.raidPressure += CIV_RULES.raid.pressurePerTick;
-    if (bothMain && rel.stance !== 'war' && rel.score < CIV_RULES.skirmish.scoreBelow && claimsNear(a, b, CIV_RULES.skirmish.range)) {
+    if (offMain && rel.stance !== 'allied' && rel.stance !== 'war' && !(rel.raidCool > 0)) {
+      rel.raidPressure += CIV_RULES.raid.pressurePerTick;
+    }
+    if (bothMain && rel.stance !== 'war' && rel.score < CIV_RULES.skirmish.scoreBelow && claimsNear(a, b, CIV_RULES.skirmish.range) && !(rel.skirmishCool > 0)) {
       rel.skirmishPressure += CIV_RULES.skirmish.pressurePerTick;
     }
   }
 
   for (const off of state.civs) {
     if (off.location !== 'off-island') continue;
+    if (off.raidCool > 0) continue;
     /** @type {{ rel: object, other: object }[]} */
     const ready = [];
     for (const rel of state.relations) {
       if (rel.a !== off.id && rel.b !== off.id) continue;
       if (rel.raidPressure < CIV_RULES.raid.pressureAt) continue;
+      if (rel.raidCool > 0) continue;
       if (rel.stance === 'allied' || rel.stance === 'war') continue;
       const otherId = rel.a === off.id ? rel.b : rel.a;
       const other = civById(state, otherId);
@@ -716,6 +750,7 @@ function diplomacyTick(state, rng, events) {
     for (const rel of state.relations) {
       if (rel.a !== civ.id && rel.b !== civ.id) continue;
       if (rel.skirmishPressure < CIV_RULES.skirmish.pressureAt) continue;
+      if (rel.skirmishCool > 0) continue;
       if (rel.stance === 'war') continue;
       const otherId = rel.a === civ.id ? rel.b : rel.a;
       const other = civById(state, otherId);
@@ -796,7 +831,7 @@ function resolveClash(state, squad, foe, events) {
   const defender = civById(state, defenderId);
   let dead = null;
   if (rel.kills < CIV_RULES.war.maxKills) {
-    dead = fellFromCiv(state, defenderId, events, 'war');
+    dead = fellFromCiv(state, defenderId, events, 'war', squad.x, squad.z);
     if (dead) rel.kills += 1;
   }
   const collapsed = damageFocus(state, defenderId, squad.x, squad.z, CIV_RULES.war.buildingDamage, CIV_RULES.war.chip);
@@ -834,17 +869,34 @@ function stepSquads(state, dt, events) {
       }
     }
     const speed = squad.kind === 'war' ? CIV_RULES.war.squadSpeed : squad.kind === 'raid' ? CIV_RULES.raid.speed : CIV_RULES.skirmish.speed;
-    const dx = squad.tx - squad.x;
-    const dz = squad.tz - squad.z;
-    const dist = Math.hypot(dx, dz);
+    const aim = squadAim(squad.x, squad.z, squad.tx, squad.tz, state.roads, state.bridges);
+    let dx = aim.x - squad.x;
+    let dz = aim.z - squad.z;
+    let dist = Math.hypot(dx, dz);
     const step = speed * dt;
+    let nx = squad.x;
+    let nz = squad.z;
     if (dist <= step || dist < 0.05) {
-      squad.x = squad.tx;
-      squad.z = squad.tz;
+      nx = aim.x;
+      nz = aim.z;
     } else {
-      squad.x += (dx / dist) * step;
-      squad.z += (dz / dist) * step;
+      nx = squad.x + (dx / dist) * step;
+      nz = squad.z + (dz / dist) * step;
     }
+    if (inRiverChannel(nx, nz) && state.bridges && state.bridges.length) {
+      const wet = nearestRiverSample(nx, nz);
+      const onDeck = state.bridges.some((bridge) => Math.hypot(nx - bridge.x, nz - bridge.z) <= Math.max(3.2, (bridge.span || 8) * 0.5));
+      if (!onDeck && wet.dist < wet.halfW * 0.92) {
+        const rescue = squadAim(squad.x, squad.z, squad.tx, squad.tz, state.roads, state.bridges);
+        dx = rescue.x - squad.x;
+        dz = rescue.z - squad.z;
+        dist = Math.hypot(dx, dz) || 1;
+        nx = squad.x + (dx / dist) * Math.min(step, dist);
+        nz = squad.z + (dz / dist) * Math.min(step, dist);
+      }
+    }
+    squad.x = nx;
+    squad.z = nz;
     const q = clampToIsland(squad.x, squad.z, 3);
     squad.x = q.x;
     squad.z = q.z;
@@ -879,6 +931,14 @@ function stepSquads(state, dt, events) {
 export function stepCivs(state, dt, events) {
   if (state.phase !== 'playing') return;
   for (const c of state.citizens) if (!c.civId) bindCitizen(state, c);
+  for (const rel of state.relations) {
+    if (rel.warCool > 0) rel.warCool = Math.max(0, rel.warCool - dt);
+    if (rel.raidCool > 0) rel.raidCool = Math.max(0, rel.raidCool - dt);
+    if (rel.skirmishCool > 0) rel.skirmishCool = Math.max(0, rel.skirmishCool - dt);
+  }
+  for (const civ of state.civs) {
+    if (civ.raidCool > 0) civ.raidCool = Math.max(0, civ.raidCool - dt);
+  }
   for (const rel of state.relations) {
     if (rel.stance !== 'war') continue;
     rel.warLeft = Math.max(0, rel.warLeft - dt);
