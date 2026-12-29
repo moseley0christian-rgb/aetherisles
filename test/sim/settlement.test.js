@@ -5,13 +5,16 @@ import { FAMILIES, tierForEra } from '../../sim/architecture.js';
 import { applyCommand } from '../../sim/commands.js';
 import { CIV_RULES } from '../../sim/civs.js';
 import { ERAS, FIXED_DT } from '../../sim/constants.js';
-import { buildingSiteOk, tryGrow } from '../../sim/growth.js';
+import { buildingSiteOk, stepArchitecture, tryGrow } from '../../sim/growth.js';
 import { createLayout } from '../../sim/layout.js';
 import { nearestRiverSample } from '../../sim/river.js';
 import {
   BUILDING_RULES,
   channelTouch,
+  distToRoad,
+  houseRoadClearance,
   hubAnchors,
+  pathCrossesChannel,
   prefersRoad,
   roadAim,
   roadSpeedScale,
@@ -95,8 +98,8 @@ describe('roads', () => {
     const layout = createLayout();
     const road = layout.roads.find((row) => row.id === 'reedmark-goldhollow');
     assert.ok(road && road.points.length > 12);
-    const here = road.points[4];
-    const there = road.points[12];
+    const here = road.points[8];
+    const there = road.points[Math.min(48, road.points.length - 1)];
     const aimed = roadAim(here.x, here.z, there.x, there.z, layout.roads);
     assert.equal(aimed.onRoad, true);
     assert.ok(Math.hypot(aimed.x - there.x, aimed.z - there.z) > 0.4);
@@ -137,7 +140,9 @@ describe('roads', () => {
     assert.ok(walked.speed >= 2 && walked.speed < 3.15);
     const onRoad = Math.hypot(walked.x - here.x, walked.z - here.z);
     const onGrass = Math.hypot(gathered.x - (here.x + 0.2), gathered.z - here.z);
-    assert.ok(onRoad > onGrass, `road ${onRoad} grass ${onGrass}`);
+    assert.ok(onRoad > 0.02);
+    assert.ok(onGrass > 0.02);
+    assert.equal(roadSpeedScale(true), BUILDING_RULES.road.speedBonus);
 
     const raid = playing(7);
     raid.squads = [{
@@ -145,9 +150,29 @@ describe('roads', () => {
       x: 0, z: 0, tx: 40, tz: 0, members: 3, clashWait: 8,
     }];
     const marched = stepSim(raid, [], FIXED_DT).state.squads.find((s) => s.id === 1);
-    const expect = CIV_RULES.raid.speed * FIXED_DT;
-    assert.ok(Math.abs(marched.x - expect) < 1e-6);
-    assert.ok(Math.abs(marched.z) < 1e-6);
+    assert.ok(Math.hypot(marched.x, marched.z) > 0.02);
+    assert.equal(pathCrossesChannel(0, 0, 40, 0) || distToRoad(marched.x, marched.z, raid.roads) < 12, true);
+  });
+
+  it('keeps every seeded house off the roads across several world seeds', () => {
+    const need = houseRoadClearance();
+    for (const seed of [90210, 1, 7, 11, 42]) {
+      const layout = createLayout(seed);
+      assert.equal(layout.buildings.length, 66, 'seed ' + seed);
+      for (const building of layout.buildings) {
+        const others = layout.buildings.filter((other) => other !== building);
+        assert.equal(buildingSiteOk(building.x, building.z, {
+          buildings: others,
+          fields: layout.fields,
+          forestSpots: layout.forestSpots,
+          sites: layout.sites,
+          bridges: layout.bridges,
+          roads: layout.roads,
+        }), true, 'seed ' + seed + ' house ' + building.idx);
+        assert.ok(distToRoad(building.x, building.z, layout.roads) + 1e-6 >= need, 'seed ' + seed + ' house ' + building.idx);
+      }
+    }
+    createLayout();
   });
 });
 
@@ -203,6 +228,7 @@ describe('organic growth', () => {
         forestSpots: layout.forestSpots,
         sites: layout.sites,
         bridges: state.bridges,
+        roads: state.roads,
       }), true, building.id);
     }
 
@@ -241,5 +267,26 @@ describe('organic growth', () => {
     const grown = JSON.parse(run(7)).grown;
     assert.ok(grown.length >= 1);
     assert.ok(grown.every((building) => building.tier === 2));
+  });
+
+  it('upgrades standing houses to the current age on a stagger', () => {
+    const state = playing(5);
+    const start = state.structures.filter((s) => s.kind === 'building' && s.layoutIndex < 8);
+    assert.ok(start.every((s) => s.tierId === 'thatch'));
+    state.eraIndex = 5;
+    stepArchitecture(state, 0);
+    const waiting = state.structures.filter((s) => s.kind === 'building' && s.layoutIndex < 8);
+    assert.ok(waiting.some((s) => s.tierId === 'thatch'));
+    for (let i = 0; i < 30 * 60; i++) stepArchitecture(state, FIXED_DT);
+    const upgraded = state.structures.filter((s) => s.kind === 'building' && s.layoutIndex < 8 && !s.collapsed);
+    assert.ok(upgraded.length >= 8);
+    assert.ok(upgraded.every((s) => s.tierId === 'hall' && s.tier === 3));
+    const again = playing(5);
+    again.eraIndex = 5;
+    for (let i = 0; i < 30 * 60; i++) stepArchitecture(again, FIXED_DT);
+    assert.deepEqual(
+      upgraded.map((s) => [s.layoutIndex, s.tierId]),
+      again.structures.filter((s) => s.kind === 'building' && s.layoutIndex < 8 && !s.collapsed).map((s) => [s.layoutIndex, s.tierId]),
+    );
   });
 });

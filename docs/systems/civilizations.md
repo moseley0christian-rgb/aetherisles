@@ -33,10 +33,10 @@ While playing, `civTimer` counts down from `diplomacyInterval` (45s). Each tick:
 - Adds upkeep to stock, clamped at `0..stockMax`.
 - Island tribes with fewer than `expansion.maxClaims` push a new claim `expansion.step` toward the nearest rival, jittered by the society generator.
 - Every pair's score moves by peace drift, border friction when island claims overlap, scarcity when either food is under `foodLow`, prosperity when both foods are at least `foodHigh`, and raid memory while `raids > 0`.
-- Score at or above `alliedAt` becomes `allied`. At or above `tradeAt` becomes `trade`. At or below `warAt`, and only once `elapsed` has passed `warEarliest`, becomes `war`, up to `health.maxWars` wars at once.
+- Score at or above `alliedAt` becomes `allied`. At or above `tradeAt` becomes `trade`. At or below `warAt`, and only once `elapsed` has passed `warEarliest` and the pair’s `war.cooldown` has expired, becomes `war`, up to `health.maxWars` wars at once.
 - Trade and alliance move `tradeFood` from the richer granary and `tradeWealth` from the richer purse.
-- An off-island kingdom that is not allied or at war builds `raidPressure`. At `raid.pressureAt` it launches one raid.
-- Two island tribes in skirmish range with a low score build `skirmishPressure` and may march.
+- An off-island kingdom that is not allied or at war builds `raidPressure`. At `raid.pressureAt` it launches one raid, then that kingdom and pair wait `raid.cooldown` seconds.
+- Two island tribes in skirmish range with a low score build `skirmishPressure` and may march, then that pair waits `skirmish.cooldown` seconds.
 
 Wars last `war.duration` seconds, then the score is lifted to at least `truceScore` and the stance leaves `war`. A score that climbs past `warAt + truceGap` during the war ends it early.
 
@@ -46,9 +46,9 @@ Wars last `war.duration` seconds, then the score is lifted to at least `truceSco
 
 A squad is `{id, fromId, toId, kind, x, z, tx, tz, members, clashWait}`. Kinds are `war`, `skirmish`, and `raid`. The view draws one figure per member.
 
-War marches militia from both homes. While the two squads can see each other they close and clash every `war.clashEvery` seconds. A clash:
+War marches militia from both homes, preferring roads and bridges. While the two squads can see each other they close and clash every `war.clashEvery` seconds. A clash:
 
-- Kills at most one citizen of the defender, and stops at `war.maxKills` for that war.
+- Kills at most one citizen of the defender — the one nearest the clash, with a non-player and then the lower id as the tiebreak — and stops at `war.maxKills` for that war.
 - Scars the nearest standing house by `war.buildingDamage` and chips the next two.
 - Drops one member from each squad. At 0 the squad is gone. The next diplomacy tick can field another while the war still has time.
 
@@ -118,7 +118,7 @@ These are extra effects on the existing twelve powers. Cooldowns, Faith costs, a
 | `raidMemory` | 6 | Removed each tick while the pair has raids on the books. |
 | `tradeAt` | 16 | Score to open trade. |
 | `alliedAt` | 42 | Score to ally. |
-| `warAt` | -28 | Score to declare war. |
+| `warAt` | -27 | Score to declare war. |
 | `truceGap` | 18 | A war ends early once score passes `warAt + truceGap`. |
 | `truceScore` | -6 | Floor written onto the score when a war ends. |
 | `dropBand` | 6 | A trade or alliance stays until the score falls this far under its line. |
@@ -136,7 +136,8 @@ These are extra effects on the existing twelve powers. Cooldowns, Faith costs, a
 | `skirmish.range` | 40 | Claims at least this close can skirmish. |
 | `skirmish.scoreBelow` | 12 | No skirmish at or above this score. |
 | `skirmish.pressurePerTick` | 1 | Pressure added each eligible tick. |
-| `skirmish.pressureAt` | 3 | Pressure that launches one skirmish. |
+| `skirmish.pressureAt` | 5 | Pressure that launches one skirmish. |
+| `skirmish.cooldown` | 540 | Seconds before that pair can skirmish again. |
 | `skirmish.stealFood` | 3 | Food taken on arrival. |
 | `skirmish.damage` / `chip` | 0.1 / 0.05 | House damage on arrival. |
 | `skirmish.claimShift` | 1.6 | Radius moved from defender to attacker. |
@@ -146,6 +147,7 @@ These are extra effects on the existing twelve powers. Cooldowns, Faith costs, a
 | `skirmish.scoreHit` | 4 | Score lost when the skirmish lands. |
 | `raid.pressurePerTick` | 1 | |
 | `raid.pressureAt` | 4 | Ticks of pressure before a kingdom sails. |
+| `raid.cooldown` | 900 | Seconds before that kingdom and pair can raid again. |
 | `raid.stealFood` / `stealWealth` | 5 / 2 | Loot. |
 | `raid.damage` / `chip` | 0.14 / 0.06 | House damage. |
 | `raid.claimShrink` | 1.5 | Defender radius lost. |
@@ -154,6 +156,7 @@ These are extra effects on the existing twelve powers. Cooldowns, Faith costs, a
 | `raid.speed` | 7.5 | |
 | `raid.scoreHit` | 8 | |
 | `war.duration` | 90 | Seconds. |
+| `war.cooldown` | 720 | Seconds after a war before that pair can declare again. |
 | `war.squadMembers` | 4 | |
 | `war.squadSpeed` | 4.2 | |
 | `war.clashRadius` | 3.6 | |

@@ -250,6 +250,152 @@ export function channelTouch(points) {
 }
 
 /**
+ * Distance from a point to a segment.
+ * @param {number} px
+ * @param {number} pz
+ * @param {number} ax
+ * @param {number} az
+ * @param {number} bx
+ * @param {number} bz
+ */
+export function distToSegment(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len2 = dx * dx + dz * dz || 1;
+  let t = ((px - ax) * dx + (pz - az) * dz) / len2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
+/**
+ * @param {number} x
+ * @param {number} z
+ * @param {object[]} roads
+ */
+export function distToRoad(x, z, roads) {
+  let best = Infinity;
+  for (const road of roads || []) {
+    const pts = road.points || [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const d = distToSegment(x, z, pts[i].x, pts[i].z, pts[i + 1].x, pts[i + 1].z);
+      if (d < best) best = d;
+    }
+    if (pts.length === 1) {
+      const d = Math.hypot(pts[0].x - x, pts[0].z - z);
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+/** House footprint plus the drawn road half-width. */
+export function houseRoadClearance() {
+  return BUILDING_RULES.placement.footprint + BUILDING_RULES.road.width;
+}
+
+/**
+ * @param {number} x
+ * @param {number} z
+ * @param {object[]} bridges
+ * @param {number} radius
+ */
+export function nearBridge(x, z, bridges, radius) {
+  for (const bridge of bridges || []) {
+    if (Math.hypot(bridge.x - x, bridge.z - z) < radius) return true;
+  }
+  return false;
+}
+
+/**
+ * @param {number} x
+ * @param {number} z
+ */
+export function inRiverChannel(x, z) {
+  const q = nearestRiverSample(x, z);
+  return q.dist < q.halfW * 0.92;
+}
+
+/**
+ * @param {number} ax
+ * @param {number} az
+ * @param {number} bx
+ * @param {number} bz
+ */
+export function pathCrossesChannel(ax, az, bx, bz) {
+  const len = Math.hypot(bx - ax, bz - az);
+  const n = Math.max(1, Math.ceil(len / 1.2));
+  let sawWet = false;
+  let sideBefore = riverSide(ax, az);
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const x = ax + (bx - ax) * t;
+    const z = az + (bz - az) * t;
+    if (inRiverChannel(x, z)) sawWet = true;
+    const side = riverSide(x, z);
+    if (sawWet && side && sideBefore && side !== sideBefore) return true;
+    if (side) sideBefore = side;
+  }
+  return sawWet && riverSide(ax, az) !== riverSide(bx, bz);
+}
+
+/**
+ * @param {number} x
+ * @param {number} z
+ * @param {object[]} bridges
+ */
+export function nearestBridge(x, z, bridges) {
+  let best = null;
+  for (const bridge of bridges || []) {
+    const d = Math.hypot(bridge.x - x, bridge.z - z);
+    if (!best || d < best.dist) best = { bridge, dist: d };
+  }
+  return best;
+}
+
+/**
+ * Push a road polyline off house footprints. Endpoints stay put.
+ * @param {{ x: number, z: number }[]} points
+ * @param {{ x: number, z: number }[]} buildings
+ */
+export function detourRoadAroundHouses(points, buildings) {
+  const need = houseRoadClearance() + 0.2;
+  if (points.length >= 2) {
+    /** @type {{ x: number, z: number }[]} */
+    const dense = [{ x: points[0].x, z: points[0].z }];
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const n = Math.max(1, Math.ceil(len / 1.4));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n;
+        dense.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t });
+      }
+    }
+    points.length = 0;
+    for (const p of dense) points.push(p);
+  }
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 1; i < points.length - 1; i++) {
+      for (const house of buildings) {
+        let d = Math.hypot(points[i].x - house.x, points[i].z - house.z);
+        if (d < 1e-4) {
+          points[i] = { x: house.x + need, z: house.z };
+          d = need;
+        }
+        if (d >= need) continue;
+        const push = (need - d) + 0.2;
+        const nx = (points[i].x - house.x) / (d || 1);
+        const nz = (points[i].z - house.z) / (d || 1);
+        const q = clampToIsland(points[i].x + nx * push, points[i].z + nz * push, 3.2);
+        points[i] = { x: q.x, z: q.z };
+      }
+    }
+  }
+  return points;
+}
+
+/**
  * @param {number} x
  * @param {number} z
  * @param {object[]} roads
@@ -319,4 +465,43 @@ export function prefersRoad(spot, phase, distance) {
  */
 export function roadSpeedScale(onRoad) {
   return onRoad ? BUILDING_RULES.road.speedBonus : 1;
+}
+
+/**
+ * Squads seek a road on a long march, and they use a bridge when the
+ * straight line would enter the channel.
+ * @param {number} x
+ * @param {number} z
+ * @param {number} tx
+ * @param {number} tz
+ * @param {object[]} roads
+ * @param {object[]} bridges
+ */
+export function squadAim(x, z, tx, tz, roads, bridges) {
+  const spec = BUILDING_RULES.road;
+  const direct = Math.hypot(tx - x, tz - z);
+  const bridgeHit = nearestBridge(x, z, bridges);
+  const onDeck = !!(bridgeHit && bridgeHit.dist <= Math.max(3.4, (bridgeHit.bridge.span || 8) * 0.55));
+  if (bridges && bridges.length && pathCrossesChannel(x, z, tx, tz) && !onDeck) {
+    const goal = nearestBridge((x + tx) * 0.5, (z + tz) * 0.5, bridges) || bridgeHit;
+    if (goal) {
+      const side = riverSide(x, z);
+      const bank = side >= 0 ? goal.bridge.bankA : goal.bridge.bankB;
+      const other = side >= 0 ? goal.bridge.bankB : goal.bridge.bankA;
+      const bankDist = Math.hypot(bank.x - x, bank.z - z);
+      if (bankDist > 2.2) return { x: bank.x, z: bank.z, onRoad: false };
+      if (Math.hypot(goal.bridge.x - x, goal.bridge.z - z) > 1.6) {
+        return { x: goal.bridge.x, z: goal.bridge.z, onRoad: true };
+      }
+      return { x: other.x, z: other.z, onRoad: true };
+    }
+  }
+  if (!roads || !roads.length || direct <= spec.localCut) return { x: tx, z: tz, onRoad: false };
+  const here = nearestRoadPoint(x, z, roads);
+  if (here && here.dist > spec.joinRadius) {
+    return { x: here.x, z: here.z, onRoad: false };
+  }
+  const aimed = roadAim(x, z, tx, tz, roads);
+  if (Math.hypot(aimed.x - x, aimed.z - z) < 0.4) return { x: tx, z: tz, onRoad: aimed.onRoad };
+  return aimed;
 }

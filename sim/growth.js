@@ -1,45 +1,13 @@
 import { tierForEra } from './architecture.js';
-import { ALTAR, createLayout } from './layout.js';
+import { buildingSiteOk, createLayout } from './layout.js';
 import { wedgeOwner } from './civs.js';
-import { BUILDING_RULES, channelTouch, linkAnchors, nearestRoadPoint } from './routes.js';
+import { BUILDING_RULES, channelTouch, detourRoadAroundHouses, houseRoadClearance, linkAnchors, nearestRoadPoint } from './routes.js';
 import { rngNext } from './rng.js';
-import { distToRiver } from './river.js';
-import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, slopeAt } from './terrain.js';
+import { clampToIsland, groundHeight } from './terrain.js';
+
+export { buildingSiteOk };
 
 const TAU = Math.PI * 2;
-
-/**
- * @param {number} x
- * @param {number} z
- * @param {{ buildings: object[], fields: object[], forestSpots: object[], sites: object[], bridges: object[] }} world
- */
-export function buildingSiteOk(x, z, world) {
-  const p = BUILDING_RULES.placement;
-  if (!Number.isFinite(x) || !Number.isFinite(z)) return false;
-  const edge = radiusAt(Math.atan2(z, x)) - p.rimMargin;
-  if (Math.hypot(x, z) > edge) return false;
-  if (slopeAt(x, z) > p.maxSlope) return false;
-  if (distToRiver(x, z) < p.riverClearance) return false;
-  if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < p.plazaClearance) return false;
-  if (Math.hypot(x - TREE_POS.x, z - TREE_POS.z) < p.treeLandmark) return false;
-  if (Math.hypot(x - ALTAR.x, z - ALTAR.z) < p.altarClearance) return false;
-  for (const b of world.buildings) {
-    if (Math.hypot(b.x - x, b.z - z) < p.buildingClearance) return false;
-  }
-  for (const f of world.fields) {
-    if (Math.hypot(f.x - x, f.z - z) < p.fieldClearance) return false;
-  }
-  for (const t of world.forestSpots) {
-    if (Math.hypot(t.x - x, t.z - z) < p.treeClearance) return false;
-  }
-  for (const s of world.sites) {
-    if (Math.hypot(s.x - x, s.z - z) - s.r < p.siteClearance) return false;
-  }
-  for (const bridge of world.bridges) {
-    if (Math.hypot(bridge.x - x, bridge.z - z) < p.bridgeClearance) return false;
-  }
-  return true;
-}
 
 /**
  * @param {import('./state.js').SimState} state
@@ -52,6 +20,7 @@ function worldOf(state) {
     forestSpots: layout.forestSpots,
     sites: layout.sites,
     bridges: state.bridges || layout.bridges,
+    roads: state.roads || layout.roads,
   };
 }
 
@@ -67,6 +36,59 @@ export function attachSettlement(state, seed) {
   state.growthTimer = BUILDING_RULES.growth.interval;
   state.growthRng = (seed + BUILDING_RULES.growth.rngSalt) | 0;
   state.nextStructureId = (state.structures ? state.structures.length : 0) + 1;
+  stampArchitecture(state);
+}
+
+/**
+ * Current architecture lives on the structure so the cached layout stays
+ * the boot village. Seeded houses start at their unlock family.
+ * @param {import('./state.js').SimState} state
+ */
+export function stampArchitecture(state) {
+  const layout = createLayout();
+  for (const s of state.structures || []) {
+    if (s.kind !== 'building') continue;
+    if (s.tierId) continue;
+    const grown = (state.grownBuildings || []).find((b) => b.layoutIndex === s.layoutIndex);
+    const src = grown || layout.buildings[s.layoutIndex];
+    if (!src) continue;
+    s.tier = src.tier;
+    s.tierId = src.tierId;
+    s.upgradeLeft = 0;
+  }
+}
+
+/**
+ * Standing houses adopt the current age, staggered by layout index.
+ * @param {import('./state.js').SimState} state
+ * @param {number} dt
+ */
+export function stepArchitecture(state, dt) {
+  stampArchitecture(state);
+  const family = tierForEra(state.eraIndex);
+  const layout = createLayout();
+  for (const s of state.structures || []) {
+    if (s.kind !== 'building' || s.collapsed) continue;
+    const seeded = layout.buildings[s.layoutIndex];
+    if (seeded && seeded.unlockEra > state.eraIndex) continue;
+    if (s.tierId === family.id) {
+      s.upgradeLeft = 0;
+      continue;
+    }
+    if (!(s.upgradeLeft > 0) && s.tierId !== family.id) {
+      s.upgradeLeft = 2 + (s.layoutIndex % 7) * 3.5;
+    }
+    s.upgradeLeft -= dt;
+    if (s.upgradeLeft > 0) continue;
+    s.tier = family.tier;
+    s.tierId = family.id;
+    s.upgradeLeft = 0;
+    const grown = (state.grownBuildings || []).find((b) => b.layoutIndex === s.layoutIndex);
+    if (grown) {
+      grown.tier = family.tier;
+      grown.tierId = family.id;
+    }
+  }
 }
 
 /**
@@ -147,6 +169,7 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     civId: civ.id,
     radius: BUILDING_RULES.placement.footprint,
     grown: true,
+    layoutIndex,
   };
   state.grownBuildings.push(building);
   state.structures.push({
@@ -159,16 +182,33 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     integrity: 1,
     collapsed: false,
     grown: true,
+    tier: family.tier,
+    tierId: family.id,
+    upgradeLeft: 0,
   });
   const near = nearestRoadPoint(building.x, building.z, state.roads);
   if (!near || near.dist > BUILDING_RULES.road.clusterGap) {
     const from = near
       ? { id: 'spur', x: near.x, z: near.z }
       : { id: civ.id, x: civ.home.x, z: civ.home.z };
-    const road = linkAnchors(from, { id: building.id, x: building.x, z: building.z }, state.roads.length, state.bridges);
+    const dx = building.x - from.x;
+    const dz = building.z - from.z;
+    const span = Math.hypot(dx, dz) || 1;
+    const back = Math.min(houseRoadClearance() + 0.25, Math.max(0, span - 0.4));
+    const dest = {
+      id: building.id,
+      x: building.x - (dx / span) * back,
+      z: building.z - (dz / span) * back,
+    };
+    const road = linkAnchors(from, dest, state.roads.length, state.bridges);
     road.id = 'cluster-' + layoutIndex;
+    const houses = layout.buildings.concat(state.grownBuildings);
+    detourRoadAroundHouses(road.points, houses);
     const crossed = channelTouch(road.points);
-    if (!crossed || road.bridgeIds.length > 0) state.roads.push(road);
+    if (!crossed || road.bridgeIds.length > 0) {
+      state.roads.push(road);
+      for (const existing of state.roads) detourRoadAroundHouses(existing.points, houses);
+    }
   }
   events.push({
     type: 'chronicle',
@@ -185,6 +225,7 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
 export function stepSettlement(state, dt, events) {
   if (state.phase !== 'playing') return;
   if (!state.civs) return;
+  stepArchitecture(state, dt);
   state.growthTimer -= dt;
   if (state.growthTimer > 0) return;
   state.growthTimer += BUILDING_RULES.growth.interval;

@@ -5,6 +5,8 @@ import disasterTable from '../../data/disasters.json' with { type: 'json' };
 import { CIV_RULES, bandViolations, relationBetween } from '../../sim/civs.js';
 import { applyCommand } from '../../sim/commands.js';
 import { FIXED_DT } from '../../sim/constants.js';
+import { nearestRiverSample } from '../../sim/river.js';
+import { pathCrossesChannel, squadAim } from '../../sim/routes.js';
 import { cloneState, createInitialState } from '../../sim/state.js';
 import { stepSim } from '../../sim/step.js';
 
@@ -158,6 +160,63 @@ describe('autonomous civilizations', () => {
     assert.ok(integrity(stepped.state) < before);
     assert.ok(stepped.state.citizens.length >= state.bootPopulation - CIV_RULES.war.maxKills);
     assert.ok(stepped.events.some((ev) => ev.type === 'chronicle' && /clash/.test(ev.text)));
+  });
+
+  it('takes a war casualty from the defender nearest the clash', () => {
+    const state = playing();
+    const defender = state.civs.find((c) => c.id === 'goldhollow');
+    const folk = state.citizens.filter((c) => c.civId === defender.id);
+    folk[0].x = 40;
+    folk[0].z = 40;
+    folk[1].x = 8.1;
+    folk[1].z = 9.05;
+    folk[2].x = -20;
+    folk[2].z = -20;
+    const nearestId = folk[1].id;
+    const a = state.civs.find((c) => c.id === 'reedmark');
+    const rel = relationBetween(state, a.id, defender.id);
+    rel.stance = 'war';
+    rel.warLeft = 40;
+    rel.score = -40;
+    rel.kills = 0;
+    state.elapsed = CIV_RULES.casualtyEarliest + 5;
+    state.civTimer = 30;
+    state.squads = [
+      { id: 1, fromId: a.id, toId: defender.id, kind: 'war', x: 8, z: 9, tx: 8, tz: 9, members: 4, clashWait: 0 },
+      { id: 2, fromId: defender.id, toId: a.id, kind: 'war', x: 8.2, z: 9.1, tx: 8, tz: 9, members: 4, clashWait: 0 },
+    ];
+    state.nextSquadId = 3;
+    const stepped = stepSim(state, [], FIXED_DT);
+    assert.equal(stepped.state.citizens.some((c) => c.id === nearestId), false);
+    assert.equal(stepped.state.citizens.filter((c) => c.civId === defender.id).length, folk.length - 1);
+  });
+
+  it('sends a squad to a bridge when the straight march would enter the river', () => {
+    const state = playing(7);
+    const bridge = state.bridges[0];
+    assert.ok(bridge);
+    const west = { x: bridge.x - bridge.nx * (bridge.halfW + 6), z: bridge.z - bridge.nz * (bridge.halfW + 6) };
+    const east = { x: bridge.x + bridge.nx * (bridge.halfW + 6), z: bridge.z + bridge.nz * (bridge.halfW + 6) };
+    assert.equal(pathCrossesChannel(west.x, west.z, east.x, east.z), true);
+    const aimed = squadAim(west.x, west.z, east.x, east.z, state.roads, state.bridges);
+    const toBridge = Math.hypot(aimed.x - bridge.x, aimed.z - bridge.z);
+    const toEast = Math.hypot(aimed.x - east.x, aimed.z - east.z);
+    assert.ok(toBridge < toEast);
+    state.squads = [{
+      id: 1, fromId: 'reedmark', toId: 'goldhollow', kind: 'raid',
+      x: west.x, z: west.z, tx: east.x, tz: east.z, members: 3, clashWait: 8,
+    }];
+    let current = state;
+    let entered = false;
+    for (let i = 0; i < 240; i++) {
+      current = stepSim(current, [], FIXED_DT).state;
+      const squad = current.squads.find((s) => s.id === 1);
+      if (!squad) break;
+      const wet = nearestRiverSample(squad.x, squad.z);
+      const onDeck = current.bridges.some((row) => Math.hypot(squad.x - row.x, squad.z - row.z) <= Math.max(3.2, (row.span || 8) * 0.5));
+      if (wet.dist < wet.halfW * 0.92 && !onDeck) entered = true;
+    }
+    assert.equal(entered, false);
   });
 
   it('shifts a border on a skirmish without killing', () => {

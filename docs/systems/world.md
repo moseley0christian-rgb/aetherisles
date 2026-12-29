@@ -27,7 +27,7 @@ A cast is inside the isle when `hypot(x, z)` is at most `radiusAt(atan2(z, x)) �
 
 `RIVER_LINE` is 113 samples of the prototype river (the control points run from `(39, −90)` to `(1, 102)`). `distToRiver` is the distance to the nearest sample, checking every other point. `riverHalfW(i)` = `2.35 + 0.62·sin(i·0.21+0.4)`.
 
-`BRIDGE` is still the sample closest to `z = 31`: about `(22.37, 30.83)`. The seeded house and field loops keep using that point so their coordinates do not move. The bridges the isle actually draws are the records from [Buildings](building.md). A bridge is emitted only where a road changes bank through the channel. Seed `90210` emits two. The numbers are `bridge` in `data/buildings.json`.
+`BRIDGE` is still the sample closest to `z = 31`: about `(22.37, 30.83)`. The first seeded house and field loops still reject that point so the generator stream stays stable. After the hub roads exist, house pads and the view’s flora clearance read the sim bridge and road records. The bridges the isle actually draws are those records from [Buildings](building.md). A bridge is emitted only where a road changes bank through the channel. Seed `90210` emits two. The numbers are `bridge` in `data/buildings.json`.
 
 | Key | Name | x | z | r |
 | --- | --- | ---: | ---: | ---: |

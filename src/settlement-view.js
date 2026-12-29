@@ -186,7 +186,7 @@ export function createSettlementView({ scene }) {
       bridgeKey = bridgeSig;
     }
 
-    /** @type {Map<number, { wear: number, collapsed: boolean, civId: string }>} */
+    /** @type {Map<number, { wear: number, collapsed: boolean, civId: string, tierId?: string, tier?: number }>} */
     const wearOf = new Map();
     for (const s of st.structures || []) {
       if (s.kind !== 'building') continue;
@@ -195,6 +195,8 @@ export function createSettlementView({ scene }) {
         wear: s.collapsed ? 1 : Math.max(0, Math.min(1, 1 - integrity)),
         collapsed: !!s.collapsed,
         civId: s.civId,
+        tierId: s.tierId,
+        tier: s.tier,
       });
     }
     /** @type {Map<string, string>} */
@@ -217,7 +219,8 @@ export function createSettlementView({ scene }) {
     for (const b of list) {
       const mark = wearOf.get(b.layoutIndex != null ? b.layoutIndex : b.idx);
       if (mark && mark.collapsed) continue;
-      const family = FAMILIES.find((row) => row.id === b.tierId) || FAMILIES[(b.tier || 1) - 1];
+      const familyId = (mark && mark.tierId) || b.tierId;
+      const family = FAMILIES.find((row) => row.id === familyId) || FAMILIES[((mark && mark.tier) || b.tier || 1) - 1];
       const slot = families[family.id];
       if (!slot) continue;
       const i = cursor[family.id]++;
