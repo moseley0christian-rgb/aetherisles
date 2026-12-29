@@ -41,7 +41,22 @@ export function createSettlementView({ scene, art = null }) {
   const houseArt = {};
   if (art && art.models) {
     for (const id of ['thatch', 'cottage', 'hall', 'brick', 'aether']) {
-      if (art.models['house_' + id]) houseArt[id] = instancedFromGltf(scene, art.models['house_' + id], CAP, { cast: true, receive: true, textures: art.textures });
+      if (art.models['house_' + id]) {
+        houseArt[id] = instancedFromGltf(scene, art.models['house_' + id], CAP, { cast: true, receive: true, textures: art.textures });
+        const family = FAMILIES.find((row) => row.id === id);
+        if (family) {
+          for (const mesh of houseArt[id]) {
+            const label = (mesh.name || mesh.material.name || '').toLowerCase();
+            if (label.includes('roof') || label.includes('chimney')) mesh.material.color.set(family.roof);
+            else if (label.includes('banner')) mesh.material.color.set(family.trim);
+            else mesh.material.color.set(family.wall);
+            if (id === 'aether') {
+              mesh.material.emissive = new THREE.Color(family.glow);
+              mesh.material.emissiveIntensity = 0.18;
+            }
+          }
+        }
+      }
     }
   }
 
@@ -98,7 +113,7 @@ export function createSettlementView({ scene, art = null }) {
 
   const accent = meshOf(scene, new THREE.BoxGeometry(0.16, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }));
 
-    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xd8c4a0, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xe2d0ae, roughness: 0.96, emissive: 0x1c7a70, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.84 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x6d4a32, roughness: 0.8 });
   const roadGroup = new THREE.Group();
@@ -299,7 +314,7 @@ export function createSettlementView({ scene, art = null }) {
       if (houseArt[family.id] && houseArt[family.id].length) {
         dummy.position.set(hx, y, hz);
         dummy.rotation.set(0, rot, 0);
-        dummy.scale.setScalar(scale * 1.9);
+        dummy.scale.setScalar(scale * 2.85);
         setParts(houseArt[family.id], i, dummy);
       }
       if (accentI < CAP) {
@@ -330,6 +345,7 @@ export function createSettlementView({ scene, art = null }) {
   }
 
   function setNight(bio) {
+    roadMat.emissiveIntensity = bio * 0.28;
     for (const family of FAMILIES) {
       const glow = families[family.id].glow.material;
       if (glow && 'emissiveIntensity' in glow) {

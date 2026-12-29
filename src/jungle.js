@@ -86,7 +86,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
   const fernN = Math.round((phone ? 80 : 140) * dens);
   const mossN = Math.round((phone ? 24 : 40) * dens);
   const shroomN = Math.round((phone ? 32 : 56) * dens);
-  const glowFernN = Math.round((phone ? 40 : 72) * dens);
+  const glowFernN = Math.round((phone ? 64 : 96) * dens);
   const pipN = Math.round((phone ? 42 : 70) * dens);
   const hazeN = Math.round((phone ? 8 : 12) * Math.max(0.5, dens));
   const bushN = Math.round((phone ? 36 : 70) * dens);
@@ -212,8 +212,8 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     }
     finishParts(parts, si);
     for (const mesh of parts) {
-      mesh.material.emissive = new THREE.Color(0x49d0b0);
-      mesh.material.emissiveIntensity = 0.1;
+      mesh.material.emissive = new THREE.Color(0x5ee0c4);
+      mesh.material.emissiveIntensity = 0.16;
     }
     glowArt.push(...parts);
   }
@@ -228,8 +228,8 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     const x = Math.cos(a) * r + (rng() - 0.5) * 2.4;
     const z = Math.sin(a) * r + (rng() - 0.5) * 2.4;
     if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.4 || deny(x, z)) continue;
-    const s = 0.5 + rng() * 0.7;
-    setInst(glowFernMesh, gi, x, groundHeight(x, z) + s * 0.3, z, s, s * 0.55, s * 0.85, rng() * TAU, (rng() - 0.5) * 0.2, (rng() - 0.5) * 0.16);
+    const s = 0.85 + rng() * 0.9;
+    setInst(glowFernMesh, gi, x, groundHeight(x, z) + s * 0.3, z, s, s * 0.7, s, rng() * TAU, (rng() - 0.5) * 0.2, (rng() - 0.5) * 0.16);
     gi++;
   }
   glowFernMesh.count = gi;
@@ -324,8 +324,13 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     finishParts(parts, bi);
   }
   if (art && art.models && art.models.flower) {
-    const flowerN = Math.round((phone ? 24 : 48) * dens);
+    const flowerN = Math.round((phone ? 40 : 72) * dens);
     const parts = instancedFromGltf(scene, art.models.flower, flowerN, { receive: true, textures: art.textures });
+    for (const mesh of parts) {
+      mesh.material.emissive = new THREE.Color(0x3dcaa8);
+      mesh.material.emissiveIntensity = 0.08;
+      glowArt.push(...parts);
+    }
     let placed = 0;
     let tries = 0;
     while (placed < flowerN && tries < 1400) {
@@ -337,7 +342,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
       if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.2 || deny(x, z)) continue;
       dummy.position.set(x, groundHeight(x, z), z);
       dummy.rotation.set(0, rng() * TAU, 0);
-      dummy.scale.setScalar(0.85 + rng() * 0.55);
+      dummy.scale.setScalar(1.35 + rng() * 0.7);
       setParts(parts, placed, dummy);
       placed++;
     }
@@ -409,7 +414,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     const pulseB = 0.86 + 0.14 * Math.sin(elapsed * 1.55 + 1.1);
     capEmerald.emissiveIntensity = (0.06 + bio * 1.02) * pulse;
     capTeal.emissiveIntensity = (0.05 + bio * 0.96) * pulseB;
-    for (const mesh of glowArt) mesh.material.emissiveIntensity = (0.08 + bio * 1.0) * pulse;
+    for (const mesh of glowArt) mesh.material.emissiveIntensity = (0.12 + bio * 2.7) * pulse;
     glowFernMat.emissiveIntensity = (0.04 + bio * 0.88) * pulse;
     pipMat.emissiveIntensity = (0.04 + bio * 1.05) * pulseB;
     petalMat.emissiveIntensity = (0.05 + bio * 1.15) * pulse;

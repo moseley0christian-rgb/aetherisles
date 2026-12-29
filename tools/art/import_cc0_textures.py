@@ -37,15 +37,15 @@ MAPS = {
 
 
 def grade_grass(im):
-    im = ImageEnhance.Color(im).enhance(1.12)
-    im = ImageEnhance.Contrast(im).enhance(1.12)
-    im = ImageEnhance.Brightness(im).enhance(0.96)
+    im = ImageEnhance.Color(im).enhance(1.18)
+    im = ImageEnhance.Contrast(im).enhance(1.22)
+    im = ImageEnhance.Brightness(im).enhance(1.12)
     px = im.load()
     w, h = im.size
     for y in range(h):
         for x in range(w):
             r, g, b = px[x, y]
-            px[x, y] = (int(r * 0.78), min(255, int(g * 0.92)), int(b * 0.62))
+            px[x, y] = (min(255, int(r * 0.94)), min(255, int(g * 1.02)), min(255, int(b * 0.78)))
     return im
 
 

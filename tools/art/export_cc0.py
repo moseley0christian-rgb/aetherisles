@@ -139,6 +139,23 @@ def place(path, loc, rot=(0, 0, 0), scale=1.0):
     return objs
 
 
+def place_oriented(path, loc, rot=(0, 0, 0), scale=1.0):
+    """Place a kit piece and honor yaw.
+
+    The glTF importer leaves roots in quaternion mode, so assigning
+    rotation_euler alone does not turn Kenney walls. Houses need the yaw.
+    Other composites keep the older place() so their accepted look stays.
+    """
+    objs = import_any(path)
+    roots = [obj for obj in objs if obj.parent is None or obj.parent not in objs]
+    for obj in roots:
+        obj.rotation_mode = "XYZ"
+        obj.location = loc
+        obj.rotation_euler = rot
+        obj.scale = (scale, scale, scale)
+    return objs
+
+
 def build_house(kind):
     reset()
     wood = os.path.join(TOWN, "wall-wood.glb")
@@ -147,11 +164,14 @@ def build_house(kind):
     window = os.path.join(TOWN, "wall-wood-window-shutters.glb")
     stone_door = os.path.join(TOWN, "wall-door.glb")
     stone_window = os.path.join(TOWN, "wall-window-shutters.glb")
+    stone_window_tall = os.path.join(TOWN, "wall-window-stone.glb")
     roof = os.path.join(TOWN, "roof-gable.glb")
     roof_high = os.path.join(TOWN, "roof-high-gable.glb")
     chimney = os.path.join(TOWN, "chimney.glb")
-    # Kenney walls sit on the +X face of a 1 m cell. Rotations turn that face outward.
+    pillar = os.path.join(TOWN, "pillar-wood.glb")
+    # Kenney walls sit on the +X face of a 1 m cell. Yaw turns that face outward.
     south, north, west, east = (0, 0, -math.pi / 2), (0, 0, math.pi / 2), (0, 0, math.pi), (0, 0, 0)
+    corners = []
     if kind == "thatch":
         walls = [
             (door, (0, 0, 0), south),
@@ -159,30 +179,33 @@ def build_house(kind):
             (wood, (0, 0, 0), west),
             (wood, (0, 0, 0), east),
         ]
+        corners = [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)]
         roof_path = roof
         roof_z = 1.0
-        roof_scale = 1.0
+        roof_scale = 1.08
     elif kind == "cottage":
         walls = [
             (door, (0, 0, 0), south),
             (window, (0, 0, 0), north),
             (window, (0, 0, 0), west),
-            (wood, (0, 0, 0), east),
+            (os.path.join(TOWN, "wall-wood-window-round.glb"), (0, 0, 0), east),
         ]
+        corners = [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5)]
         roof_path = roof
         roof_z = 1.0
-        roof_scale = 1.0
+        roof_scale = 1.12
     elif kind == "hall":
         walls = []
         for x in (-0.5, 0.5):
             walls.append((door if x < 0 else window, (x, -0.5, 0), south))
-            walls.append((wood, (x, 0.5, 0), north))
+            walls.append((window, (x, 0.5, 0), north))
         for y in (-0.5, 0.5):
             walls.append((window, (-0.5, y, 0), west))
             walls.append((wood, (0.5, y, 0), east))
+        corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
         roof_path = roof_high
         roof_z = 1.0
-        roof_scale = 1.85
+        roof_scale = 2.05
     elif kind == "brick":
         walls = []
         for z in (0.0, 1.0):
@@ -192,29 +215,35 @@ def build_house(kind):
             walls.append((stone, (0, 0, z), east))
         roof_path = roof
         roof_z = 2.0
-        roof_scale = 1.05
+        roof_scale = 1.12
     else:
-        tower = os.path.join(TOWN, "wall-block.glb")
         walls = []
         for z in (0.0, 1.0, 2.0):
-            walls.append((tower, (0, 0, z), south))
-            walls.append((tower, (0, 0, z), north))
-            walls.append((tower, (0, 0, z), west))
-            walls.append((tower, (0, 0, z), east))
+            face = stone_door if z == 0 else stone_window_tall
+            walls.append((face, (0, 0, z), south))
+            walls.append((stone_window_tall, (0, 0, z), north))
+            walls.append((stone, (0, 0, z), west))
+            walls.append((stone_window, (0, 0, z), east))
         roof_path = os.path.join(TOWN, "roof-high-point.glb")
         roof_z = 3.0
-        roof_scale = 1.0
+        roof_scale = 1.15
     for path, loc, rot in walls:
         if os.path.exists(path):
-            place(path, loc, rot)
+            place_oriented(path, loc, rot)
+    if kind in ("thatch", "cottage", "hall") and os.path.exists(pillar):
+        height = 1.0
+        for x, y in corners:
+            place_oriented(pillar, (x, y, 0), scale=height)
     if os.path.exists(roof_path):
-        place(roof_path, (0, 0, roof_z), scale=roof_scale)
+        place_oriented(roof_path, (0, 0, roof_z), scale=roof_scale)
     if kind in ("cottage", "hall", "brick") and os.path.exists(chimney):
-        place(chimney, (0.35, 0.2, roof_z + 0.35))
+        place_oriented(chimney, (0.28, 0.18, roof_z + 0.15), scale=0.85)
     if kind == "aether":
         banner = os.path.join(TOWN, "banner-green.glb")
         if os.path.exists(banner):
-            place(banner, (0, -0.62, 2.1))
+            place_oriented(banner, (0, -0.55, 1.7))
+        if os.path.exists(chimney):
+            place_oriented(chimney, (0.22, 0.16, roof_z + 0.2), scale=0.7)
     normalize(height={"thatch": 2.6, "cottage": 2.9, "hall": 3.6, "brick": 4.0, "aether": 4.6}[kind])
     export("house_" + kind)
 
@@ -350,4 +379,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--houses" in sys.argv:
+        for kind in ("thatch", "cottage", "hall", "brick", "aether"):
+            build_house(kind)
+    else:
+        main()

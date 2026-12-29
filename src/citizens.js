@@ -59,10 +59,14 @@ export function createCitizens({ scene, detail = true, art = null }) {
     for (let i = 0; i < CAP; i++) {
       const clone = cloneSkinned(artRoot);
       clone.visible = false;
+      clone.scale.setScalar(1.85);
       clone.traverse((obj) => {
         if (obj.isMesh) {
           obj.castShadow = true;
           obj.material = obj.material.clone();
+          obj.material.transparent = false;
+          obj.material.opacity = 1;
+          obj.material.depthWrite = true;
         }
       });
       scene.add(clone);
@@ -193,7 +197,7 @@ export function createCitizens({ scene, detail = true, art = null }) {
         node.traverse((obj) => {
           if (!obj.isMesh || !obj.material || !obj.material.color) return;
           const matName = (obj.material.name || '').toLowerCase();
-          if (matName === 'cloth' || matName === 'shirt' || (obj.material.userData && obj.material.userData.cloth)) {
+          if (matName === 'cloth' || matName === 'shirt' || matName === 'belt' || (obj.material.userData && obj.material.userData.cloth)) {
             obj.material.color.copy(tribe);
           }
         });

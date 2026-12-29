@@ -167,7 +167,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92, metalness: 0, color: 0xd9c7b4, emissive: 0x1a6a48, emissiveIntensity: 0.04, normalMap: art && art.textures ? art.textures.bark_normal || null : null });
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6d8474, roughness: 0.92, metalness: 0.04, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.85 });
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0xa89062, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0xc4ae82, roughness: 1, emissive: 0x1a6a62, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const plazaMat = new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.82, metalness: 0.05 });
   // Soft teal, emerald, and warm gold. Intensities follow `tod` in `update`.
   const glowCyan = new THREE.MeshStandardMaterial({ color: 0xdffaf4, emissive: 0x1a8f84, emissiveIntensity: 0.2, roughness: 0.38 });
@@ -207,6 +207,9 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const fill = new THREE.DirectionalLight(0x9ed4a8, 0.42);
   fill.position.set(-40, 30, -30);
   scene.add(fill);
+  const rim = new THREE.DirectionalLight(0xb9d7ff, 0.08);
+  rim.position.set(50, 28, -60);
+  scene.add(rim);
   const fog = new THREE.FogExp2(0x7ec8a4, 0.00055);
   scene.fog = fog;
   scene.background = new THREE.Color(0xb7dcc0);
@@ -261,19 +264,20 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const x = Math.cos(th) * r, z = Math.sin(th) * r;
         const y = groundHeight(x, z) - (i === RINGS ? 0.22 : 0);
         pos.push(x, y, z);
-        uv.push(x / 13, z / 13);
-        const v = 0.94 + 0.07 * Math.sin(x * 0.31 + z * 0.17) + 0.04 * Math.cos(z * 0.4 - x * 0.13);
+        uv.push(x / 7.2, z / 7.2);
+        const v = 0.96 + 0.10 * Math.sin(x * 0.31 + z * 0.17) + 0.07 * Math.cos(z * 0.4 - x * 0.13) + 0.05 * Math.sin(x * 0.09 - z * 0.11);
         const rimMix = sstep(0.82, 1.0, t);
         const bank = 1 - sstep(3.2, 18, distToRiver(x, z));
         const hx = groundHeight(x + 1.1, z) - groundHeight(x - 1.1, z);
         const hz = groundHeight(x, z + 1.1) - groundHeight(x, z - 1.1);
         const slope = Math.min(1, Math.hypot(hx, hz) * 0.55);
-        const moss = 0.08 * Math.sin(x * 0.17 + z * 0.13);
-        const photo = art && art.textures && art.textures.grass_albedo ? 0.72 : 1;
+        const moss = 0.12 * Math.sin(x * 0.17 + z * 0.13);
+        const dirt = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05);
+        const photo = art && art.textures && art.textures.grass_albedo ? 1.08 : 1;
         colr.push(
-          lerp(0.74, 0.52, rimMix) * lerp(1, 0.78, bank) * lerp(1, 0.72, slope) * v * photo,
-          lerp(0.98, 0.70, rimMix) * lerp(1, 1.02, bank) * lerp(1, 0.8, slope) * (v + moss) * photo,
-          lerp(0.78, 0.58, rimMix) * lerp(1, 0.88, bank) * lerp(1, 0.7, slope) * v * photo,
+          lerp(0.86, 0.62, rimMix) * lerp(1, 0.82, bank) * lerp(1, 0.78, slope) * v * photo * lerp(1, 1.08, dirt),
+          lerp(1.08, 0.82, rimMix) * lerp(1, 1.04, bank) * lerp(1, 0.84, slope) * (v + moss) * photo,
+          lerp(0.78, 0.60, rimMix) * lerp(1, 0.90, bank) * lerp(1, 0.74, slope) * v * photo,
         );
       }
     }
@@ -1015,13 +1019,13 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         stemMesh.getMatrixAt(i, dummy.matrix);
         dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
         dummy.position.y -= dummy.scale.y * 0.5;
-        dummy.scale.setScalar(1.35);
+        dummy.scale.setScalar(2.15);
         setParts(glowParts, i, dummy);
       }
       finishParts(glowParts, mi);
       for (const mesh of glowParts) {
-        mesh.material.emissive = new THREE.Color(0x3dcaa0);
-        mesh.material.emissiveIntensity = 0.12;
+        mesh.material.emissive = new THREE.Color(0x4ad4b4);
+        mesh.material.emissiveIntensity = 0.18;
       }
       glowArtParts.push(...glowParts);
     }
@@ -1487,26 +1491,30 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     moon.lookAt(st.camera.position);
     moonMat.opacity = night * 0.92;
     const sunI = sstep(-0.04, 0.22, elev) * (3.05 * (0.62 + 0.38 * sstep(0.0, 0.5, Math.max(0, elev))));
-    const moonI = night * 1.15;
+    const moonI = night * 2.05;
     sun.intensity = sunI + moonI;
     sun.color.copy(elev >= -0.02 ? cSun : MOON_COL);
       sun.position.copy(cSunDir).multiplyScalar(170).add(sun.target.position);
-    hemi.intensity = 0.58 + dayW * 0.38 + duskW * 0.12 + night * 0.34;
-    hemi.color.copy(cHor).lerp(col('#e7f6df'), 0.28);
-    hemi.groundColor.copy(col('#1a3d2c')).lerp(col('#102830'), night * 0.55 + duskW * 0.2);
-    fill.intensity = 0.16 + dayW * 0.2 + night * 0.22;
-    fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#6eb8b0'), night * 0.45);
+    hemi.intensity = 0.58 + dayW * 0.38 + duskW * 0.12 + night * 0.62;
+    hemi.color.copy(cHor).lerp(col('#e7f6df'), 0.28).lerp(col('#9ec4d8'), night * 0.35);
+    hemi.groundColor.copy(col('#1a3d2c')).lerp(col('#1a3a40'), night * 0.45 + duskW * 0.2);
+    fill.intensity = 0.16 + dayW * 0.2 + night * 0.38;
+    fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#7ec8c0'), night * 0.45);
+    rim.intensity = 0.06 + night * 0.95;
+    rim.position.copy(cSunDir).multiplyScalar(-140).add(sun.target.position);
     fog.color.copy(cHor).lerp(cTop, 0.14);
     scene.background.copy(fog.color);
-    fog.density = lerp(0.00045, 0.00062, dayW) + duskW * 0.00025 + night * 0.00035;
+    fog.density = lerp(0.00045, 0.00062, dayW) + duskW * 0.00025 + night * 0.00028;
+    if (renderer) renderer.toneMappingExposure = 1.05 + night * 0.16;
     // Bioluminescence eases in with the existing dusk and night weights. It only draws.
     const bio = clamp(Math.max(night, duskW * 0.5), 0, 1);
     settlementView.setNight(bio);
     const pulse = 0.9 + 0.1 * Math.sin(elapsed * 1.15);
-    glowCyan.emissiveIntensity = (0.08 + bio * 0.95) * pulse;
-    glowRose.emissiveIntensity = (0.07 + bio * 0.92) * pulse;
-    for (const mesh of glowArtParts) mesh.material.emissiveIntensity = (0.08 + bio * 1.05) * pulse;
-    glowGold.emissiveIntensity = 0.22 + bio * 1.15;
+    glowCyan.emissiveIntensity = (0.08 + bio * 2.15) * pulse;
+    glowRose.emissiveIntensity = (0.07 + bio * 2.05) * pulse;
+    for (const mesh of glowArtParts) mesh.material.emissiveIntensity = (0.12 + bio * 2.8) * pulse;
+    glowGold.emissiveIntensity = 0.22 + bio * 2.2;
+    pathMat.emissiveIntensity = bio * 0.32;
     altarCrystal.material.emissiveIntensity = 0.45 + bio * 1.25;
     bloomOrb.material.emissiveIntensity = 0.75 + bio * 0.65;
     canopyMat.emissiveIntensity = 0.04 + bio * 0.4;

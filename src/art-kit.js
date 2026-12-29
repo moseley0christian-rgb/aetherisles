@@ -46,12 +46,17 @@ export function dressMaterial(mat, textures) {
 
 export function instancedFromGltf(scene, gltf, cap, opts = {}) {
   if (!gltf || !gltf.scene) return [];
+  gltf.scene.updateMatrixWorld(true);
   const parts = [];
   for (const src of meshesOf(gltf.scene)) {
     const mat = src.material.clone();
     mat.name = src.material.name;
     dressMaterial(mat, opts.textures);
-    const mesh = new THREE.InstancedMesh(src.geometry, mat, cap);
+    // Instancing ignores node transforms. Bake them so a multi-piece house stays assembled.
+    const geometry = src.geometry.clone();
+    geometry.applyMatrix4(src.matrixWorld);
+    const mesh = new THREE.InstancedMesh(geometry, mat, cap);
+    mesh.name = src.name || src.material.name || '';
     mesh.castShadow = !!opts.cast;
     mesh.receiveShadow = !!opts.receive;
     mesh.frustumCulled = false;
