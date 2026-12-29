@@ -38,12 +38,26 @@ Instant edits, all clamped to the caps above:
 | First wake of a sky shrine | +10 | +10 | +0.85 |
 | Fourth shrine, once (`pilgrimDone`), on top of the wake row | — | +15 | +2.4 |
 
-The clock’s own progress, while the age is not Future:
+The clock’s own progress, while the age is not Future. Tuning lives in `data/ages.json`. At faith 56, food at least 16, and the sky closed, the current age’s `need` fills in `targetSecondsPerAge` (170 seconds, one in-game day). Faith, an open sky, and low food only scale that rate. God powers, offerings, and shrines still add the instant grants in the table above.
 
 ```
-rate = (0.0075 + (faith/100)·0.0065) · (1 + eraIndex·0.02) · (1 + (skyOpen ? 0.12 : 0)) · (food < 16 ? 0.5 : 1)
+nominal = need / targetSecondsPerAge
+faithMul = (faithBase + (faith/100)·faithGain) / (faithBase + (referenceFaith/100)·faithGain)
+rate = nominal · faithMul · (skyOpen ? skyOpenMultiplier : 1) · (food < foodLow ? foodLowMultiplier : 1)
 progress += rate · dt
 ```
+
+| Key | Value | Role |
+| --- | ---: | --- |
+| `targetSecondsPerAge` | 170 | Hands-off fill time for one age. Owner pace, 28 Dec 2026. |
+| `faithBase` | 0.0075 | Prototype faith floor. Copied, then scaled. |
+| `faithGain` | 0.0065 | Prototype faith slope. Copied, then scaled. |
+| `referenceFaith` | 56 | Faith the clock eases toward. At this faith the hands-off day holds. |
+| `skyOpenMultiplier` | 1.12 | Prototype sky-open speedup. |
+| `foodLow` | 16 | Prototype hunger line. |
+| `foodLowMultiplier` | 0.5 | Prototype hunger slowdown. |
+
+The prototype clock used the same faith, sky, and food factors, plus a weak `1 + eraIndex·0.02` term, and it did not scale by `need`. Later ages ask for more fill (`5.2` then up to `19.6`), so a quiet world spent several days in each age and needed about 143 minutes to reach Future. That is why sky isles and airships stayed hidden unless the player jumped ages. The `need` values themselves are unchanged.
 
 On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (powers, offerings, shrines) uses the same age-crossing loop on every age, including Future, so a large grant on Future still only fills to 24 and emits no further age.
 

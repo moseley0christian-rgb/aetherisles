@@ -1,0 +1,9 @@
+{
+  "targetSecondsPerAge": 170,
+  "faithBase": 0.0075,
+  "faithGain": 0.0065,
+  "referenceFaith": 56,
+  "skyOpenMultiplier": 1.12,
+  "foodLow": 16,
+  "foodLowMultiplier": 0.5
+}

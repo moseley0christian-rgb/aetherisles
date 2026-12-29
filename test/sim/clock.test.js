@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ERAS, FIXED_DT } from '../../sim/constants.js';
-import { applyProgress, stepClock } from '../../sim/clock.js';
+import { AGE_PACE, ERAS, FIXED_DT } from '../../sim/constants.js';
+import { applyProgress, progressRate, stepClock } from '../../sim/clock.js';
 import { createInitialState } from '../../sim/state.js';
 
 const pop = 18;
@@ -15,7 +15,7 @@ describe('clock', () => {
     const food = 68;
     const eraIndex = 0;
     const skyOpen = false;
-    const rate = (0.0075 + (faith / 100) * 0.0065) * (1 + eraIndex * 0.02) * (1 + (skyOpen ? 0.12 : 0)) * (food < 16 ? 0.5 : 1);
+    const rate = progressRate({ eraIndex, faith, food, skyOpen });
     const income = (pop * 0.044 + 0.55 + eraIndex * 0.11) * (1 + (skyOpen ? 0.06 : 0)) * 1;
     const consume = pop * 0.05;
     const { state } = stepClock(boot, dt, { population: pop, raining: false });
@@ -64,6 +64,7 @@ describe('clock', () => {
     const lowGain = lowNext.progress - 0.08;
     const fullGain = fullNext.progress - 0.08;
     assert.equal(lowGain * 2, fullGain);
+    assert.equal(AGE_PACE.foodLowMultiplier, 0.5);
 
     const dry = createInitialState();
     dry.phase = 'playing';
