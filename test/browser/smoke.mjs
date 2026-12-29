@@ -143,6 +143,7 @@ async function readPage(cdp) {
       faith: document.getElementById('stat-faith') ? document.getElementById('stat-faith').textContent : '',
       sky: document.getElementById('sky-text') ? document.getElementById('sky-text').textContent : '',
       chron: document.getElementById('chron-text') ? document.getElementById('chron-text').textContent : '',
+      chronLines: Array.from(document.querySelectorAll('#chron-list li .chron-line')).map((el) => el.textContent),
       card: document.getElementById('card-name') ? document.getElementById('card-name').textContent : '',
       status: document.getElementById('card-status') ? document.getElementById('card-status').textContent : '',
       cardShow: document.getElementById('card') ? document.getElementById('card').classList.contains('show') : false,
@@ -451,11 +452,11 @@ try {
     if (power === 'meteor') {
       const impacted = await until(
         cdp,
-        (p) => /A star falls/.test(p.chron),
+        (p) => /A star falls/.test(p.chron) || (p.chronLines || []).some((line) => /A star falls/.test(line)),
         'meteor impact did not reach the chronicle',
         8000,
       );
-      if (impacted) console.log('meteor impact', impacted.chron);
+      if (impacted) console.log('meteor impact', (impacted.chronLines || []).find((line) => /A star falls/.test(line)) || impacted.chron);
     }
   }
 
@@ -578,11 +579,11 @@ try {
     canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0 }));
   })()`);
   await frames(cdp, 4);
-  const nightSky = await evaluate(cdp, `({ tod: window.AuraSlice.values.tod(), clock: window.AuraSlice.values.clock(), night: window.AuraSlice.values.night(), chron: document.getElementById('chron-text').textContent })`);
+  const nightSky = await evaluate(cdp, `({ tod: window.AuraSlice.values.tod(), clock: window.AuraSlice.values.clock(), night: window.AuraSlice.values.night(), chron: document.getElementById('chron-text').textContent, chronLines: Array.from(document.querySelectorAll('#chron-list li .chron-line')).map((el) => el.textContent) })`);
   if (!(nightSky.tod > 0.88 && nightSky.tod < 0.96)) fail('Shift Sky did not move tod into night — ' + JSON.stringify(nightSky));
   if (!/Night/.test(nightSky.clock)) fail('Shift Sky clock was ' + nightSky.clock);
   if (!(nightSky.night > 0.65)) fail('Shift Sky night weight was ' + nightSky.night);
-  if (!/heavens shift/.test(nightSky.chron)) fail('Shift Sky chronicle was ' + nightSky.chron);
+  if (!/heavens shift/.test(nightSky.chron) && !(nightSky.chronLines || []).some((line) => /heavens shift/.test(line))) fail('Shift Sky chronicle was ' + nightSky.chron);
   else console.log('shift sky', nightSky.clock, 'night', nightSky.night.toFixed(2), 'tod', nightSky.tod.toFixed(3));
   await evaluate(cdp, `window.AuraSlice.actions.setTod(0.4)`);
   await frames(cdp, 3);
