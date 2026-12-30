@@ -73,7 +73,7 @@ At boot, `attachPersonas` runs after tribes are bound. Same-tribe adults are pai
 
 ## The day
 
-The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (Deep Night through Night) are a different labeling of the same `tod` in `src/main.js`, and they are not rules.
+The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (Deep Night through Night) are a different labeling of the same `tod` in `src/main.js`, and they are not rules. The hour thresholds, wait ranges, speed scale, and sleep copy live in `data/routines.json` and load through `sim/routines.js`. The values in that file are the prototype's, moved out of `sim/citizens.js`; changing one is a pace change and is `[OWNER DECISION]`.
 
 | Hour | Phase | Wait once they arrive |
 | --- | --- | --- |

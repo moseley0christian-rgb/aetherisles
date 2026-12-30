@@ -3,6 +3,7 @@ import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
 import { clamp } from './math.js';
 import { prepareCitizen, remember } from './persona.js';
 import { rngNext } from './rng.js';
+import { copyForPhase, phaseForTod, speedScaleForPhase, waitForPhase } from './routines.js';
 import {
   BODY_COLOR_COUNT,
   CLOAK_COLOR_COUNT,
@@ -263,9 +264,10 @@ function pickTarget(state, rng, c, phase) {
   if (phase === 'sleep') {
     c.tx = c.home.x;
     c.tz = c.home.z;
+    const rest = copyForPhase('sleep');
     c.routine = 'sleep';
-    c.going = 'Going home to rest';
-    c.at = 'Resting under the lanterns';
+    c.going = rest.go;
+    c.at = rest.at;
     c.status = c.going;
     c.wait = 0;
     return;
@@ -362,7 +364,7 @@ function updateAI(state, rng, c, dt, phase) {
   const dist = Math.hypot(dx, dz);
   const obstacles = movementObstacles(state);
   if (dist > 0.42) {
-    const sp = c.speed * (phase === 'sleep' ? 0.8 : 1) * bonus;
+    const sp = c.speed * speedScaleForPhase(phase) * bonus;
     const step = Math.min(dist, sp * dt);
     let nx = c.x + (dx / dist) * step;
     let nz = c.z + (dz / dist) * step;
@@ -376,7 +378,7 @@ function updateAI(state, rng, c, dt, phase) {
     c.wait = 0;
   } else {
     c.status = c.at;
-    if (c.wait <= 0) c.wait = phase === 'sleep' ? 16 + rngNext(rng) * 13 : phase === 'leisure' ? 7 + rngNext(rng) * 8 : 6 + rngNext(rng) * 7;
+    if (c.wait <= 0) c.wait = waitForPhase(phase, rngNext(rng));
     c.wait -= dt;
     if (c.wait <= 0) pickTarget(state, rng, c, phase);
   }
@@ -578,9 +580,7 @@ export function sampleSkyHeights(state) {
  */
 export function stepCitizens(state, dt, events) {
   const rng = { s: state.citizenRng | 0 };
-  const hour = state.tod * 24;
-  const sleeping = hour < 6.0 || hour > 20.8;
-  const phase = sleeping ? 'sleep' : (hour >= 17.2 ? 'leisure' : 'work');
+  const phase = phaseForTod(state.tod);
   for (const c of state.citizens) {
     if (c.state === 'ai') updateAI(state, rng, c, dt, phase);
   }
