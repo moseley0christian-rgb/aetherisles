@@ -1,0 +1,20 @@
+{
+  "_comment": "Citizen persona tables. Traits, needs, and recent memory are a framework for later systems. No rule reads them for balance yet.",
+  "_ownerDecision": "[OWNER DECISION] traitsPerCitizen, needStart, needMin, needMax, and memoryLimit are placeholders until the owner sets them.",
+  "traitsPerCitizen": 2,
+  "traits": [
+    { "id": "steady", "label": "Steady" },
+    { "id": "curious", "label": "Curious" },
+    { "id": "kind", "label": "Kind" },
+    { "id": "bold", "label": "Bold" },
+    { "id": "careful", "label": "Careful" },
+    { "id": "devout", "label": "Devout" },
+    { "id": "crafty", "label": "Crafty" },
+    { "id": "restless", "label": "Restless" }
+  ],
+  "needs": ["food", "shelter", "safety"],
+  "needStart": { "food": 50, "shelter": 50, "safety": 50 },
+  "needMin": 0,
+  "needMax": 100,
+  "memoryLimit": 8
+}

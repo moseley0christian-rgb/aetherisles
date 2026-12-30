@@ -1,6 +1,7 @@
 import { ERAS } from './constants.js';
 import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
 import { clamp } from './math.js';
+import { prepareCitizen, remember } from './persona.js';
 import { rngNext } from './rng.js';
 import {
   BODY_COLOR_COUNT,
@@ -131,6 +132,7 @@ export function makeCitizen(state, rng, opts = {}) {
     home: { x: hr.x, z: hr.z },
     age: (rngNext(rng) * 30 + 16) | 0,
   };
+  prepareCitizen(state, c);
   state.citizens.push(c);
   return c;
 }
@@ -518,6 +520,8 @@ export function talk(state, c) {
   if (!best) return null;
   best.mood = clamp(best.mood + 15, 5, 100);
   c.mood = clamp(c.mood + 8, 5, 100);
+  remember(c, { kind: 'talk', day: state.day, elapsed: state.elapsed, withId: best.id, text: c.name + ' talked with ' + best.name });
+  remember(best, { kind: 'talk', day: state.day, elapsed: state.elapsed, withId: c.id, text: best.name + ' talked with ' + c.name });
   return best;
 }
 
@@ -595,6 +599,7 @@ export function stepCitizens(state, dt, events) {
     c.role = pickRole(state.citizens.length, state.eraIndex);
     c.status = 'A new life awakens';
     c.routine = '';
+    remember(c, { kind: 'birth', day: state.day, elapsed: state.elapsed, text: c.name + ' was born' });
     state.spawnTimer = 5.0 + rngNext(rng) * 3.5;
     events.push({
       type: 'birth',

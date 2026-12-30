@@ -8,6 +8,7 @@ import disasterTable from '../data/disasters.json' with { type: 'json' };
 import { CITIZEN_CAP } from './citizens.js';
 import { createLayout } from './layout.js';
 import { clamp } from './math.js';
+import { attachPersonas, linkFamily } from './persona.js';
 import { rngNext } from './rng.js';
 import { nearestRiverSample } from './river.js';
 import { inRiverChannel, squadAim } from './routes.js';
@@ -224,6 +225,7 @@ export function attachSocieties(state, seed) {
   state.quakeShake = 0;
   state.bootPopulation = state.citizens.length;
   for (const c of state.citizens) bindCitizen(state, c);
+  attachPersonas(state);
   syncPopulations(state);
 }
 
@@ -951,7 +953,11 @@ function stepSquads(state, dt, events) {
  */
 export function stepCivs(state, dt, events) {
   if (state.phase !== 'playing') return;
-  for (const c of state.citizens) if (!c.civId) bindCitizen(state, c);
+  for (const c of state.citizens) {
+    if (c.civId) continue;
+    bindCitizen(state, c);
+    linkFamily(state, c);
+  }
   for (const rel of state.relations) {
     if (rel.warCool > 0) rel.warCool = Math.max(0, rel.warCool - dt);
     if (rel.raidCool > 0) rel.raidCool = Math.max(0, rel.raidCool - dt);
