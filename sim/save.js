@@ -31,6 +31,7 @@ const FINITE_KEYS = [
   'skyShrineCount',
   'spawnTimer',
   'nextCitizenId',
+  'nextHistorySeq',
   'citizenRng',
   'selectedId',
   'possessedId',
@@ -55,8 +56,10 @@ const ARRAY_KEYS = [
   'citizens',
   'blooms',
   'pendingMeteors',
+  'history',
   'civs',
   'relations',
+  'institutions',
   'structures',
   'squads',
   'disasters',
@@ -102,11 +105,6 @@ export function validateSaveState(state) {
   for (const name of POWER_LIST) {
     const cd = row.cooldowns[name];
     if (typeof cd !== 'number' || !Number.isFinite(cd)) return 'cooldowns.' + name + ' must be a finite number';
-  }
-  // Fields added by later state layers are checked when a save carries them.
-  if ('history' in row && !Array.isArray(row.history)) return 'history must be an array';
-  if ('nextHistorySeq' in row && (typeof row.nextHistorySeq !== 'number' || !Number.isFinite(row.nextHistorySeq))) {
-    return 'nextHistorySeq must be a finite number';
   }
   return null;
 }
