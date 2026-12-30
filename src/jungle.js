@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
-import { RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { distToRiver, riverHalfW } from '../sim/river.js';
+import { VISUAL_RIVER, visualRiverFrame } from './visual-river.js';
 import { groundHeight, radiusAt } from '../sim/terrain.js';
 import { cloneModel, finishParts, instancedFromGltf, setParts } from './art-kit.js';
 
@@ -99,15 +100,15 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
 
   const reedMesh = addInstanced(new THREE.ConeGeometry(0.22, 1, 5), reedMat, reedN);
   let ri = 0;
-  for (let i = 3; i < RIVER_LINE.length - 3 && ri < reedN; i += phone ? 2 : 1) {
-    const frame = riverFrame(i);
+  for (let i = 3; i < VISUAL_RIVER.length - 3 && ri < reedN; i += phone ? 2 : 1) {
+    const frame = visualRiverFrame(i);
     const hw = riverHalfW(i);
     for (const side of [-1, 1]) {
       if (ri >= reedN) break;
       const along = (rng() - 0.5) * 1.4;
       const off = hw + 1.05 + rng() * 2.15;
-      const x = RIVER_LINE[i].x + frame.nx * off * side + frame.tx * along;
-      const z = RIVER_LINE[i].z + frame.nz * off * side + frame.tz * along;
+      const x = VISUAL_RIVER[i].x + frame.nx * off * side + frame.tx * along;
+      const z = VISUAL_RIVER[i].z + frame.nz * off * side + frame.tz * along;
       if (!onIsle(x, z, 2.1) || distToRiver(x, z) < 1.65 || deny(x, z)) continue;
       const s = 0.75 + rng() * 1.25;
       setInst(reedMesh, ri, x, groundHeight(x, z) + s * 0.46, z, s * (0.32 + rng() * 0.22), s, s * (0.28 + rng() * 0.2), rng() * TAU, (rng() - 0.5) * 0.22, (rng() - 0.5) * 0.16);
@@ -139,12 +140,12 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     let x;
     let z;
     if (bank) {
-      const i = 4 + ((rng() * (RIVER_LINE.length - 8)) | 0);
-      const frame = riverFrame(i);
+      const i = 4 + ((rng() * (VISUAL_RIVER.length - 8)) | 0);
+      const frame = visualRiverFrame(i);
       const side = rng() < 0.5 ? -1 : 1;
       const off = riverHalfW(i) + 2.2 + rng() * 3.4;
-      x = RIVER_LINE[i].x + frame.nx * off * side;
-      z = RIVER_LINE[i].z + frame.nz * off * side;
+      x = VISUAL_RIVER[i].x + frame.nx * off * side;
+      z = VISUAL_RIVER[i].z + frame.nz * off * side;
     } else {
       const a = rng() * TAU;
       const r = 12 + Math.sqrt(rng()) * 74;
@@ -165,12 +166,12 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
   let mossTries = 0;
   while (mi < mossN && mossTries < 900) {
     mossTries++;
-    const i = 4 + ((rng() * (RIVER_LINE.length - 8)) | 0);
-    const frame = riverFrame(i);
+    const i = 4 + ((rng() * (VISUAL_RIVER.length - 8)) | 0);
+    const frame = visualRiverFrame(i);
     const side = rng() < 0.5 ? -1 : 1;
     const off = riverHalfW(i) + 1.6 + rng() * 5.5;
-    const x = RIVER_LINE[i].x + frame.nx * off * side;
-    const z = RIVER_LINE[i].z + frame.nz * off * side;
+    const x = VISUAL_RIVER[i].x + frame.nx * off * side;
+    const z = VISUAL_RIVER[i].z + frame.nz * off * side;
     if (!onIsle(x, z, 2.2) || deny(x, z)) continue;
     const s = 0.28 + rng() * 0.55;
     setInst(mossMesh, mi, x, groundHeight(x, z) + s * 0.28, z, s * (0.9 + rng() * 0.4), s * (0.45 + rng() * 0.3), s * (0.85 + rng() * 0.4), rng() * TAU, rng() * 0.4, rng() * 0.4);
@@ -249,13 +250,13 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
 
   const pipMesh = addInstanced(new THREE.SphereGeometry(0.16, 6, 5), pipMat, pipN);
   let pi = 0;
-  for (let i = 5; i < RIVER_LINE.length - 5 && pi < pipN; i += phone ? 3 : 2) {
-    const frame = riverFrame(i);
+  for (let i = 5; i < VISUAL_RIVER.length - 5 && pi < pipN; i += phone ? 3 : 2) {
+    const frame = visualRiverFrame(i);
     for (const side of [-1, 1]) {
       if (pi >= pipN) break;
       const off = riverHalfW(i) + 0.35 + rng() * 0.85;
-      const x = RIVER_LINE[i].x + frame.nx * off * side;
-      const z = RIVER_LINE[i].z + frame.nz * off * side;
+      const x = VISUAL_RIVER[i].x + frame.nx * off * side;
+      const z = VISUAL_RIVER[i].z + frame.nz * off * side;
       if (!onIsle(x, z, 1.8) || deny(x, z)) continue;
       const s = 0.7 + rng() * 0.8;
       setInst(pipMesh, pi, x, groundHeight(x, z) + 0.12, z, s, s * 0.45, s);
@@ -266,14 +267,14 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
   finish(pipMesh);
 
   {
-    const line = RIVER_LINE;
+    const line = VISUAL_RIVER;
     const n = line.length;
     const pos = [];
     const uv = [];
     const idx = [];
     const across = 3;
     for (let i = 0; i < n; i++) {
-      const frame = riverFrame(i);
+      const frame = visualRiverFrame(i);
       const hw = riverHalfW(i) + 1.35;
       for (let k = 0; k < across; k++) {
         const u = k / (across - 1);
@@ -405,9 +406,9 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
 
   const hazeMesh = addInstanced(new THREE.PlaneGeometry(1, 1), hazeMat, hazeN);
   let hi = 0;
-  const step = Math.max(8, Math.floor((RIVER_LINE.length - 8) / hazeN));
-  for (let i = 6; i < RIVER_LINE.length - 6 && hi < hazeN; i += step) {
-    const p = RIVER_LINE[i];
+  const step = Math.max(8, Math.floor((VISUAL_RIVER.length - 8) / hazeN));
+  for (let i = 6; i < VISUAL_RIVER.length - 6 && hi < hazeN; i += step) {
+    const p = VISUAL_RIVER[i];
     const s = phone ? 16 : 20;
     setInst(hazeMesh, hi, p.x, groundHeight(p.x, p.z) + 2.4, p.z, s, s * 0.72, 1, 0, -Math.PI / 2, 0);
     hi++;
@@ -461,12 +462,12 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     const lilyN = Math.round((phone ? 18 : 32) * dens);
     const parts = instancedFromGltf(scene, art.models.lily, lilyN, { receive: true, textures: art.textures });
     let placed = 0;
-    for (let i = 6; i < RIVER_LINE.length - 6 && placed < lilyN; i += 3) {
-      const frame = riverFrame(i);
+    for (let i = 6; i < VISUAL_RIVER.length - 6 && placed < lilyN; i += 3) {
+      const frame = visualRiverFrame(i);
       const side = placed % 2 === 0 ? -1 : 1;
       const off = riverHalfW(i) * 0.45;
-      const x = RIVER_LINE[i].x + frame.nx * off * side;
-      const z = RIVER_LINE[i].z + frame.nz * off * side;
+      const x = VISUAL_RIVER[i].x + frame.nx * off * side;
+      const z = VISUAL_RIVER[i].z + frame.nz * off * side;
       dummy.position.set(x, groundHeight(x, z) + 0.16, z);
       dummy.rotation.set(0, rng() * TAU, 0);
       dummy.scale.setScalar(2.4);

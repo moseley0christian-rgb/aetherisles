@@ -9,7 +9,8 @@ import { distToRoad, nearBridge } from '../sim/routes.js';
 import { createSettlementView } from './settlement-view.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
-import { RIVER_LINE, distToRiver, nearestRiverSample, riverFrame, riverHalfW } from '../sim/river.js';
+import { distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { VISUAL_RIVER, nearestVisualRiver, riverCut } from './visual-river.js';
 import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
 import { createJungle } from './jungle.js';
@@ -119,7 +120,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const lowerY = -48;
   const PLAZA_H = rawHeight(plaza.x, plaza.z);
   const TREE_H = rawHeight(treePos.x, treePos.z);
-  const riverLine = RIVER_LINE;
+  const riverLine = VISUAL_RIVER;
   const layout = createLayout();
   const bridges = layout.bridges;
   const roads = layout.roads;
@@ -251,9 +252,47 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const moon = new THREE.Mesh(new THREE.CircleGeometry(7, 28), moonMat);
   moon.renderOrder = -9; moon.frustumCulled = false;
   scene.add(moon);
+  const TERRAIN_SEG = 128, TERRAIN_RINGS = 32;
+  function terrainVertexY(i, s) {
+    const t = i / TERRAIN_RINGS;
+    const th = (s / TERRAIN_SEG) * TAU;
+    const r = radiusAt(th) * t;
+    const x = Math.cos(th) * r, z = Math.sin(th) * r;
+    let y = groundHeight(x, z) - (i === TERRAIN_RINGS ? 0.22 : 0);
+    const river = nearestVisualRiver(x, z);
+    y -= riverCut(river.dist, river.halfW);
+    return { x, y, z };
+  }
+  function terrainMeshY(x, z) {
+    const r = Math.hypot(x, z);
+    let th = Math.atan2(z, x);
+    if (th < 0) th += TAU;
+    const R = radiusAt(th);
+    const t = Math.min(1, r / Math.max(R, 1e-6));
+    const fi = t * TERRAIN_RINGS;
+    const fs = (th / TAU) * TERRAIN_SEG;
+    const i0 = Math.min(TERRAIN_RINGS - 1, Math.floor(fi));
+    const s0 = Math.floor(fs) % TERRAIN_SEG;
+    const s1 = (s0 + 1) % TERRAIN_SEG;
+    const a = terrainVertexY(i0, s0), b = terrainVertexY(i0, s1), c = terrainVertexY(i0 + 1, s0), d = terrainVertexY(i0 + 1, s1);
+    const hit = (p, q, s) => {
+      const v0x = q.x - p.x, v0z = q.z - p.z;
+      const v1x = s.x - p.x, v1z = s.z - p.z;
+      const v2x = x - p.x, v2z = z - p.z;
+      const den = v0x * v1z - v1x * v0z;
+      if (Math.abs(den) < 1e-8) return null;
+      const v = (v2x * v1z - v1x * v2z) / den;
+      const w = (v0x * v2z - v2x * v0z) / den;
+      const u = 1 - v - w;
+      if (u < -0.03 || v < -0.03 || w < -0.03) return null;
+      return u * p.y + v * q.y + w * s.y;
+    };
+    const y = hit(a, b, c);
+    return y == null ? (hit(b, d, c) ?? groundHeight(x, z)) : y;
+  }
   // ---------------------------------------------------------------- terrain
   {
-    const SEG = 128, RINGS = 32;
+    const SEG = TERRAIN_SEG, RINGS = TERRAIN_RINGS;
     const pos = [], colr = [], uv = [], idx = [];
     for (let i = 0; i <= RINGS; i++) {
       const t = i / RINGS;
@@ -263,12 +302,8 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const r = R * t;
         const x = Math.cos(th) * r, z = Math.sin(th) * r;
         let y = groundHeight(x, z) - (i === RINGS ? 0.22 : 0);
-        const river = nearestRiverSample(x, z);
-        const bankReach = river.halfW + 3.6;
-        if (river.dist < bankReach) {
-          const t = river.dist / bankReach;
-          y -= (1 - t) * (1 - t) * 0.62;
-        }
+        const river = nearestVisualRiver(x, z);
+        y -= riverCut(river.dist, river.halfW);
         pos.push(x, y, z);
         uv.push(x / 7.2, z / 7.2);
         const v = 0.96 + 0.10 * Math.sin(x * 0.31 + z * 0.17) + 0.07 * Math.cos(z * 0.4 - x * 0.13) + 0.05 * Math.sin(x * 0.09 - z * 0.11);
@@ -366,23 +401,33 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     scene.add(lpts);
   }
   // ---------------------------------------------------------------- rivers, waterfall, roads, plaza
-  function makeRibbon(line, halfW, yOff, material, uAcross = 1, vScale = 0.12, crown = 0) {
+  function makeRibbon(line, halfW, yOff, material, uAcross = 1, vScale = 0.12, crown = 0, flat = 0) {
     const n = line.length;
     const pos = [], uv = [], idx = [];
-    const across = uAcross > 1 ? 7 : 3;
+    const across = 7;
     for (let i = 0; i < n; i++) {
       const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)];
       let tx = b.x - a.x, tz = b.z - a.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
       const nx = -tz, nz = tx;
       const hw = typeof halfW === 'function' ? halfW(i) : halfW;
+      let level = 0;
+      if (flat > 0) {
+        let top = -1e9;
+        for (let k = 0; k < across; k++) {
+          const u = k / (across - 1);
+          const off = (u - 0.5) * 2 * hw * 0.55;
+          top = Math.max(top, terrainMeshY(line[i].x + nx * off, line[i].z + nz * off));
+        }
+        level = top + flat;
+      }
       for (let k = 0; k < across; k++) {
         const u = k / (across - 1);
         const off = (u - 0.5) * 2 * hw;
         const x = line[i].x + nx * off, z = line[i].z + nz * off;
-        const river = nearestRiverSample(x, z);
-        const bank = river.halfW + 3.6;
-        const cut = river.dist < bank ? (1 - river.dist / bank) * (1 - river.dist / bank) * 0.62 : 0;
-        pos.push(x, groundHeight(x, z) - cut + yOff + crown * Math.sin(u * Math.PI), z);
+        const y = flat > 0
+          ? level + crown * Math.sin(u * Math.PI)
+          : groundHeight(x, z) - riverCut(nearestVisualRiver(x, z).dist, nearestVisualRiver(x, z).halfW) + yOff + crown * Math.sin(u * Math.PI);
+        pos.push(x, y, z);
         uv.push(u * uAcross, (i * 0.55) * vScale);
       }
     }
@@ -397,38 +442,39 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     const m = new THREE.Mesh(g, material); m.receiveShadow = false;
     scene.add(m); return m;
   }
-  makeRibbon(riverLine, (i) => riverHalfW(i) + 0.85, 0.045, new THREE.MeshStandardMaterial({ color: 0x143f47, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  makeRibbon(riverLine, (i) => riverHalfW(i) * 1.22 + 0.35, 0, new THREE.MeshStandardMaterial({ color: 0x1a7f74, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1, 0.12, 0, 0.045);
   const waterMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false,
-    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#08383c') }, uShallow: { value: new THREE.Color('#3aa890') }, uGlow: { value: new THREE.Color('#d7fff4') }, uNrm: { value: (() => { if (art && art.textures && art.textures.water_normal) return art.textures.water_normal; const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() } },
+    transparent: false, depthWrite: true, fog: false,
+    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#0e7d74') }, uShallow: { value: new THREE.Color('#3dbeae') }, uGlow: { value: new THREE.Color('#d7fff4') }, uNrm: { value: (() => { if (art && art.textures && art.textures.water_normal) return art.textures.water_normal; const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() } },
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     vertexShader: `varying vec2 vUv; varying vec3 vWorld; void main(){ vUv = uv; vec4 world = modelMatrix * vec4(position, 1.0); vWorld = world.xyz; gl_Position = projectionMatrix * viewMatrix * world; }`,
     fragmentShader: `
       varying vec2 vUv; varying vec3 vWorld; uniform float uTime; uniform float uNight; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uGlow; uniform sampler2D uNrm;
       void main(){
         float across = abs(vUv.x - 0.5) * 2.0;
-        float deep = 1.0 - smoothstep(0.0, 0.72, across);
+        float deep = 1.0 - smoothstep(0.08, 0.78, across);
         vec2 flowA = vUv * vec2(3.2, 14.0) + vec2(uTime * 0.025, -uTime * 0.11);
         vec2 flowB = vUv * vec2(5.0, 9.0) + vec2(-uTime * 0.04, -uTime * 0.07);
         vec3 n1 = texture2D(uNrm, flowA).xyz * 2.0 - 1.0;
         vec3 n2 = texture2D(uNrm, flowB).xyz * 2.0 - 1.0;
         vec3 nrm = normalize(vec3(n1.xy + n2.xy, 1.0));
         vec3 c = mix(uShallow, uDeep, deep);
-        c = mix(c, vec3(0.62, 0.88, 0.76), (1.0 - deep) * 0.42);
-        float spec = pow(max(0.0, nrm.x * 0.35 + nrm.y * 0.2 + 0.55), 22.0);
-        c += vec3(0.78, 0.92, 0.96) * spec * 0.62;
-        c += vec3(0.12, 0.28, 0.3) * nrm.x;
-        float foamLine = smoothstep(0.62, 1.0, across);
-        float foamWave = 0.58 + 0.42 * sin(vUv.y * 22.0 - uTime * 1.8 + nrm.x * 2.0);
-        c = mix(c, vec3(0.92, 0.98, 0.95), foamLine * foamWave * 0.88);
-        c *= 0.82 + deep * 0.18;
-        c += uGlow * deep * uNight * 0.12;
-        float alpha = mix(0.78, 0.94, deep);
-        gl_FragColor = vec4(c, alpha);
+        c = mix(c, vec3(0.42, 0.78, 0.70), (1.0 - deep) * 0.5);
+        float flowBand = 0.5 + 0.5 * sin(vUv.y * 22.0 - uTime * 2.6 + nrm.y * 4.0);
+        c *= 0.90 + flowBand * 0.16;
+        float spec = pow(max(0.0, nrm.x * 0.35 + nrm.y * 0.2 + 0.55), 24.0);
+        c += vec3(0.55, 0.78, 0.76) * spec * 0.10;
+        float foamLine = smoothstep(0.80, 1.0, across);
+        float foamWave = 0.40 + 0.60 * sin(vUv.y * 14.0 - uTime * 1.6 + nrm.x);
+        c = mix(c, vec3(0.62, 0.86, 0.80), foamLine * foamWave * 0.55);
+        c *= mix(1.0, 0.86, uNight);
+        c += uGlow * deep * uNight * 0.16;
+        gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const riverMesh = makeRibbon(riverLine, riverHalfW, 0.08, waterMat, 2, 0.12, 0.02);
+  const riverMesh = makeRibbon(riverLine, (i) => riverHalfW(i) * 1.22, 0, waterMat, 1, 0.12, 0.02, 0.09);
   riverMesh.renderOrder = 2;
   const wfMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
@@ -1459,9 +1505,9 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     const cc = [new THREE.Color(1, 1, 1), new THREE.Color(1, 0.96, 0.9), new THREE.Color(0.88, 0.95, 1)];
       for (let i = 0; i < 60; i++) {
         const lower = i >= 34;
-        const a = rng() * TAU, r = lower ? 128 + rng() * 180 : 140 + rng() * 160;
-        const y = lower ? -36 - rng() * 8 : 34 + rng() * 36;
-        const s = lower ? 18 + rng() * 20 : 8 + rng() * 11;
+        const a = rng() * TAU, r = lower ? 300 + rng() * 140 : 280 + rng() * 120;
+        const y = lower ? -62 - rng() * 10 : 78 + rng() * 22;
+        const s = lower ? 8 + rng() * 8 : 5 + rng() * 5;
       setInst(cloudMesh, i, Math.cos(a) * r, y, Math.sin(a) * r, s, s * 0.28, s * 0.72, rng() * TAU, 0, 0.06 * (rng() - 0.5));
       cloudMesh.setColorAt(i, cc[i % 3]);
     }

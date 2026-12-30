@@ -117,28 +117,7 @@ export function createSettlementView({ scene, art = null }) {
 
   const accent = meshOf(scene, new THREE.BoxGeometry(0.16, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }));
 
-    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xffffff, roughness: 0.96, vertexColors: true, transparent: true, depthWrite: false, emissive: 0x1c7a70, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  roadMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'varying vec2 vTrailUv;\n' + shader.vertexShader;
-    if (shader.vertexShader.includes('#include <uv_vertex>')) {
-      shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
-        #include <uv_vertex>
-        vTrailUv = uv;
-      `);
-    } else {
-      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
-        #include <begin_vertex>
-        vTrailUv = uv;
-      `);
-    }
-    shader.fragmentShader = 'varying vec2 vTrailUv;\n' + shader.fragmentShader;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `
-      float trailEdge = abs(vTrailUv.x - 0.5) * 2.0;
-      gl_FragColor.a *= 1.0 - smoothstep(0.34, 1.0, trailEdge);
-      #include <dithering_fragment>
-    `);
-  };
-  roadMat.customProgramCacheKey = () => 'aether-trail-fade';
+    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xffffff, roughness: 0.96, vertexColors: true, emissive: 0x1c7a70, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.84 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x6d4a32, roughness: 0.8 });
   const roadGroup = new THREE.Group();
@@ -183,39 +162,111 @@ export function createSettlementView({ scene, art = null }) {
     mesh.setColorAt(i, tint);
   }
 
-  function chaikin(points) {
-    if (points.length < 3) return points.map((p) => ({ x: p.x, z: p.z }));
-    const out = [{ x: points[0].x, z: points[0].z }];
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      out.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 });
-      out.push({ x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
+  function catmull(points, samples) {
+    if (points.length < 2) return points.map((p) => ({ x: p.x, z: p.z }));
+    const pts = [points[0], ...points, points[points.length - 1]];
+    const out = [];
+    for (let i = 1; i < pts.length - 2; i++) {
+      const p0 = pts[i - 1];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[i + 2];
+      for (let s = 0; s < samples; s++) {
+        const t = s / samples;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        out.push({
+          x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+          z: 0.5 * ((2 * p1.z) + (-p0.z + p2.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3),
+        });
+      }
     }
     out.push({ x: points[points.length - 1].x, z: points[points.length - 1].z });
     return out;
   }
 
-  function organic(points, seed) {
-    let line = points.map((p) => ({ x: p.x, z: p.z }));
-    line = chaikin(chaikin(line));
-    for (let i = 1; i < line.length - 1; i++) {
-      const a = line[i - 1];
-      const b = line[i + 1];
+  function pinned(p, bridges) {
+    if (Math.hypot(p.x - PLAZA.x, p.z - PLAZA.z) < 11) return true;
+    for (const bridge of bridges || []) {
+      if (Math.hypot(p.x - bridge.x, p.z - bridge.z) < (bridge.span || 8) * 0.62) return true;
+    }
+    return false;
+  }
+
+  function resample(points, step) {
+    if (points.length < 2) return points.map((p) => ({ x: p.x, z: p.z }));
+    const out = [{ x: points[0].x, z: points[0].z }];
+    let carry = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const ax = points[i].x;
+      const az = points[i].z;
+      const bx = points[i + 1].x;
+      const bz = points[i + 1].z;
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-5) continue;
+      let d = step - carry;
+      while (d < len) {
+        const t = d / len;
+        out.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t });
+        d += step;
+      }
+      carry = len - (d - step);
+    }
+    const last = points[points.length - 1];
+    const tail = out[out.length - 1];
+    if (Math.hypot(tail.x - last.x, tail.z - last.z) > 0.05) out.push({ x: last.x, z: last.z });
+    return out;
+  }
+
+  function organic(points, seed, bridges) {
+    if (points.length < 2) return [];
+    const controls = [];
+    let walked = 0;
+    controls.push({ x: points[0].x, z: points[0].z, pin: true });
+    for (let i = 1; i < points.length; i++) {
+      walked += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+      if (walked >= 6.5 || i === points.length - 1 || pinned(points[i], bridges)) {
+        controls.push({ x: points[i].x, z: points[i].z, pin: pinned(points[i], bridges) || i === points.length - 1 });
+        walked = 0;
+      }
+    }
+    for (let i = 1; i < controls.length - 1; i++) {
+      if (controls[i].pin) continue;
+      const a = controls[i - 1];
+      const b = controls[i + 1];
       let tx = b.x - a.x;
       let tz = b.z - a.z;
       const len = Math.hypot(tx, tz) || 1;
       const nx = -tz / len;
       const nz = tx / len;
-      const wobble = Math.sin(i * 0.42 + seed) * 1.35 + Math.sin(i * 0.17 + seed * 1.7) * 0.7;
-      line[i].x += nx * wobble;
-      line[i].z += nz * wobble;
+      const along = i / (controls.length - 1);
+      const fade = Math.sin(along * Math.PI);
+      const amp = (4.8 + (seed % 3) * 0.55) * fade;
+      const wobble = Math.sin(i * 1.15 + seed * 0.9) * amp + Math.sin(i * 0.47 + seed * 1.4) * amp * 0.38;
+      controls[i].x += nx * wobble;
+      controls[i].z += nz * wobble;
     }
-    return line;
+    return resample(catmull(controls, 10), 0.55);
+  }
+
+  function outsidePlaza(line) {
+    const segs = [];
+    let cur = [];
+    const clear = 7.5 + rules.road.width * 0.85 + 0.45;
+    for (const p of line) {
+      if (Math.hypot(p.x - PLAZA.x, p.z - PLAZA.z) < clear) {
+        if (cur.length > 1) segs.push(cur);
+        cur = [];
+      } else {
+        cur.push(p);
+      }
+    }
+    if (cur.length > 1) segs.push(cur);
+    return segs;
   }
 
   function ribbon(points, seed = 1) {
-    const line = organic(points, seed);
+    const line = points;
     const n = line.length;
     if (n < 2) return;
     const pos = [];
@@ -223,27 +274,44 @@ export function createSettlementView({ scene, art = null }) {
     const col = [];
     const idx = [];
     const across = 5;
-    const dirt = new THREE.Color('#9a7348');
-    const worn = new THREE.Color('#7a5834');
-    const edge = new THREE.Color('#6f9a52');
+    const dirt = new THREE.Color('#c4a06a');
+    const worn = new THREE.Color('#a78452');
+    const edge = new THREE.Color('#8fb56a');
+    const frames = [];
     for (let i = 0; i < n; i++) {
       const a = line[Math.max(0, i - 1)];
       const b = line[Math.min(n - 1, i + 1)];
       let tx = b.x - a.x;
       let tz = b.z - a.z;
       const l = Math.hypot(tx, tz) || 1;
-      tx /= l;
-      tz /= l;
-      const nx = -tz;
-      const nz = tx;
-      const halfW = rules.road.width * (0.48 + 0.16 * Math.sin(i * 0.37 + seed));
+      frames.push({ nx: -tz / l, nz: tx / l });
+    }
+    for (let i = 0; i < n; i++) {
+      let nx = frames[i].nx;
+      let nz = frames[i].nz;
+      if (i > 0 && i < n - 1) {
+        nx = frames[i - 1].nx + frames[i].nx;
+        nz = frames[i - 1].nz + frames[i].nz;
+        const l = Math.hypot(nx, nz) || 1;
+        nx /= l;
+        nz /= l;
+        const miter = Math.min(1.55, 1 / Math.max(0.45, nx * frames[i].nx + nz * frames[i].nz));
+        nx *= miter;
+        nz *= miter;
+      }
+      const halfW = rules.road.width * (0.78 + 0.08 * Math.sin(i * 0.17 + seed));
+      const y = Math.max(
+        groundHeight(line[i].x, line[i].z),
+        groundHeight(line[i].x + frames[i].nx * halfW, line[i].z + frames[i].nz * halfW),
+        groundHeight(line[i].x - frames[i].nx * halfW, line[i].z - frames[i].nz * halfW),
+      ) + 0.2 + seed * 0.006;
       for (let k = 0; k < across; k++) {
         const u = k / (across - 1);
         const side = (u - 0.5) * 2;
         const x = line[i].x + nx * halfW * side;
         const z = line[i].z + nz * halfW * side;
-        pos.push(x, groundHeight(x, z) + 0.045, z);
-        uv.push(u, i * 0.28);
+        pos.push(x, y, z);
+        uv.push(u, i * 0.22);
         const tint = Math.abs(side) > 0.72 ? edge : Math.abs(side) < 0.28 ? worn : dirt;
         col.push(tint.r, tint.g, tint.b);
       }
@@ -262,6 +330,7 @@ export function createSettlementView({ scene, art = null }) {
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, roadMat);
     mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
     roadGroup.add(mesh);
   }
 
@@ -302,7 +371,10 @@ export function createSettlementView({ scene, art = null }) {
     const roadSig = roads.map((r) => r.id + ':' + r.points.length).join('|');
     if (roadSig !== roadKey) {
       clearGroup(roadGroup);
-      roads.forEach((road, index) => ribbon(road.points, index + 1));
+      roads.forEach((road, index) => {
+        const curved = organic(road.points, index + 1, bridges);
+        for (const seg of outsidePlaza(curved)) ribbon(seg, index + 1);
+      });
       roadKey = roadSig;
     }
     const bridgeSig = bridges.map((b) => b.id + ':' + b.riverIndex).join('|');
