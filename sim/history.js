@@ -11,7 +11,8 @@ export const HISTORY_RULES = historyTable;
 
 /**
  * Turn one sim event into a history row body, or `null` when the event is
- * not a notable act.
+ * not a notable act. A `chronicle` event flagged `toast` is a HUD hint, not
+ * history, so it is skipped.
  * @param {unknown} ev
  * @returns {{ kind: string, text: string }|null}
  */
@@ -19,6 +20,7 @@ export function formatHistoryEvent(ev) {
   if (!ev || typeof ev !== 'object') return null;
   const row = /** @type {Record<string, any>} */ (ev);
   if (row.type === 'chronicle') {
+    if (row.toast === true) return null;
     return typeof row.text === 'string' && row.text ? { kind: 'chronicle', text: row.text } : null;
   }
   if (row.type === 'era') {

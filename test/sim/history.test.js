@@ -58,6 +58,7 @@ describe('world history ledger', () => {
   it('formats every recorded event type and ignores other events', () => {
     assert.deepEqual(formatHistoryEvent({ type: 'chronicle', text: 'A line' }), { kind: 'chronicle', text: 'A line' });
     assert.equal(formatHistoryEvent({ type: 'chronicle', text: '' }), null);
+    assert.equal(formatHistoryEvent({ type: 'chronicle', text: 'Blessing armed', toast: true }), null);
     assert.deepEqual(formatHistoryEvent({ type: 'era', name: 'Bronze', sub: 'Metalwork & the sky opens' }), {
       kind: 'era',
       text: 'Bronze begins — Metalwork & the sky opens',
@@ -85,20 +86,26 @@ describe('world history ledger', () => {
     assert.equal(state.nextHistorySeq, HISTORY_RULES.capacity + 16);
   });
 
-  it('records events from a paused host command too', () => {
+  it('records a paused host chronicle and leaves the paused state unchanged', () => {
     const paused = playing(7);
     paused.speed = 0;
+    const before = JSON.stringify(paused);
     const armed = stepHost(paused, [{ type: 'arm', power: 'bless' }], null);
     assert.equal(armed.state.elapsed, paused.elapsed);
-    assert.equal(armed.state.history.length, 1);
-    assert.equal(armed.state.history[0].kind, 'chronicle');
-    assert.match(armed.state.history[0].text, /Blessing armed/);
+    assert.equal(armed.state.history.length, 0, 'toast hints are not history rows');
+    assert.equal(JSON.stringify(paused), before, 'paused stepHost must not change the input state');
+    const picked = stepHost(paused, [{ type: 'pick', citizenId: 1 }], null);
+    assert.equal(picked.state.elapsed, paused.elapsed);
+    assert.equal(picked.state.history.length, 1);
+    assert.equal(picked.state.history[0].kind, 'chronicle');
+    assert.match(picked.state.history[0].text, /^Watching /);
+    assert.equal(JSON.stringify(paused), before, 'paused stepHost must not change the input state');
   });
 
   it('repeats history for the same seed and survives JSON', () => {
     const run = () => {
       let state = playing(7);
-      const script = [{ type: 'cast', power: 'rain', x: 4, z: 4 }, { type: 'arm', power: 'bless' }];
+      const script = [{ type: 'cast', power: 'rain', x: 4, z: 4 }, { type: 'cast', power: 'bless', x: 5, z: 7 }];
       for (let i = 0; i < 600; i++) state = stepSim(state, i === 0 ? script : [], FIXED_DT).state;
       return state;
     };

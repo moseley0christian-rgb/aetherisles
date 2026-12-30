@@ -9,7 +9,7 @@ import { stepSettlement } from './growth.js';
 import { followSkyResidents, stepSkyBlends, stepTrade, syncSkyUnlocks } from './trade.js';
 import { stepMeteors, stepRain } from './powers.js';
 import { recordHistory } from './history.js';
-import { createInitialState } from './state.js';
+import { cloneState, createInitialState } from './state.js';
 
 /**
  * @typedef {import('./state.js').SimState} SimState
@@ -94,6 +94,8 @@ export function stepHost(state, commands = [], move = null) {
       next = applied.state;
       events.push(...applied.events);
     }
+    // Recording must not touch the caller's state when no command applied.
+    if (next === state && events.length) next = cloneState(state);
     recordHistory(next, events);
     return { state: next, events };
   }
