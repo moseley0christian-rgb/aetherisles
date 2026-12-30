@@ -6,7 +6,7 @@
 
 | Id | Label | Ready | Effect or dependency |
 | --- | --- | --- | --- |
-| `work` | Work | Yes | `sendToWork`: sends the citizen to the work spot for their calling, using the same picker as the AI. Sets `routine`, `tx`, `tz`, `going`, `at`, and `status`. Draws one `citizenRng` stream. |
+| `work` | Work | Yes | `sendToWork`: sends the citizen to the work spot for their calling, using the same picker as the AI. Sets `routine`, `tx`, `tz`, `going`, `at`, and `status`. Draws one number from the `citizenRng` stream. A possessed citizen does not walk by itself, so the player still steers with `move`. |
 | `socialize` | Socialize | Yes | `talk`: uses the existing talk rule when another citizen on the same isle is strictly under `3.6` away. Both moods move by the existing values. |
 | `build` | Build | No | Waits on construction labour and building sites. |
 | `trade` | Trade | No | Waits on market prices and stockpiles. |
