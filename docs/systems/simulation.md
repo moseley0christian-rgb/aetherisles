@@ -79,6 +79,10 @@ Events (`chronicle`, `toast`, `fx`, `sound`, `flash`, `big`, `era`, `milestone`,
 
 Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27). The page keeps the latest 50 chronicle lines in the view, newest first. Each line is stamped with the day and the clock name already on the state. The pill starts collapsed. Opening or closing it does not queue a command and does not change speed, brush, population, faith, or mode. On a phone the status card spans the width and the pill sits under it. God view shows Watch, Assume, and Next above the power bar and hides the walking stick. Possession hides the power bar and shows the stick with Gather and Release. The power buttons are the only power UI. Bless, Harvest, Meteor, and Rain stay on the keyboard. None of this is a rule in `sim/`.
 
+## Save and load
+
+`sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 1`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives.
+
 ## Later
 
 Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
