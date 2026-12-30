@@ -65,6 +65,12 @@ The lists are the prototype’s. Duplicates are intentional (Stone has two Forag
 
 Soldiers patrol the rim spots. Merchants “count coin” only as a sentence. There is no coin, no trade good, and no patrol that fights. Making a calling produce resources, and making coin a currency, are separate `[OWNER DECISION]`s. Subtitles that mention coin, armies, and sky galleons stay copy until those decisions.
 
+## Persona
+
+`data/citizens.json` and `sim/persona.js` add four fields to every citizen without spending any RNG draw. `traits` holds two distinct ids from the trait table, chosen by a hash of `state.seed` and the citizen id. `needs` holds `food`, `shelter`, and `safety`, filled from `needStart`. `family` holds `partnerId`, `parentIds`, and `childIds`. `memory` holds recent entries, capped at `memoryLimit`; `remember` drops the oldest.
+
+At boot, `attachPersonas` runs after tribes are bound. Same-tribe adults are paired as partners in id order. A later citizen, such as a birth, pairs with an unpaired same-tribe adult when one exists; otherwise the citizen becomes a child of a deterministic same-tribe couple and both parents list the child. Sky-isle founders pair inside their own civ. Family ids are not cleared when a citizen dies: the dead id stays on the record and `findCitizen` returns `null`. `talk` adds a `talk` memory entry to both citizens, and a birth adds a `birth` entry. Nothing in the step reads traits, needs, or family for balance yet. The numbers in `data/citizens.json` are `[OWNER DECISION]` placeholders.
+
 ## The day
 
 The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (Deep Night through Night) are a different labeling of the same `tod` in `src/main.js`, and they are not rules.

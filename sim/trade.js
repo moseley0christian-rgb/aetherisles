@@ -5,6 +5,7 @@
  */
 import tradeTable from '../data/trade.json' with { type: 'json' };
 import { makeCitizen } from './citizens.js';
+import { linkFamily } from './persona.js';
 import { civById, relationBetween, resolveArrival } from './civs.js';
 import { nearestRiverSample } from './river.js';
 import { rngNext } from './rng.js';
@@ -249,6 +250,7 @@ export function spawnIsleResidents(state, civ, count) {
     c.tx = c.x;
     c.tz = c.z;
     c.home = { x: civ.home.x, z: civ.home.z };
+    linkFamily(state, c);
   }
   state.tradeRng = rng.s;
   civ.population = state.citizens.filter((c) => c.civId === civ.id).length;
