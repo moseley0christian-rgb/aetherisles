@@ -56,6 +56,8 @@ import { createRng } from './rng.js';
  * @property {object[]} citizens
  * @property {object[]} blooms
  * @property {{ x: number, z: number, remaining: number, radius: number }[]} pendingMeteors
+ * @property {object[]} history Bounded world history ledger, oldest first.
+ * @property {number} nextHistorySeq Next sequence number for a history row.
  * @property {number} societyRng
  * @property {number} civTimer
  * @property {number} disasterTimer
@@ -127,6 +129,8 @@ export function createInitialState(seed = CITIZEN_SEED) {
     citizens: [],
     blooms: layout.blooms.map((b) => ({ id: b.id, x: b.x, z: b.z, y: b.y, active: true, timer: 0 })),
     pendingMeteors: [],
+    history: [],
+    nextHistorySeq: 1,
   };
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);

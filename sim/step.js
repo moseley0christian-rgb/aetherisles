@@ -8,7 +8,8 @@ import { stepDisasters } from './disasters.js';
 import { stepSettlement } from './growth.js';
 import { followSkyResidents, stepSkyBlends, stepTrade, syncSkyUnlocks } from './trade.js';
 import { stepMeteors, stepRain } from './powers.js';
-import { createInitialState } from './state.js';
+import { recordHistory } from './history.js';
+import { cloneState, createInitialState } from './state.js';
 
 /**
  * @typedef {import('./state.js').SimState} SimState
@@ -66,6 +67,7 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   stepSkyBlends(next, dt);
   followSkyResidents(next);
   sampleSkyHeights(next);
+  recordHistory(next, events);
   return { state: next, events };
 }
 
@@ -92,6 +94,9 @@ export function stepHost(state, commands = [], move = null) {
       next = applied.state;
       events.push(...applied.events);
     }
+    // Recording must not touch the caller's state when no command applied.
+    if (next === state && events.length) next = cloneState(state);
+    recordHistory(next, events);
     return { state: next, events };
   }
   let next = state;

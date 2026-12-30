@@ -83,6 +83,10 @@ Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/
 
 `sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 1`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives.
 
+## World history ledger
+
+`data/history.json` and `sim/history.js` keep a bounded ledger on `state.history`, oldest first. Each row is `{ seq, day, elapsed, kind, text }`. After every step, `recordHistory` turns the step's recorded events into rows: `chronicle` keeps its text unless the event is marked `toast` (HUD hints such as a brush change or an armed power hint), `era` becomes `<name> begins — <sub>`, `birth` becomes `<name> is born as <role>`, and `milestone` names the quarter line reached. Other event types (`fx`, `toast`, `sound`, `flash`, `big`, `began`) are ignored. A paused host command also records its non-toast chronicle lines and never changes the state passed in. The ledger is trimmed to `capacity` rows, keeping the newest. `capacity` is a `[OWNER DECISION]` placeholder. The ledger is plain state, so it round-trips through JSON and replays with the seed. Nothing reads it for reputation, laws, or consequences yet.
+
 ## Later
 
 Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.

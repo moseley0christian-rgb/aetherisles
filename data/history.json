@@ -1,0 +1,6 @@
+{
+  "_comment": "Bounded world history ledger. sim/history.js copies notable sim events into state.history each step. `record` lists the event types that become history rows.",
+  "capacity": 200,
+  "capacity_ownerDecision": "[OWNER DECISION] Number of history entries kept on the state. Placeholder so a save and a phone stay small.",
+  "record": ["chronicle", "era", "birth", "milestone"]
+}
