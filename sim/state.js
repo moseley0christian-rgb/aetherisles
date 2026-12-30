@@ -67,6 +67,7 @@ import { createRng } from './rng.js';
  * @property {number} bootPopulation
  * @property {object[]} civs
  * @property {object[]} relations
+ * @property {object[]} institutions Civic bodies each tribe has founded, oldest first.
  * @property {object[]} structures
  * @property {object[]} squads
  * @property {object[]} disasters
@@ -126,6 +127,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
     citizenRng: seed | 0,
     selectedId: 0,
     possessedId: 0,
+    institutions: [],
     citizens: [],
     blooms: layout.blooms.map((b) => ({ id: b.id, x: b.x, z: b.z, y: b.y, active: true, timer: 0 })),
     pendingMeteors: [],
