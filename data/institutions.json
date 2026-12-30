@@ -1,0 +1,17 @@
+{
+  "_comment": "Civic institutions a tribe founds as the world advances. sim/institutions.js records each founding on state.institutions and announces it in the chronicle. No rule reads institutions for stock, morale, or war yet.",
+  "_ownerDecision": "[OWNER DECISION] The institution names, the age each one founds at, and the holder rule (the earliest living member of the tribe) are placeholders until the owner sets them.",
+  "institutions": [
+    { "id": "elder_circle", "label": "Elder Circle", "foundedEra": 0 },
+    { "id": "village_council", "label": "Village Council", "foundedEra": 1 },
+    { "id": "bronze_guilds", "label": "Bronze Guilds", "foundedEra": 2 },
+    { "id": "royal_mint", "label": "Royal Mint", "foundedEra": 3 },
+    { "id": "lyceum", "label": "Lyceum", "foundedEra": 4 },
+    { "id": "high_court", "label": "High Court", "foundedEra": 5 },
+    { "id": "academy", "label": "Academy", "foundedEra": 6 },
+    { "id": "parliament", "label": "Parliament", "foundedEra": 7 },
+    { "id": "sky_admiralty", "label": "Sky Admiralty", "foundedEra": 8 },
+    { "id": "assembly", "label": "Assembly", "foundedEra": 9 },
+    { "id": "arcology_council", "label": "Arcology Council", "foundedEra": 10 }
+  ]
+}
