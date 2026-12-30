@@ -1,4 +1,5 @@
 import { BRUSH_LIST, FIXED_DT, INITIAL_DAY, INITIAL_TOD, POWER_LIST, POWERS, SKY_ISLE_COUNT, SPEED_LIST } from './constants.js';
+import { canAct, findAction, performAction } from './actions.js';
 import { findCitizen, movePlayer, setPlayer } from './citizens.js';
 import { interact, travelTo } from './interact.js';
 import { applyCast, castFailure } from './powers.js';
@@ -83,7 +84,14 @@ import { cloneState } from './state.js';
  */
 
 /**
- * @typedef {BeginCommand|MoveCommand|TapCommand|PickCommand|ArmCommand|CastCommand|InteractCommand|PossessCommand|ReleaseCommand|TravelCommand|SetSpeedCommand|SetBrushCommand} Command
+ * @typedef {Object} ActCommand
+ * @property {'act'} type
+ * @property {number} citizenId Possessed citizen taking the action.
+ * @property {string} action Action id from `data/actions.json`.
+ */
+
+/**
+ * @typedef {BeginCommand|MoveCommand|TapCommand|PickCommand|ArmCommand|CastCommand|InteractCommand|PossessCommand|ReleaseCommand|TravelCommand|SetSpeedCommand|SetBrushCommand|ActCommand} Command
  */
 
 /**
@@ -101,7 +109,7 @@ import { cloneState } from './state.js';
  * @property {object[]} events
  */
 
-const COMMAND_TYPES = ['begin', 'move', 'tap', 'pick', 'arm', 'cast', 'interact', 'possess', 'release', 'travel', 'setSpeed', 'setBrush'];
+const COMMAND_TYPES = ['begin', 'move', 'tap', 'pick', 'arm', 'cast', 'interact', 'possess', 'release', 'travel', 'setSpeed', 'setBrush', 'act'];
 
 /**
  * @param {unknown} value
@@ -124,7 +132,7 @@ export function validateCommand(command) {
     if (!finiteNumber(row.dx) || !finiteNumber(row.dy)) return { ok: false, reason: 'non-finite' };
   } else if (type === 'tap' || type === 'cast') {
     if (!finiteNumber(row.x) || !finiteNumber(row.z)) return { ok: false, reason: 'non-finite' };
-  } else if (type === 'pick' || type === 'possess') {
+  } else if (type === 'pick' || type === 'possess' || type === 'act') {
     if (!finiteNumber(row.citizenId)) return { ok: false, reason: 'non-finite' };
   }
   if (type === 'arm') {
@@ -139,6 +147,8 @@ export function validateCommand(command) {
     const isle = row.isle;
     const onSky = typeof isle === 'number' && Number.isInteger(isle) && isle >= 0 && isle < SKY_ISLE_COUNT;
     if (isle !== -1 && !onSky) return { ok: false, reason: 'bad-isle' };
+  } else if (type === 'act') {
+    if (!findAction(row.action)) return { ok: false, reason: 'bad-action' };
   }
   return { ok: true };
 }
@@ -335,6 +345,31 @@ export function applyCommand(state, command, dt = FIXED_DT) {
     const next = cloneState(state);
     const changed = interact(next, events);
     return { ok: true, applied: changed, state: changed ? next : state, events };
+  }
+
+  if (cmd.type === 'act') {
+    if (state.phase !== 'playing') return { ok: true, applied: false, state, events };
+    const whoNow = findCitizen(state, cmd.citizenId);
+    if (state.mode !== 'possess' || state.possessedId !== cmd.citizenId || !whoNow) {
+      events.push({ type: 'toast', text: 'Take an action as the citizen you possess' });
+      return { ok: true, applied: false, state, events };
+    }
+    const check = canAct(whoNow, cmd.action);
+    if (!check.ok) {
+      if (check.reason === 'not-ready' && check.action) {
+        events.push({ type: 'toast', text: check.action.label + ' is not ready yet — it needs ' + check.action.dependsOn });
+      } else if (check.reason === 'on-sky-isle') {
+        events.push({ type: 'toast', text: 'Sky-isle residents do not walk to main-isle work spots' });
+      }
+      return { ok: true, applied: false, state, events };
+    }
+    const next = cloneState(state);
+    const who = findCitizen(next, cmd.citizenId);
+    const rng = { s: next.citizenRng | 0 };
+    const result = performAction(next, who, cmd.action, rng, events);
+    if (!result.applied) return { ok: true, applied: false, state, events };
+    next.citizenRng = rng.s;
+    return { ok: true, applied: true, state: next, events };
   }
 
   return { ok: true, applied: false, state, events };

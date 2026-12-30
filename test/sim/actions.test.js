@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import actionTable from '../../data/actions.json' with { type: 'json' };
+import { canAct, CITIZEN_ACTIONS, findAction, performAction } from '../../sim/actions.js';
+import { applyCommand, validateCommand } from '../../sim/commands.js';
+import { FIXED_DT } from '../../sim/constants.js';
+import { createInitialState } from '../../sim/state.js';
+import { stepSim } from '../../sim/step.js';
+
+function playing(seed = 7) {
+  return applyCommand(createInitialState(seed), { type: 'begin' }).state;
+}
+
+function possessing(seed = 7, id = 1) {
+  return applyCommand(playing(seed), { type: 'possess', citizenId: id }).state;
+}
+
+describe('citizen actions', () => {
+  it('lists the requested actions in data with ready and planned rows', () => {
+    assert.equal(CITIZEN_ACTIONS, actionTable.actions);
+    const ids = CITIZEN_ACTIONS.map((a) => a.id);
+    assert.equal(new Set(ids).size, ids.length);
+    for (const want of ['work', 'trade', 'steal', 'campaign', 'vote', 'build']) {
+      assert.ok(ids.includes(want), want);
+    }
+    for (const action of CITIZEN_ACTIONS) {
+      assert.equal(typeof action.label, 'string');
+      if (action.ready) {
+        assert.equal(typeof action.effect, 'string');
+        assert.equal(typeof action.text, 'string');
+      } else {
+        assert.equal(typeof action.dependsOn, 'string');
+        assert.equal(canAct({ skyIsle: -1 }, action.id).reason, 'not-ready');
+      }
+    }
+    assert.equal(findAction('work').ready, true);
+    assert.equal(findAction('nope'), null);
+    assert.equal(findAction(null), null);
+  });
+
+  it('validates the act command shape', () => {
+    assert.equal(validateCommand({ type: 'act', citizenId: 1, action: 'work' }).ok, true);
+    assert.equal(validateCommand({ type: 'act', citizenId: Number.NaN, action: 'work' }).reason, 'non-finite');
+    assert.equal(validateCommand({ type: 'act', citizenId: 1, action: 'fly' }).reason, 'bad-action');
+    assert.equal(validateCommand({ type: 'act', citizenId: 1 }).reason, 'bad-action');
+  });
+
+  it('lets the possessed citizen take up work at their calling spot', () => {
+    const state = possessing(7, 1);
+    const before = JSON.stringify(state);
+    const prior = state.citizenRng;
+    const acted = applyCommand(state, { type: 'act', citizenId: 1, action: 'work' });
+    assert.equal(acted.ok, true);
+    assert.equal(acted.applied, true);
+    assert.equal(JSON.stringify(state), before, 'original state must not change');
+    const who = acted.state.citizens.find((c) => c.id === 1);
+    assert.equal(who.routine, who.role);
+    assert.equal(who.role, 'Forager');
+    assert.equal(who.status, 'Wandering into the green');
+    assert.ok(Number.isFinite(who.tx) && Number.isFinite(who.tz));
+    assert.notEqual(acted.state.citizenRng, prior);
+    const line = acted.events.find((ev) => ev.type === 'chronicle');
+    assert.match(line.text, /Neyra takes up today's calling — Forager/);
+  });
+
+  it('only accepts act for the citizen the player possesses', () => {
+    const asGod = playing(7);
+    const godTry = applyCommand(asGod, { type: 'act', citizenId: 1, action: 'work' });
+    assert.equal(godTry.applied, false);
+    assert.equal(godTry.state, asGod);
+    assert.match(godTry.events[0].text, /possess/);
+
+    const owned = possessing(7, 1);
+    const otherTry = applyCommand(owned, { type: 'act', citizenId: 2, action: 'work' });
+    assert.equal(otherTry.applied, false);
+    assert.equal(otherTry.state, owned);
+    assert.match(otherTry.events[0].text, /possess/);
+  });
+
+  it('refuses work for a sky-isle resident', () => {
+    assert.equal(canAct({ skyIsle: 0 }, 'work').reason, 'on-sky-isle');
+    assert.equal(canAct(null, 'work').reason, 'no-citizen');
+  });
+
+  it('lets the possessed citizen socialize when someone is in reach', () => {
+    let state = possessing(7, 1);
+    const a = state.citizens.find((c) => c.id === 1);
+    const b = state.citizens.find((c) => c.id === 2);
+    b.x = a.x + 0.4;
+    b.z = a.z;
+    b.y = a.y;
+    const acted = applyCommand(state, { type: 'act', citizenId: 1, action: 'socialize' });
+    assert.equal(acted.applied, true);
+    const line = acted.events.find((ev) => ev.type === 'chronicle');
+    assert.match(line.text, /Neyra talks with/);
+
+    const alone = possessing(7, 1);
+    for (const c of alone.citizens) {
+      if (c.id === 1) continue;
+      c.x += 500;
+    }
+    const empty = applyCommand(alone, { type: 'act', citizenId: 1, action: 'socialize' });
+    assert.equal(empty.applied, false);
+    assert.equal(empty.state, alone);
+    assert.match(empty.events[0].text, /No one is close enough/);
+  });
+
+  it('reports planned actions as not ready without changing state', () => {
+    const state = possessing(7, 1);
+    const before = JSON.stringify(state);
+    for (const id of ['build', 'trade', 'steal', 'campaign', 'vote']) {
+      const tried = applyCommand(state, { type: 'act', citizenId: 1, action: id });
+      assert.equal(tried.ok, true);
+      assert.equal(tried.applied, false, id);
+      assert.equal(tried.state, state, id);
+      assert.equal(JSON.stringify(state), before);
+      assert.match(tried.events[0].text, /is not ready yet/);
+    }
+    const events = [];
+    const result = performAction(state, state.citizens[0], 'steal', { s: state.citizenRng }, events);
+    assert.equal(result.reason, 'not-ready');
+    assert.equal(events.length, 0);
+  });
+
+  it('runs inside a step and repeats for the same seed', () => {
+    const run = () => stepSim(possessing(7, 1), [{ type: 'act', citizenId: 1, action: 'work' }], FIXED_DT).state;
+    const a = run();
+    const b = run();
+    assert.equal(JSON.stringify(a), JSON.stringify(b));
+    assert.equal(a.elapsed, FIXED_DT);
+    const restored = JSON.parse(JSON.stringify(a));
+    assert.deepEqual(restored, a);
+  });
+});

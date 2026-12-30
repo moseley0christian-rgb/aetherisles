@@ -11,6 +11,7 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | [Simulation](simulation.md) | Fixed step, clock host, commands, JSON state, determinism |
 | [World](world.md) | Terrain, river, sites, buildings, sky isles, shrines |
 | [Citizens](citizens.md) | Roster, callings, daily walk, possession, birth, death |
+| [Actions](actions.md) | Citizen action catalog, shared action doorway, and the act command |
 | [Powers](powers.md) | Twelve god powers, brush radius, Faith cost |
 | [Resources](resources.md) | Food, faith, mood, ages, spirit blooms |
 | [Civilizations](civilizations.md) | Tribes, diplomacy, wars, raids, disasters, and the health bands |
