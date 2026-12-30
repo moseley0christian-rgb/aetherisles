@@ -4,6 +4,7 @@ import actionTable from '../../data/actions.json' with { type: 'json' };
 import { canAct, CITIZEN_ACTIONS, findAction, performAction } from '../../sim/actions.js';
 import { applyCommand, validateCommand } from '../../sim/commands.js';
 import { FIXED_DT } from '../../sim/constants.js';
+import { phaseForTod } from '../../sim/routines.js';
 import { createInitialState } from '../../sim/state.js';
 import { stepSim } from '../../sim/step.js';
 
@@ -120,6 +121,28 @@ describe('citizen actions', () => {
     const result = performAction(state, state.citizens[0], 'steal', { s: state.citizenRng }, events);
     assert.equal(result.reason, 'not-ready');
     assert.equal(events.length, 0);
+  });
+
+  it('routes the AI work routine through performAction without a chronicle line', () => {
+    const state = playing(7);
+    assert.equal(phaseForTod(state.tod), 'work');
+    const who = state.citizens[0];
+    assert.equal(who.state, 'ai');
+    assert.equal(who.skyIsle, -1);
+    const direct = JSON.parse(JSON.stringify(state));
+    const sink = [];
+    const ran = performAction(direct, direct.citizens[0], 'work', { s: state.citizenRng | 0 }, sink);
+    assert.equal(ran.applied, true);
+    assert.match(sink[0].text, /takes up today's calling/);
+    const stepped = stepSim(state, [], FIXED_DT);
+    const after = stepped.state.citizens[0];
+    assert.equal(after.routine, direct.citizens[0].routine);
+    assert.equal(after.tx, direct.citizens[0].tx);
+    assert.equal(after.tz, direct.citizens[0].tz);
+    assert.equal(after.going, direct.citizens[0].going);
+    assert.equal(after.at, direct.citizens[0].at);
+    assert.equal(stepped.events.some((ev) => ev.type === 'chronicle' && /takes up today's calling/.test(ev.text)), false);
+    assert.equal(stepped.state.history.some((row) => /takes up today's calling/.test(row.text)), false);
   });
 
   it('runs inside a step and repeats for the same seed', () => {
