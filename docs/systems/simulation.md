@@ -79,6 +79,10 @@ Events (`chronicle`, `toast`, `fx`, `sound`, `flash`, `big`, `era`, `milestone`,
 
 Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27). The page keeps the latest 50 chronicle lines in the view, newest first. Each line is stamped with the day and the clock name already on the state. The pill starts collapsed. Opening or closing it does not queue a command and does not change speed, brush, population, faith, or mode. On a phone the status card spans the width and the pill sits under it. God view shows Watch, Assume, and Next above the power bar and hides the walking stick. Possession hides the power bar and shows the stick with Gather and Release. The power buttons are the only power UI. Bless, Harvest, Meteor, and Rain stay on the keyboard. None of this is a rule in `sim/`.
 
+## World history ledger
+
+`data/history.json` and `sim/history.js` keep a bounded ledger on `state.history`, oldest first. Each row is `{ seq, day, elapsed, kind, text }`. After every step, `recordHistory` turns the step's recorded events into rows: `chronicle` keeps its text, `era` becomes `<name> begins — <sub>`, `birth` becomes `<name> is born as <role>`, and `milestone` names the quarter line reached. Other event types (`fx`, `toast`, `sound`, `flash`, `big`, `began`) are ignored. A paused host command also records its chronicle lines. The ledger is trimmed to `capacity` rows, keeping the newest. `capacity` is a `[OWNER DECISION]` placeholder. The ledger is plain state, so it round-trips through JSON and replays with the seed. Nothing reads it for reputation, laws, or consequences yet.
+
 ## Later
 
 Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
