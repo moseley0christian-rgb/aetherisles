@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { FIXED_DT } from '../../sim/constants.js';
+import { loadState, saveState, SAVE_FORMAT, SAVE_VERSION, validateSaveState } from '../../sim/save.js';
+import { applyCommand } from '../../sim/commands.js';
+import { createInitialState } from '../../sim/state.js';
+import { stepSim } from '../../sim/step.js';
+
+/**
+ * @param {import('../../sim/state.js').SimState} state
+ * @param {number} steps
+ * @param {readonly unknown[]} [first]
+ */
+function advance(state, steps, first = []) {
+  let current = state;
+  for (let i = 0; i < steps; i++) {
+    current = stepSim(current, i === 0 ? first : [], FIXED_DT).state;
+  }
+  return current;
+}
+
+describe('JSON save and load', () => {
+  it('writes a versioned envelope and reloads the same full state', () => {
+    let state = applyCommand(createInitialState(7), { type: 'begin' }).state;
+    state = advance(state, 180, [
+      { type: 'cast', power: 'rain', x: 4, z: 4 },
+      { type: 'arm', power: 'bless' },
+    ]);
+    const text = saveState(state);
+    assert.equal(typeof text, 'string');
+    const envelope = JSON.parse(text);
+    assert.equal(envelope.format, SAVE_FORMAT);
+    assert.equal(envelope.version, SAVE_VERSION);
+    assert.equal(Object.keys(envelope).sort().join(','), 'format,state,version');
+    const loaded = loadState(text);
+    assert.deepEqual(loaded, state);
+    assert.equal(JSON.stringify(loaded), JSON.stringify(state));
+    assert.notEqual(loaded, state);
+    assert.notEqual(loaded.citizens[0], state.citizens[0]);
+    assert.equal(validateSaveState(loaded), null);
+  });
+
+  it('resumes the same future after a reload, including a birth', () => {
+    let state = applyCommand(createInitialState(7), { type: 'begin' }).state;
+    state = advance(state, 90, [{ type: 'setBrush', size: 'L' }, { type: 'cast', power: 'bless', x: 5, z: 7 }]);
+    state.eraIndex = 1;
+    state.spawnTimer = 0;
+    state = advance(state, 40);
+    assert.ok(state.citizens.length > 18, 'expected a birth before the save');
+    const saved = saveState(state);
+    const before = loadState(saved);
+    const next = [{ type: 'possess', citizenId: state.citizens[0].id }, { type: 'move', dx: 1, dy: -0.5 }];
+    const fromOriginal = advance(state, 600, next);
+    const fromLoaded = advance(before, 600, next);
+    assert.equal(JSON.stringify(fromLoaded), JSON.stringify(fromOriginal));
+    assert.equal(JSON.stringify(loadState(saveState(fromLoaded))), JSON.stringify(fromOriginal));
+  });
+
+  it('rejects bad saves and does not share data between loads', () => {
+    const state = createInitialState(7);
+    const text = saveState(state);
+    assert.throws(() => loadState(123), /JSON string/);
+    assert.throws(() => loadState('{'), /not valid JSON/);
+    assert.throws(() => loadState('[]'), /no envelope/);
+    assert.throws(() => loadState(JSON.stringify({ format: 'other', version: SAVE_VERSION, state })), /format/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /version/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION })), /state is invalid/);
+
+    const broken = JSON.parse(text);
+    delete broken.state.citizens;
+    assert.throws(() => loadState(JSON.stringify(broken)), /citizens/);
+    broken.state = JSON.parse(text).state;
+    broken.state.elapsed = null;
+    assert.throws(() => loadState(JSON.stringify(broken)), /elapsed/);
+    broken.state = JSON.parse(text).state;
+    broken.state.speed = 9;
+    assert.throws(() => loadState(JSON.stringify(broken)), /speed/);
+    assert.throws(() => saveState(broken.state), /speed/);
+
+    broken.state = JSON.parse(text).state;
+    delete broken.state.skyShrineCount;
+    assert.throws(() => loadState(JSON.stringify(broken)), /skyShrineCount/);
+    broken.state = JSON.parse(text).state;
+    broken.state.skyShrines = [true, 0, false, false];
+    assert.throws(() => loadState(JSON.stringify(broken)), /skyShrines must be booleans/);
+    broken.state = JSON.parse(text).state;
+    broken.state.history = 'old';
+    assert.throws(() => loadState(JSON.stringify(broken)), /history/);
+    broken.state = JSON.parse(text).state;
+    broken.state.nextHistorySeq = null;
+    assert.throws(() => loadState(JSON.stringify(broken)), /nextHistorySeq/);
+
+    const first = loadState(text);
+    first.food = 1;
+    first.citizens[0].x = 0;
+    assert.equal(loadState(text).food, 68);
+    assert.notEqual(loadState(text).citizens[0].x, 0);
+  });
+});
