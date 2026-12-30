@@ -292,6 +292,19 @@ function pickTarget(state, rng, c, phase) {
 }
 
 /**
+ * Send a citizen to the work spot for their current calling. The AI picks the
+ * same target through `pickTarget`.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {Record<string, any>}
+ */
+export function sendToWork(state, rng, c) {
+  pickTarget(state, rng, c, 'work');
+  return c;
+}
+
+/**
  * @param {import('./state.js').SimState} state
  */
 function movementObstacles(state) {

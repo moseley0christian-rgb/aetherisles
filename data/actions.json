@@ -1,0 +1,49 @@
+{
+  "_comment": "Citizen action catalog. Every action any citizen can take is listed here and goes through sim/actions.js. `ready` actions have a sim effect today; `planned` actions wait for their system and a command reports `not-ready` with no state change.",
+  "actions": [
+    {
+      "id": "work",
+      "label": "Work",
+      "ready": true,
+      "effect": "work",
+      "text": "takes up today's calling"
+    },
+    {
+      "id": "socialize",
+      "label": "Socialize",
+      "ready": true,
+      "effect": "talk",
+      "text": "looks for someone nearby to talk with"
+    },
+    {
+      "id": "build",
+      "label": "Build",
+      "ready": false,
+      "dependsOn": "construction labour and building sites"
+    },
+    {
+      "id": "trade",
+      "label": "Trade",
+      "ready": false,
+      "dependsOn": "market prices and stockpiles"
+    },
+    {
+      "id": "steal",
+      "label": "Steal",
+      "ready": false,
+      "dependsOn": "crime and punishment"
+    },
+    {
+      "id": "campaign",
+      "label": "Campaign",
+      "ready": false,
+      "dependsOn": "elections and offices"
+    },
+    {
+      "id": "vote",
+      "label": "Vote",
+      "ready": false,
+      "dependsOn": "elections and offices"
+    }
+  ]
+}
