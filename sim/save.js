@@ -28,6 +28,7 @@ const FINITE_KEYS = [
   'meteorImpacts',
   'rainTime',
   'skyBlend',
+  'skyShrineCount',
   'spawnTimer',
   'nextCitizenId',
   'citizenRng',
@@ -94,12 +95,18 @@ export function validateSaveState(state) {
   if (!SPEED_LIST.includes(row.speed)) return 'speed must be one of ' + SPEED_LIST.join(', ');
   if (!BRUSH_LIST.includes(row.brush)) return 'brush must be one of ' + BRUSH_LIST.join(', ');
   if (row.armedPower !== null && !POWER_LIST.includes(row.armedPower)) return 'armedPower must be null or a known power';
+  if (!row.skyShrines.every((flag) => typeof flag === 'boolean')) return 'skyShrines must be booleans';
   if (typeof row.skyOpen !== 'boolean') return 'skyOpen must be a boolean';
   if (typeof row.pilgrimDone !== 'boolean') return 'pilgrimDone must be a boolean';
   if (!row.cooldowns || typeof row.cooldowns !== 'object' || Array.isArray(row.cooldowns)) return 'cooldowns must be an object';
   for (const name of POWER_LIST) {
     const cd = row.cooldowns[name];
     if (typeof cd !== 'number' || !Number.isFinite(cd)) return 'cooldowns.' + name + ' must be a finite number';
+  }
+  // Fields added by later state layers are checked when a save carries them.
+  if ('history' in row && !Array.isArray(row.history)) return 'history must be an array';
+  if ('nextHistorySeq' in row && (typeof row.nextHistorySeq !== 'number' || !Number.isFinite(row.nextHistorySeq))) {
+    return 'nextHistorySeq must be a finite number';
   }
   return null;
 }

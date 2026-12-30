@@ -77,6 +77,19 @@ describe('JSON save and load', () => {
     assert.throws(() => loadState(JSON.stringify(broken)), /speed/);
     assert.throws(() => saveState(broken.state), /speed/);
 
+    broken.state = JSON.parse(text).state;
+    delete broken.state.skyShrineCount;
+    assert.throws(() => loadState(JSON.stringify(broken)), /skyShrineCount/);
+    broken.state = JSON.parse(text).state;
+    broken.state.skyShrines = [true, 0, false, false];
+    assert.throws(() => loadState(JSON.stringify(broken)), /skyShrines must be booleans/);
+    broken.state = JSON.parse(text).state;
+    broken.state.history = 'old';
+    assert.throws(() => loadState(JSON.stringify(broken)), /history/);
+    broken.state = JSON.parse(text).state;
+    broken.state.nextHistorySeq = null;
+    assert.throws(() => loadState(JSON.stringify(broken)), /nextHistorySeq/);
+
     const first = loadState(text);
     first.food = 1;
     first.citizens[0].x = 0;
