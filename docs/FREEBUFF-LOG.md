@@ -52,3 +52,11 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Added `test/sim/institutions.test.js`, `docs/systems/institutions.md`, the systems index row, and the step-order entry in `docs/systems/simulation.md`.
 - Tests: 93 pass, 0 fail. Baseline was 88 pass, 0 fail.
 - Next: save validation for the fields added after PR #35 (`history`, `nextHistorySeq`, `institutions`), then route AI routines through `performAction` and give institutions owner-set effects.
+
+## 2026-12-30 — PR [#43](https://github.com/moseley0christian-rgb/aetherisles/pull/43) — Status docs update
+
+- `docs/HANDOFF.md`: the custom-art pass (PR #34) is marked merged at `ed2763d`. Added table rows and "What is done" bullets for PRs #35–#40, rows for the open PRs #41 and #42, and updated "What is next" and the "Known issues" note about saving.
+- `docs/ROADMAP.md`: the intro and the Phase 5 status now list PRs #34–#40 as merged with their SHAs and PRs #41–#42 as open for review.
+- No code, data, or test file changed. No new owner decision, so no ADR is added.
+- Tests: docs only. Full suite on `main` (`225fbec`): 120 pass, 0 fail. PR #42's branch adds one test (121 pass, 0 fail).
+- Next: add a page control for the `act` command, then plan the next framework layer with owner-set numbers.
