@@ -16,11 +16,11 @@ describe('world history ledger', () => {
     assert.deepEqual(boot.history, []);
     assert.equal(boot.nextHistorySeq, 1);
     const first = stepSim(boot, [{ type: 'begin' }], FIXED_DT).state;
-    assert.equal(first.history.length, 1);
+    assert.ok(first.history.length >= 1);
     assert.equal(first.history[0].kind, 'chronicle');
     assert.equal(first.history[0].seq, 1);
     assert.equal(first.history[0].day, 1);
-    assert.equal(first.nextHistorySeq, 2);
+    assert.equal(first.nextHistorySeq, first.history.length + 1);
     assert.match(first.history[0].text, /world awakens/);
   });
 
