@@ -7,8 +7,10 @@
 import * as THREE from 'three';
 import { clamp } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
-import { RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { distToRiver, riverHalfW } from '../sim/river.js';
+import { VISUAL_RIVER, visualRiverFrame } from './visual-river.js';
 import { groundHeight, radiusAt } from '../sim/terrain.js';
+import { cloneModel, finishParts, instancedFromGltf, setParts } from './art-kit.js';
 
 const TAU = Math.PI * 2;
 /** Renderer-only stream. Not `WORLD_SEED`. */
@@ -32,7 +34,7 @@ function mistTexture() {
 /**
  * @param {{ scene: THREE.Scene, phone?: boolean, foliage?: number, blocked?: (x: number, z: number) => boolean }} opts
  */
-export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
+export function createJungle({ scene, phone = false, foliage = 1, blocked, art = null }) {
   const rng = mulberry32(LUSH_SEED);
   const dummy = new THREE.Object3D();
   const col = (hex) => new THREE.Color(hex);
@@ -85,7 +87,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
   const fernN = Math.round((phone ? 80 : 140) * dens);
   const mossN = Math.round((phone ? 24 : 40) * dens);
   const shroomN = Math.round((phone ? 32 : 56) * dens);
-  const glowFernN = Math.round((phone ? 40 : 72) * dens);
+  const glowFernN = Math.round((phone ? 64 : 96) * dens);
   const pipN = Math.round((phone ? 42 : 70) * dens);
   const hazeN = Math.round((phone ? 8 : 12) * Math.max(0.5, dens));
   const bushN = Math.round((phone ? 36 : 70) * dens);
@@ -98,15 +100,15 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
 
   const reedMesh = addInstanced(new THREE.ConeGeometry(0.22, 1, 5), reedMat, reedN);
   let ri = 0;
-  for (let i = 3; i < RIVER_LINE.length - 3 && ri < reedN; i += phone ? 2 : 1) {
-    const frame = riverFrame(i);
+  for (let i = 3; i < VISUAL_RIVER.length - 3 && ri < reedN; i += phone ? 2 : 1) {
+    const frame = visualRiverFrame(i);
     const hw = riverHalfW(i);
     for (const side of [-1, 1]) {
       if (ri >= reedN) break;
       const along = (rng() - 0.5) * 1.4;
       const off = hw + 1.05 + rng() * 2.15;
-      const x = RIVER_LINE[i].x + frame.nx * off * side + frame.tx * along;
-      const z = RIVER_LINE[i].z + frame.nz * off * side + frame.tz * along;
+      const x = VISUAL_RIVER[i].x + frame.nx * off * side + frame.tx * along;
+      const z = VISUAL_RIVER[i].z + frame.nz * off * side + frame.tz * along;
       if (!onIsle(x, z, 2.1) || distToRiver(x, z) < 1.65 || deny(x, z)) continue;
       const s = 0.75 + rng() * 1.25;
       setInst(reedMesh, ri, x, groundHeight(x, z) + s * 0.46, z, s * (0.32 + rng() * 0.22), s, s * (0.28 + rng() * 0.2), rng() * TAU, (rng() - 0.5) * 0.22, (rng() - 0.5) * 0.16);
@@ -116,6 +118,18 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
   }
   reedMesh.count = ri;
   finish(reedMesh);
+  if (art && art.models && art.models.grass_1) {
+    reedMesh.visible = false;
+    const reedArt = instancedFromGltf(scene, art.models.grass_1, reedN, { receive: true, textures: art.textures });
+    for (let i = 0; i < ri; i++) {
+      reedMesh.getMatrixAt(i, dummy.matrix);
+      dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+      dummy.position.y -= dummy.scale.y * 0.46;
+      dummy.scale.setScalar(1.7 + (i % 4) * 0.12);
+      setParts(reedArt, i, dummy);
+    }
+    finishParts(reedArt, ri);
+  }
 
   const fernMesh = addInstanced(new THREE.ConeGeometry(0.7, 1, 6), fernMat, fernN);
   let fi = 0;
@@ -126,12 +140,12 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
     let x;
     let z;
     if (bank) {
-      const i = 4 + ((rng() * (RIVER_LINE.length - 8)) | 0);
-      const frame = riverFrame(i);
+      const i = 4 + ((rng() * (VISUAL_RIVER.length - 8)) | 0);
+      const frame = visualRiverFrame(i);
       const side = rng() < 0.5 ? -1 : 1;
       const off = riverHalfW(i) + 2.2 + rng() * 3.4;
-      x = RIVER_LINE[i].x + frame.nx * off * side;
-      z = RIVER_LINE[i].z + frame.nz * off * side;
+      x = VISUAL_RIVER[i].x + frame.nx * off * side;
+      z = VISUAL_RIVER[i].z + frame.nz * off * side;
     } else {
       const a = rng() * TAU;
       const r = 12 + Math.sqrt(rng()) * 74;
@@ -152,12 +166,12 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
   let mossTries = 0;
   while (mi < mossN && mossTries < 900) {
     mossTries++;
-    const i = 4 + ((rng() * (RIVER_LINE.length - 8)) | 0);
-    const frame = riverFrame(i);
+    const i = 4 + ((rng() * (VISUAL_RIVER.length - 8)) | 0);
+    const frame = visualRiverFrame(i);
     const side = rng() < 0.5 ? -1 : 1;
     const off = riverHalfW(i) + 1.6 + rng() * 5.5;
-    const x = RIVER_LINE[i].x + frame.nx * off * side;
-    const z = RIVER_LINE[i].z + frame.nz * off * side;
+    const x = VISUAL_RIVER[i].x + frame.nx * off * side;
+    const z = VISUAL_RIVER[i].z + frame.nz * off * side;
     if (!onIsle(x, z, 2.2) || deny(x, z)) continue;
     const s = 0.28 + rng() * 0.55;
     setInst(mossMesh, mi, x, groundHeight(x, z) + s * 0.28, z, s * (0.9 + rng() * 0.4), s * (0.45 + rng() * 0.3), s * (0.85 + rng() * 0.4), rng() * TAU, rng() * 0.4, rng() * 0.4);
@@ -196,6 +210,26 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
   finish(stemMesh);
   finish(capE);
   finish(capT);
+  const glowArt = [];
+  if (art && art.models && art.models.glow_1) {
+    stemMesh.visible = false;
+    capE.visible = false;
+    capT.visible = false;
+    const parts = instancedFromGltf(scene, art.models.glow_1, shroomN, { receive: true, textures: art.textures });
+    for (let i = 0; i < si; i++) {
+      stemMesh.getMatrixAt(i, dummy.matrix);
+      dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+      dummy.position.y -= dummy.scale.y * 0.5;
+      dummy.scale.setScalar(1.25);
+      setParts(parts, i, dummy);
+    }
+    finishParts(parts, si);
+    for (const mesh of parts) {
+      mesh.material.emissive = new THREE.Color(0x5ee0c4);
+      mesh.material.emissiveIntensity = 0.16;
+    }
+    glowArt.push(...parts);
+  }
 
   const glowFernMesh = addInstanced(new THREE.ConeGeometry(0.85, 1, 6), glowFernMat, glowFernN);
   let gi = 0;
@@ -207,8 +241,8 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
     const x = Math.cos(a) * r + (rng() - 0.5) * 2.4;
     const z = Math.sin(a) * r + (rng() - 0.5) * 2.4;
     if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.4 || deny(x, z)) continue;
-    const s = 0.5 + rng() * 0.7;
-    setInst(glowFernMesh, gi, x, groundHeight(x, z) + s * 0.3, z, s, s * 0.55, s * 0.85, rng() * TAU, (rng() - 0.5) * 0.2, (rng() - 0.5) * 0.16);
+    const s = 0.85 + rng() * 0.9;
+    setInst(glowFernMesh, gi, x, groundHeight(x, z) + s * 0.3, z, s, s * 0.7, s, rng() * TAU, (rng() - 0.5) * 0.2, (rng() - 0.5) * 0.16);
     gi++;
   }
   glowFernMesh.count = gi;
@@ -216,13 +250,13 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
 
   const pipMesh = addInstanced(new THREE.SphereGeometry(0.16, 6, 5), pipMat, pipN);
   let pi = 0;
-  for (let i = 5; i < RIVER_LINE.length - 5 && pi < pipN; i += phone ? 3 : 2) {
-    const frame = riverFrame(i);
+  for (let i = 5; i < VISUAL_RIVER.length - 5 && pi < pipN; i += phone ? 3 : 2) {
+    const frame = visualRiverFrame(i);
     for (const side of [-1, 1]) {
       if (pi >= pipN) break;
       const off = riverHalfW(i) + 0.35 + rng() * 0.85;
-      const x = RIVER_LINE[i].x + frame.nx * off * side;
-      const z = RIVER_LINE[i].z + frame.nz * off * side;
+      const x = VISUAL_RIVER[i].x + frame.nx * off * side;
+      const z = VISUAL_RIVER[i].z + frame.nz * off * side;
       if (!onIsle(x, z, 1.8) || deny(x, z)) continue;
       const s = 0.7 + rng() * 0.8;
       setInst(pipMesh, pi, x, groundHeight(x, z) + 0.12, z, s, s * 0.45, s);
@@ -233,14 +267,14 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
   finish(pipMesh);
 
   {
-    const line = RIVER_LINE;
+    const line = VISUAL_RIVER;
     const n = line.length;
     const pos = [];
     const uv = [];
     const idx = [];
     const across = 3;
     for (let i = 0; i < n; i++) {
-      const frame = riverFrame(i);
+      const frame = visualRiverFrame(i);
       const hw = riverHalfW(i) + 1.35;
       for (let k = 0; k < across; k++) {
         const u = k / (across - 1);
@@ -290,6 +324,43 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
   }
   bushMesh.count = bi;
   finish(bushMesh);
+  if (art && art.models && art.models.bush) {
+    bushMesh.visible = false;
+    const parts = instancedFromGltf(scene, art.models.bush, bushN, { receive: true, textures: art.textures });
+    for (let i = 0; i < bi; i++) {
+      bushMesh.getMatrixAt(i, dummy.matrix);
+      dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+      dummy.position.y -= dummy.scale.y * 0.38;
+      dummy.scale.setScalar(Math.max(dummy.scale.x, 0.7) * 1.15);
+      setParts(parts, i, dummy);
+    }
+    finishParts(parts, bi);
+  }
+  if (art && art.models && art.models.flower) {
+    const flowerN = Math.round((phone ? 40 : 72) * dens);
+    const parts = instancedFromGltf(scene, art.models.flower, flowerN, { receive: true, textures: art.textures });
+    for (const mesh of parts) {
+      mesh.material.emissive = new THREE.Color(0x3dcaa8);
+      mesh.material.emissiveIntensity = 0.08;
+      glowArt.push(...parts);
+    }
+    let placed = 0;
+    let tries = 0;
+    while (placed < flowerN && tries < 1400) {
+      tries++;
+      const a = rng() * TAU;
+      const r = 8 + Math.sqrt(rng()) * 74;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.2 || deny(x, z)) continue;
+      dummy.position.set(x, groundHeight(x, z), z);
+      dummy.rotation.set(0, rng() * TAU, 0);
+      dummy.scale.setScalar(1.35 + rng() * 0.7);
+      setParts(parts, placed, dummy);
+      placed++;
+    }
+    finishParts(parts, placed);
+  }
 
   const bloomStem = addInstanced(new THREE.CylinderGeometry(0.03, 0.045, 1, 5), stemMat, bloomN);
   const bloomPetal = addInstanced(new THREE.SphereGeometry(1, 7, 5), new THREE.MeshStandardMaterial({
@@ -335,9 +406,9 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
 
   const hazeMesh = addInstanced(new THREE.PlaneGeometry(1, 1), hazeMat, hazeN);
   let hi = 0;
-  const step = Math.max(8, Math.floor((RIVER_LINE.length - 8) / hazeN));
-  for (let i = 6; i < RIVER_LINE.length - 6 && hi < hazeN; i += step) {
-    const p = RIVER_LINE[i];
+  const step = Math.max(8, Math.floor((VISUAL_RIVER.length - 8) / hazeN));
+  for (let i = 6; i < VISUAL_RIVER.length - 6 && hi < hazeN; i += step) {
+    const p = VISUAL_RIVER[i];
     const s = phone ? 16 : 20;
     setInst(hazeMesh, hi, p.x, groundHeight(p.x, p.z) + 2.4, p.z, s, s * 0.72, 1, 0, -Math.PI / 2, 0);
     hi++;
@@ -350,12 +421,99 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
    * @param {number} night
    * @param {number} dusk
    */
+  function plant(name, count, scale, glow) {
+    if (!art || !art.models || !art.models[name]) return;
+    const parts = instancedFromGltf(scene, art.models[name], count, { receive: true, textures: art.textures });
+    if (glow) {
+      for (const mesh of parts) {
+        mesh.material.emissive = new THREE.Color(0x3dcaa8);
+        mesh.material.emissiveIntensity = 0.08;
+        glowArt.push(mesh);
+      }
+    }
+    let placed = 0;
+    let tries = 0;
+    while (placed < count && tries < count * 18) {
+      tries++;
+      const a = rng() * TAU;
+      const r = 8 + Math.sqrt(rng()) * 76;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.4 || deny(x, z)) continue;
+      dummy.position.set(x, groundHeight(x, z), z);
+      dummy.rotation.set(0, rng() * TAU, 0);
+      dummy.scale.setScalar(scale * (0.85 + rng() * 0.4));
+      setParts(parts, placed, dummy);
+      placed++;
+    }
+    finishParts(parts, placed);
+  }
+
+  plant('plant_big', Math.round((phone ? 28 : 48) * dens), 1.15, false);
+  plant('plant_fan', Math.round((phone ? 22 : 40) * dens), 1.05, false);
+  plant('fern_soft', Math.round((phone ? 36 : 64) * dens), 1.2, false);
+  plant('bush_soft', Math.round((phone ? 18 : 32) * dens), 1.1, false);
+  plant('bush_flower', Math.round((phone ? 14 : 26) * dens), 1.05, true);
+  plant('flower_soft', Math.round((phone ? 24 : 42) * dens), 1.15, true);
+  plant('bamboo', Math.round((phone ? 16 : 28) * dens), 1.2, false);
+  plant('mushroom_soft', Math.round((phone ? 12 : 22) * dens), 1.1, true);
+
+  if (art && art.models && art.models.lily) {
+    const lilyN = Math.round((phone ? 18 : 32) * dens);
+    const parts = instancedFromGltf(scene, art.models.lily, lilyN, { receive: true, textures: art.textures });
+    let placed = 0;
+    for (let i = 6; i < VISUAL_RIVER.length - 6 && placed < lilyN; i += 3) {
+      const frame = visualRiverFrame(i);
+      const side = placed % 2 === 0 ? -1 : 1;
+      const off = riverHalfW(i) * 0.45;
+      const x = VISUAL_RIVER[i].x + frame.nx * off * side;
+      const z = VISUAL_RIVER[i].z + frame.nz * off * side;
+      dummy.position.set(x, groundHeight(x, z) + 0.16, z);
+      dummy.rotation.set(0, rng() * TAU, 0);
+      dummy.scale.setScalar(2.4);
+      setParts(parts, placed, dummy);
+      placed++;
+    }
+    finishParts(parts, placed);
+  }
+
+  if (art && art.models && art.models.vine) {
+    const vineArtN = Math.round((phone ? 10 : 18) * dens);
+    for (let i = 0; i < vineArtN; i++) {
+      const a = rng() * TAU;
+      const edge = radiusAt(a) - 2.6;
+      const node = cloneModel(art.models.vine, art.textures);
+      if (!node) break;
+      node.position.set(Math.cos(a) * edge, groundHeight(Math.cos(a) * edge, Math.sin(a) * edge) - 0.4, Math.sin(a) * edge);
+      node.rotation.y = a;
+      node.scale.setScalar(1.1);
+      scene.add(node);
+    }
+  }
+
+  if (art && art.models && art.models.moss_hang) {
+    const mossArtN = Math.round((phone ? 12 : 22) * dens);
+    for (let i = 0; i < mossArtN; i++) {
+      const a = rng() * TAU;
+      const edge = radiusAt(a) - 3.4 - rng() * 2.2;
+      const node = cloneModel(art.models.moss_hang, art.textures);
+      if (!node) break;
+      const x = Math.cos(a) * edge;
+      const z = Math.sin(a) * edge;
+      node.position.set(x, groundHeight(x, z) + 1.4, z);
+      node.rotation.y = a;
+      node.scale.setScalar(1.35);
+      scene.add(node);
+    }
+  }
+
   function update(elapsed, night, dusk) {
     const bio = clamp(Math.max(night, dusk * 0.5), 0, 1);
     const pulse = 0.86 + 0.14 * Math.sin(elapsed * 1.2);
     const pulseB = 0.86 + 0.14 * Math.sin(elapsed * 1.55 + 1.1);
     capEmerald.emissiveIntensity = (0.06 + bio * 1.02) * pulse;
     capTeal.emissiveIntensity = (0.05 + bio * 0.96) * pulseB;
+    for (const mesh of glowArt) mesh.material.emissiveIntensity = (0.12 + bio * 2.7) * pulse;
     glowFernMat.emissiveIntensity = (0.04 + bio * 0.88) * pulse;
     pipMat.emissiveIntensity = (0.04 + bio * 1.05) * pulseB;
     petalMat.emissiveIntensity = (0.05 + bio * 1.15) * pulse;
@@ -363,7 +521,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked }) {
     shoreMat.emissiveIntensity = bio * 0.8;
     shoreMat.opacity = 0.08 + bio * 0.5;
     hazeMat.color.copy(dayMist).lerp(duskMist, clamp(dusk, 0, 1)).lerp(nightMist, clamp(night, 0, 1));
-    hazeMat.opacity = 0.12 + dusk * 0.08 + night * 0.05;
+    hazeMat.opacity = 0.015 + dusk * 0.04 + night * 0.06;
   }
 
   return { update };

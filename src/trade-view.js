@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import tradeTable from '../data/trade.json' with { type: 'json' };
+import { cloneModel } from './art-kit.js';
 
 const VESSEL_N = tradeTable.maxVessels;
 const ROUTE_N = 16;
@@ -11,7 +12,7 @@ const ROUTE_N = 16;
 /**
  * @param {{ scene: THREE.Scene }} opts
  */
-export function createTradeView({ scene }) {
+export function createTradeView({ scene, art = null }) {
   const hullMat = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.78 });
   const trimMat = new THREE.MeshStandardMaterial({ color: 0xc4a06a, roughness: 0.7 });
   const sailMat = new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.7, side: THREE.DoubleSide });
@@ -43,9 +44,13 @@ export function createTradeView({ scene }) {
     const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.1, 0), glowMat);
     lamp.position.set(0.55, 0.42, 0);
     group.add(hull, keel, mast, sail, cabin, balloon, gondola, fin, lamp);
+    const artBoat = art && art.models && art.models.boat ? cloneModel(art.models.boat, art.textures) : null;
+    const artAir = art && art.models && art.models.airship ? cloneModel(art.models.airship, art.textures) : null;
+    if (artBoat) { artBoat.visible = false; group.add(artBoat); }
+    if (artAir) { artAir.visible = false; group.add(artAir); }
     group.visible = false;
     scene.add(group);
-    vessels.push({ group, hull, keel, mast, sail, cabin, balloon, gondola, fin, lamp });
+    vessels.push({ group, hull, keel, mast, sail, cabin, balloon, gondola, fin, lamp, artBoat, artAir });
   }
 
   const routes = [];
@@ -73,6 +78,13 @@ export function createTradeView({ scene }) {
       slot.group.position.set(vessel.x, vessel.y, vessel.z);
       slot.group.rotation.y = Math.atan2(vessel.tx - vessel.x, vessel.tz - vessel.z);
       const air = vessel.kind === 'airship';
+      if (slot.artBoat || slot.artAir) {
+        slot.hull.visible = slot.keel.visible = slot.mast.visible = slot.sail.visible = slot.cabin.visible = false;
+        slot.balloon.visible = slot.gondola.visible = slot.fin.visible = slot.lamp.visible = false;
+        if (slot.artBoat) slot.artBoat.visible = !air;
+        if (slot.artAir) slot.artAir.visible = air;
+        continue;
+      }
       slot.sail.visible = !air;
       slot.mast.visible = !air;
       slot.cabin.visible = !air;

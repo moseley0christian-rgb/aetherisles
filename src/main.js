@@ -14,8 +14,9 @@ import { skyPosesFromBlends } from '../sim/sky.js';
 import { TRADE_RULES } from '../sim/trade.js';
 import { createInitialState } from '../sim/state.js';
 import { stepHost, stepSim } from '../sim/step.js';
-import { detectQuality } from './quality.js';
+import { detectQuality, writeGraphicsPref } from './quality.js';
 import { createBloom } from './bloom.js';
+import { hideLoader, loadArtPack } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -31,18 +32,20 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.pixelRatio
 renderer.shadowMap.enabled = quality.shadows;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 camera.near = 0.25; camera.far = 950;
 
 const bloom = await createBloom(renderer, scene, camera, quality.bloom);
 kit.setRender(() => bloom.render());
 
-const world = createWorld({ scene, renderer, phone: touchDevice, quality });
+const art = await loadArtPack();
+const world = createWorld({ scene, renderer, phone: touchDevice, quality, art });
 world.refreshEra(0);
-const citizens = createCitizens({ scene, detail: quality.citizenDetail });
+const citizens = createCitizens({ scene, detail: quality.citizenDetail, art });
 const civView = createCivView({ scene, groundHeight: world.groundHeight });
-const tradeView = createTradeView({ scene });
+const tradeView = createTradeView({ scene, art });
+hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
@@ -146,8 +149,41 @@ function buildPowerbar() {
   });
   const hand = $('hand-btn');
   if (hand) hand.addEventListener('click', () => queue({ type: 'arm', power: null }));
+  const gfx = $('gfx-select');
+  if (gfx) {
+    gfx.value = quality.pref || 'auto';
+    gfx.addEventListener('change', () => {
+      writeGraphicsPref(gfx.value);
+      location.reload();
+    });
+  }
   showCategory(activeCategory);
 }
+const DOCK_STORE = 'aether-dock-collapsed';
+function phoneDock() {
+  return window.matchMedia('(max-width: 700px), (max-height: 480px) and (max-width: 940px)').matches;
+}
+function setDockCollapsed(collapsed) {
+  document.body.classList.toggle('dock-collapsed', !!collapsed);
+  const toggle = $('dock-toggle');
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    toggle.setAttribute('aria-label', collapsed ? 'Show controls' : 'Hide controls');
+  }
+  try { localStorage.setItem(DOCK_STORE, collapsed ? '1' : '0'); } catch (e) { /* ignore */ }
+}
+function bindDock() {
+  const toggle = $('dock-toggle');
+  if (!toggle) return;
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(DOCK_STORE) === '1'; } catch (e) { collapsed = false; }
+  if (!phoneDock()) collapsed = false;
+  setDockCollapsed(collapsed);
+  toggle.addEventListener('click', () => {
+    setDockCollapsed(!document.body.classList.contains('dock-collapsed'));
+  });
+}
+bindDock();
 buildPowerbar();
 function setText(el, v) { if (el && el.__t !== v) { el.__t = v; el.textContent = v; } }
 function queue(command) { commandQueue.push(command); }

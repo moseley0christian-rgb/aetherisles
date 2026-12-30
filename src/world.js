@@ -9,12 +9,14 @@ import { distToRoad, nearBridge } from '../sim/routes.js';
 import { createSettlementView } from './settlement-view.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
-import { RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { VISUAL_RIVER, nearestVisualRiver, riverCut } from './visual-river.js';
 import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
 import { createJungle } from './jungle.js';
 import { makeCanopyTexture, makeGroundTexture, mistSprite } from './look.js';
 import { scaledCount } from './quality.js';
+import { applyMaps, cloneModel, finishParts, instancedFromGltf, setParts, windClock } from './art-kit.js';
 
 const TAU = Math.PI * 2;
 const col = (hex) => new THREE.Color(hex);
@@ -106,7 +108,7 @@ function makeCloudTexture() {
   });
 }
 
-export function createWorld({ scene, renderer, phone = false, quality = null }) {
+export function createWorld({ scene, renderer, phone = false, quality = null, art = null }) {
   const q = quality || { foliage: phone ? 0.45 : 1, shadowMap: phone ? 1024 : 2048, shadows: true, mist: phone ? 0.5 : 1, extraFalls: phone ? 1 : 3 };
   const rng = mulberry32(WORLD_SEED);
   const dummy = new THREE.Object3D();
@@ -118,7 +120,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   const lowerY = -48;
   const PLAZA_H = rawHeight(plaza.x, plaza.z);
   const TREE_H = rawHeight(treePos.x, treePos.z);
-  const riverLine = RIVER_LINE;
+  const riverLine = VISUAL_RIVER;
   const layout = createLayout();
   const bridges = layout.bridges;
   const roads = layout.roads;
@@ -142,18 +144,37 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   upgrade('assets/ground.jpg', groundTex);
   upgrade('assets/canopy.jpg', canopyTex);
   [groundTex, canopyTex].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso; });
-  const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, vertexColors: true, roughness: 0.95, metalness: 0 });
+  if (art && art.textures && art.textures.grass_albedo) {
+    groundTex.image = art.textures.grass_albedo.image;
+    groundTex.needsUpdate = true;
+  }
+  const groundMat = new THREE.MeshStandardMaterial({
+    map: groundTex,
+    normalMap: art && art.textures ? art.textures.grass_normal || null : null,
+    roughnessMap: art && art.textures ? art.textures.grass_rough || null : null,
+    vertexColors: true, roughness: 0.95, metalness: 0,
+  });
+  if (groundMat.normalMap) groundMat.normalScale = new THREE.Vector2(0.85, 0.85);
   const underMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, flatShading: true, side: THREE.DoubleSide });
-  const canopyMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: 0xe7ffe8, roughness: 0.84, metalness: 0, emissive: 0x1f8a52, emissiveMap: canopyTex, emissiveIntensity: 0.06 });
-  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92, metalness: 0, color: 0xd9c7b4, emissive: 0x1a6a48, emissiveIntensity: 0.04 });
+  if (art && art.textures && art.textures.canopy_albedo) {
+    canopyTex.image = art.textures.canopy_albedo.image;
+    canopyTex.needsUpdate = true;
+  }
+  if (art && art.textures && art.textures.bark_albedo) {
+    barkTex.image = art.textures.bark_albedo.image;
+    barkTex.needsUpdate = true;
+  }
+  const canopyMat = new THREE.MeshStandardMaterial({ map: canopyTex, color: 0xe7ffe8, roughness: 0.84, metalness: 0, emissive: 0x1f8a52, emissiveMap: canopyTex, emissiveIntensity: 0.06, normalMap: art && art.textures ? art.textures.canopy_normal || null : null });
+  const barkMat = new THREE.MeshStandardMaterial({ map: barkTex, roughness: 0.92, metalness: 0, color: 0xd9c7b4, emissive: 0x1a6a48, emissiveIntensity: 0.04, normalMap: art && art.textures ? art.textures.bark_normal || null : null });
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x6d8474, roughness: 0.92, metalness: 0.04, flatShading: true });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.85 });
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0xa89062, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0xc4ae82, roughness: 1, emissive: 0x1a6a62, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const plazaMat = new THREE.MeshStandardMaterial({ map: plazaTex, roughness: 0.82, metalness: 0.05 });
   // Soft teal, emerald, and warm gold. Intensities follow `tod` in `update`.
   const glowCyan = new THREE.MeshStandardMaterial({ color: 0xdffaf4, emissive: 0x1a8f84, emissiveIntensity: 0.2, roughness: 0.38 });
   const glowRose = new THREE.MeshStandardMaterial({ color: 0xe5ffe8, emissive: 0x1c8a54, emissiveIntensity: 0.18, roughness: 0.4 });
   const glowGold = new THREE.MeshStandardMaterial({ color: 0xfff3d4, emissive: 0xe8a84a, emissiveIntensity: 0.28, roughness: 0.32 });
+  const glowArtParts = [];
   function addInstanced(geo, mat, cap, opts = {}) {
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.castShadow = !!opts.cast;
@@ -187,7 +208,10 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   const fill = new THREE.DirectionalLight(0x9ed4a8, 0.42);
   fill.position.set(-40, 30, -30);
   scene.add(fill);
-  const fog = new THREE.FogExp2(0xb7dcc0, 0.0036);
+  const rim = new THREE.DirectionalLight(0xb9d7ff, 0.08);
+  rim.position.set(50, 28, -60);
+  scene.add(rim);
+  const fog = new THREE.FogExp2(0x7ec8a4, 0.00055);
   scene.fog = fog;
   scene.background = new THREE.Color(0xb7dcc0);
   const skyMat = new THREE.ShaderMaterial({
@@ -228,9 +252,47 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   const moon = new THREE.Mesh(new THREE.CircleGeometry(7, 28), moonMat);
   moon.renderOrder = -9; moon.frustumCulled = false;
   scene.add(moon);
+  const TERRAIN_SEG = 128, TERRAIN_RINGS = 32;
+  function terrainVertexY(i, s) {
+    const t = i / TERRAIN_RINGS;
+    const th = (s / TERRAIN_SEG) * TAU;
+    const r = radiusAt(th) * t;
+    const x = Math.cos(th) * r, z = Math.sin(th) * r;
+    let y = groundHeight(x, z) - (i === TERRAIN_RINGS ? 0.22 : 0);
+    const river = nearestVisualRiver(x, z);
+    y -= riverCut(river.dist, river.halfW);
+    return { x, y, z };
+  }
+  function terrainMeshY(x, z) {
+    const r = Math.hypot(x, z);
+    let th = Math.atan2(z, x);
+    if (th < 0) th += TAU;
+    const R = radiusAt(th);
+    const t = Math.min(1, r / Math.max(R, 1e-6));
+    const fi = t * TERRAIN_RINGS;
+    const fs = (th / TAU) * TERRAIN_SEG;
+    const i0 = Math.min(TERRAIN_RINGS - 1, Math.floor(fi));
+    const s0 = Math.floor(fs) % TERRAIN_SEG;
+    const s1 = (s0 + 1) % TERRAIN_SEG;
+    const a = terrainVertexY(i0, s0), b = terrainVertexY(i0, s1), c = terrainVertexY(i0 + 1, s0), d = terrainVertexY(i0 + 1, s1);
+    const hit = (p, q, s) => {
+      const v0x = q.x - p.x, v0z = q.z - p.z;
+      const v1x = s.x - p.x, v1z = s.z - p.z;
+      const v2x = x - p.x, v2z = z - p.z;
+      const den = v0x * v1z - v1x * v0z;
+      if (Math.abs(den) < 1e-8) return null;
+      const v = (v2x * v1z - v1x * v2z) / den;
+      const w = (v0x * v2z - v2x * v0z) / den;
+      const u = 1 - v - w;
+      if (u < -0.03 || v < -0.03 || w < -0.03) return null;
+      return u * p.y + v * q.y + w * s.y;
+    };
+    const y = hit(a, b, c);
+    return y == null ? (hit(b, d, c) ?? groundHeight(x, z)) : y;
+  }
   // ---------------------------------------------------------------- terrain
   {
-    const SEG = 128, RINGS = 32;
+    const SEG = TERRAIN_SEG, RINGS = TERRAIN_RINGS;
     const pos = [], colr = [], uv = [], idx = [];
     for (let i = 0; i <= RINGS; i++) {
       const t = i / RINGS;
@@ -239,20 +301,24 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         const R = radiusAt(th);
         const r = R * t;
         const x = Math.cos(th) * r, z = Math.sin(th) * r;
-        const y = groundHeight(x, z) - (i === RINGS ? 0.22 : 0);
+        let y = groundHeight(x, z) - (i === RINGS ? 0.22 : 0);
+        const river = nearestVisualRiver(x, z);
+        y -= riverCut(river.dist, river.halfW);
         pos.push(x, y, z);
-        uv.push(x / 13, z / 13);
-        const v = 0.94 + 0.07 * Math.sin(x * 0.31 + z * 0.17) + 0.04 * Math.cos(z * 0.4 - x * 0.13);
+        uv.push(x / 7.2, z / 7.2);
+        const v = 0.96 + 0.10 * Math.sin(x * 0.31 + z * 0.17) + 0.07 * Math.cos(z * 0.4 - x * 0.13) + 0.05 * Math.sin(x * 0.09 - z * 0.11);
         const rimMix = sstep(0.82, 1.0, t);
         const bank = 1 - sstep(3.2, 18, distToRiver(x, z));
         const hx = groundHeight(x + 1.1, z) - groundHeight(x - 1.1, z);
         const hz = groundHeight(x, z + 1.1) - groundHeight(x, z - 1.1);
         const slope = Math.min(1, Math.hypot(hx, hz) * 0.55);
-        const moss = 0.08 * Math.sin(x * 0.17 + z * 0.13);
+        const moss = 0.12 * Math.sin(x * 0.17 + z * 0.13);
+        const dirt = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05);
+        const photo = art && art.textures && art.textures.grass_albedo ? 1.08 : 1;
         colr.push(
-          lerp(0.74, 0.52, rimMix) * lerp(1, 0.78, bank) * lerp(1, 0.72, slope) * v,
-          lerp(0.98, 0.70, rimMix) * lerp(1, 1.02, bank) * lerp(1, 0.8, slope) * (v + moss),
-          lerp(0.78, 0.58, rimMix) * lerp(1, 0.88, bank) * lerp(1, 0.7, slope) * v,
+          lerp(0.86, 0.62, rimMix) * lerp(1, 0.82, bank) * lerp(1, 0.78, slope) * v * photo * lerp(1, 1.08, dirt),
+          lerp(1.08, 0.82, rimMix) * lerp(1, 1.04, bank) * lerp(1, 0.84, slope) * (v + moss) * photo,
+          lerp(0.78, 0.60, rimMix) * lerp(1, 0.90, bank) * lerp(1, 0.74, slope) * v * photo,
         );
       }
     }
@@ -335,20 +401,33 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     scene.add(lpts);
   }
   // ---------------------------------------------------------------- rivers, waterfall, roads, plaza
-  function makeRibbon(line, halfW, yOff, material, uAcross = 1, vScale = 0.12, crown = 0) {
+  function makeRibbon(line, halfW, yOff, material, uAcross = 1, vScale = 0.12, crown = 0, flat = 0) {
     const n = line.length;
     const pos = [], uv = [], idx = [];
-    const across = 3;
+    const across = 7;
     for (let i = 0; i < n; i++) {
       const a = line[Math.max(0, i - 1)], b = line[Math.min(n - 1, i + 1)];
       let tx = b.x - a.x, tz = b.z - a.z; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
       const nx = -tz, nz = tx;
       const hw = typeof halfW === 'function' ? halfW(i) : halfW;
+      let level = 0;
+      if (flat > 0) {
+        let top = -1e9;
+        for (let k = 0; k < across; k++) {
+          const u = k / (across - 1);
+          const off = (u - 0.5) * 2 * hw * 0.55;
+          top = Math.max(top, terrainMeshY(line[i].x + nx * off, line[i].z + nz * off));
+        }
+        level = top + flat;
+      }
       for (let k = 0; k < across; k++) {
         const u = k / (across - 1);
         const off = (u - 0.5) * 2 * hw;
         const x = line[i].x + nx * off, z = line[i].z + nz * off;
-        pos.push(x, groundHeight(x, z) + yOff + crown * Math.sin(u * Math.PI), z);
+        const y = flat > 0
+          ? level + crown * Math.sin(u * Math.PI)
+          : groundHeight(x, z) - riverCut(nearestVisualRiver(x, z).dist, nearestVisualRiver(x, z).halfW) + yOff + crown * Math.sin(u * Math.PI);
+        pos.push(x, y, z);
         uv.push(u * uAcross, (i * 0.55) * vScale);
       }
     }
@@ -363,30 +442,39 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     const m = new THREE.Mesh(g, material); m.receiveShadow = false;
     scene.add(m); return m;
   }
-  makeRibbon(riverLine, (i) => riverHalfW(i) + 0.85, 0.045, new THREE.MeshStandardMaterial({ color: 0x143f47, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+  makeRibbon(riverLine, (i) => riverHalfW(i) * 1.22 + 0.35, 0, new THREE.MeshStandardMaterial({ color: 0x1a7f74, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 1, 0.12, 0, 0.045);
   const waterMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, fog: false,
-    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#0a3e42') }, uShallow: { value: new THREE.Color('#2f9a86') }, uGlow: { value: new THREE.Color('#d7fff4') } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    transparent: false, depthWrite: true, fog: false,
+    uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uDeep: { value: new THREE.Color('#0e7d74') }, uShallow: { value: new THREE.Color('#3dbeae') }, uGlow: { value: new THREE.Color('#d7fff4') }, uNrm: { value: (() => { if (art && art.textures && art.textures.water_normal) return art.textures.water_normal; const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })() } },
+    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    vertexShader: `varying vec2 vUv; varying vec3 vWorld; void main(){ vUv = uv; vec4 world = modelMatrix * vec4(position, 1.0); vWorld = world.xyz; gl_Position = projectionMatrix * viewMatrix * world; }`,
     fragmentShader: `
-      varying vec2 vUv; uniform float uTime; uniform float uNight; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uGlow;
+      varying vec2 vUv; varying vec3 vWorld; uniform float uTime; uniform float uNight; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uGlow; uniform sampler2D uNrm;
       void main(){
-        float edge = smoothstep(0.0, 0.24, vUv.x) * smoothstep(1.0, 0.76, vUv.x);
-        vec3 c = mix(uDeep, uShallow, edge * 0.85 + 0.1);
-        float rip = sin(vUv.y * 92.0 - uTime * 2.6 + sin(vUv.x * 11.0 + uTime * 0.7) * 2.0) * 0.5 + 0.5;
-        float rip2 = sin(vUv.y * 38.0 + uTime * 1.4 + vUv.x * 9.0) * 0.5 + 0.5;
-        float s = smoothstep(0.76, 0.98, rip) * edge;
-        c += uGlow * s * (0.16 + uNight * 0.42);
-        c += vec3(1.0, 0.86, 0.55) * s * uNight * 0.2;
-        c += vec3(0.55, 0.85, 0.8) * rip2 * 0.08;
-        float foam = smoothstep(0.62, 0.98, 1.0 - edge) * (0.34 + 0.18 * rip);
-        c += vec3(0.9, 0.98, 0.94) * foam;
-        gl_FragColor = vec4(c, mix(0.68, 0.93, edge));
+        float across = abs(vUv.x - 0.5) * 2.0;
+        float deep = 1.0 - smoothstep(0.08, 0.78, across);
+        vec2 flowA = vUv * vec2(3.2, 14.0) + vec2(uTime * 0.025, -uTime * 0.11);
+        vec2 flowB = vUv * vec2(5.0, 9.0) + vec2(-uTime * 0.04, -uTime * 0.07);
+        vec3 n1 = texture2D(uNrm, flowA).xyz * 2.0 - 1.0;
+        vec3 n2 = texture2D(uNrm, flowB).xyz * 2.0 - 1.0;
+        vec3 nrm = normalize(vec3(n1.xy + n2.xy, 1.0));
+        vec3 c = mix(uShallow, uDeep, deep);
+        c = mix(c, vec3(0.42, 0.78, 0.70), (1.0 - deep) * 0.5);
+        float flowBand = 0.5 + 0.5 * sin(vUv.y * 22.0 - uTime * 2.6 + nrm.y * 4.0);
+        c *= 0.90 + flowBand * 0.16;
+        float spec = pow(max(0.0, nrm.x * 0.35 + nrm.y * 0.2 + 0.55), 24.0);
+        c += vec3(0.55, 0.78, 0.76) * spec * 0.10;
+        float foamLine = smoothstep(0.80, 1.0, across);
+        float foamWave = 0.40 + 0.60 * sin(vUv.y * 14.0 - uTime * 1.6 + nrm.x);
+        c = mix(c, vec3(0.62, 0.86, 0.80), foamLine * foamWave * 0.55);
+        c *= mix(1.0, 0.86, uNight);
+        c += uGlow * deep * uNight * 0.16;
+        gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });
-  const riverMesh = makeRibbon(riverLine, riverHalfW, 0.13, waterMat, 1, 0.12, 0.06);
+  const riverMesh = makeRibbon(riverLine, (i) => riverHalfW(i) * 1.22, 0, waterMat, 1, 0.12, 0.02, 0.09);
   riverMesh.renderOrder = 2;
   const wfMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
@@ -410,19 +498,37 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       }`,
   });
   {
-    const fr = riverFrame(riverLine.length - 1);
-    const dir = Math.atan2(fr.tz, fr.tx);
+    const ends = [0, riverLine.length - 1];
+    for (const endIndex of ends) {
+      const fr = riverFrame(endIndex);
+      const dir = Math.atan2(fr.tz, fr.tx);
       const endR = radiusAt(dir) - 1.4;
       const ex = Math.cos(dir) * endR, ez = Math.sin(dir) * endR;
-      const gf = new THREE.PlaneGeometry(5.8, 42, 1, 12);
-    const p = gf.attributes.position;
-    for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, -0.018 * y * y); }
-    gf.computeVertexNormals();
-    const fall = new THREE.Mesh(gf, wfMat);
-      fall.position.set(ex + fr.tx * 1.6, groundHeight(ex, ez) - 19.5, ez + fr.tz * 1.6);
-      fall.lookAt(ex + fr.tx * 24, fall.position.y, ez + fr.tz * 24);
-    fall.renderOrder = 3;
-    scene.add(fall);
+      const gf = new THREE.PlaneGeometry(6.4, 46, 1, 14);
+      const p = gf.attributes.position;
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setZ(i, -0.018 * y * y); }
+      gf.computeVertexNormals();
+      const fall = new THREE.Mesh(gf, wfMat);
+      const outward = endIndex === 0 ? -1 : 1;
+      fall.position.set(ex + fr.tx * 1.6 * outward, groundHeight(ex, ez) - 20.5, ez + fr.tz * 1.6 * outward);
+      fall.lookAt(ex + fr.tx * 24 * outward, fall.position.y, ez + fr.tz * 24 * outward);
+      fall.renderOrder = 3;
+      scene.add(fall);
+      const lipModel = (art && art.models && (art.models.fall_top || art.models.fall_rock)) || null;
+      if (lipModel) {
+        const lip = cloneModel(lipModel, art.textures);
+        if (lip) {
+          lip.position.set(riverLine[endIndex].x, groundHeight(riverLine[endIndex].x, riverLine[endIndex].z) - 0.15, riverLine[endIndex].z);
+          lip.rotation.y = dir;
+          lip.scale.setScalar(art.models.fall_top ? 1.35 : 1.6);
+          scene.add(lip);
+        }
+      }
+    }
+    const fr = riverFrame(riverLine.length - 1);
+    const dir = Math.atan2(fr.tz, fr.tx);
+    const endR = radiusAt(dir) - 1.4;
+    const ex = Math.cos(dir) * endR, ez = Math.sin(dir) * endR;
     const mistMap = mistSprite();
     const mistMat = new THREE.MeshBasicMaterial({ map: mistMap, color: 0xd7f4ea, transparent: true, opacity: 0.28, depthWrite: false, fog: false });
     const mist = new THREE.Mesh(new THREE.PlaneGeometry(10, 6), mistMat);
@@ -441,7 +547,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       scene.add(extra);
     }
   }
-  const settlementView = createSettlementView({ scene });
+  const settlementView = createSettlementView({ scene, art });
     // Landmark sites (positions shared by landmarks, buildings, flora and jobs)
     const siteList = siteTable.map((s) => ({ key: s.key, x: s.x, z: s.z, r: s.r, name: s.name }));
     const sites = {}; siteList.forEach((s) => { sites[s.key] = s; });
@@ -560,6 +666,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
   const treeLight = new THREE.PointLight(0xffc56a, 6, 28, 2);
   treeLight.position.set(treePos.x, TREE_H + 12, treePos.z + 1);
   scene.add(treeLight);
+  const proceduralTree = [];
   {
     const trunkGeo = new THREE.CylinderGeometry(0.72, 1.12, 1, 10);
     const parts = [
@@ -573,6 +680,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       m.position.set(treePos.x + px, TREE_H + py, treePos.z + pz);
       m.scale.set(sx, sy, sz); m.rotation.set(rx, 0, rz);
       m.castShadow = true; m.receiveShadow = true; scene.add(m);
+      proceduralTree.push(m);
     }
     const rootAngles = [0.95, 1.5, 2.1, 2.7, 3.35, 4.0, 4.6, 5.25];
     for (let k = 0; k < rootAngles.length; k++) {
@@ -586,6 +694,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
       const root = new THREE.Mesh(new THREE.TubeGeometry(curve, 11, 0.5 + (k % 3) * 0.08, 5, false), barkMat);
       root.castShadow = true; root.receiveShadow = true; scene.add(root);
+      proceduralTree.push(root);
     }
     const veinGeo = new THREE.TorusGeometry(1, 0.05, 5, 20);
     const veinMesh = addInstanced(veinGeo, glowCyan, 4);
@@ -638,6 +747,22 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     addVine(treePos.x - 1.0, TREE_H + 15.2, treePos.z - 6.6, 8.0, 1);
     vineMesh.count = vi; bulbRose.count = bri; bulbCyan.count = bci; bulbGold.count = bgi;
     [vineMesh, bulbRose, bulbCyan, bulbGold].forEach((m) => { m.instanceMatrix.needsUpdate = true; });
+    if (art && art.models && art.models.great_tree) {
+        const planted = cloneModel(art.models.great_tree, art.textures);
+      if (planted) {
+        planted.position.set(treePos.x, TREE_H, treePos.z);
+        planted.scale.setScalar(1.08);
+        planted.traverse((obj) => { if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; } });
+        scene.add(planted);
+        canopyMesh.visible = false;
+        vineMesh.visible = false;
+        bulbRose.visible = false;
+        bulbCyan.visible = false;
+        bulbGold.visible = false;
+        veinMesh.visible = false;
+        for (const mesh of proceduralTree) mesh.visible = false;
+      }
+    }
   }
   // Altar
   const altarLight = new THREE.PointLight(0xffc56a, 8, 16, 2);
@@ -748,6 +873,10 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         addBox(g, 1.5, 0.6, 4.6, new THREE.MeshStandardMaterial({ color: 0x77543a, roughness: 0.85 }), 3.5, 0.45, 1.4, 0.4);
         addBox(g, 0.12, 2.5, 0.12, woodMat, 3.5, 1.85, 1.0, 0.4);
         addBox(g, 0.08, 1.5, 1.7, sailMat, 3.5, 1.95, 1.0, 0.4);
+        if (art && art.models && art.models.harbor) {
+          const dock = cloneModel(art.models.harbor, art.textures);
+          if (dock) g.add(dock);
+        }
         siteGroups.harbor = g;
       }
       // Skyport
@@ -767,6 +896,10 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         const ring = new THREE.Mesh(new THREE.TorusGeometry(2.85, 0.1, 6, 40), glowCyan); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.16; g.add(ring);
         skyBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.15, 90, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xb7f0d8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
         skyBeam.position.set(0, 46, 0); skyBeam.visible = false; g.add(skyBeam);
+        if (art && art.models && art.models.skyport) {
+          const port = cloneModel(art.models.skyport, art.textures);
+          if (port) g.add(port);
+        }
         siteGroups.skyport = g;
       }
     }
@@ -798,6 +931,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     const leafTints = ['#e9fff0', '#f3ffe6', '#e4fff4', '#f7ffe8', '#dff8ea', '#eefae0'].map(col);
     const leafDeep = col('#c6efd4');
     let ti = 0, ci = 0, tries = 0;
+    const treePlaced = [];
       while (ti < MAXT && tries < 5600) {
       tries++;
         const a = rng() * TAU, r = 14 + Math.sqrt(rng()) * 77;
@@ -806,8 +940,10 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         if (r < 38 && rng() < 0.58) continue;
       const y = groundHeight(x, z);
       const h = 3.2 + rng() * 3.0, tr = 0.28 + rng() * 0.22;
-      setInst(trunkMesh, ti, x, y + h / 2 - 0.1, z, tr, h, tr, rng() * TAU);
+      const yaw = rng() * TAU;
+      setInst(trunkMesh, ti, x, y + h / 2 - 0.1, z, tr, h, tr, yaw);
       trunkMesh.setColorAt(ti, trunkTints[ti % 4]);
+      treePlaced.push({ x, y, z, h, s: 1.45 + tr * 1.6, yaw, variant: ti % 7 });
       ti++;
       const cs = 2.0 + rng() * 1.9;
       setInst(canMesh, ci, x, y + h + cs * 0.32, z, cs, cs * 0.74, cs, rng() * TAU, rng() * 0.2, rng() * 0.2);
@@ -828,6 +964,24 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     trunkMesh.count = ti; canMesh.count = ci;
     trunkMesh.instanceMatrix.needsUpdate = true; canMesh.instanceMatrix.needsUpdate = true;
     trunkMesh.instanceColor.needsUpdate = true; canMesh.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.tree_0) {
+      trunkMesh.visible = false;
+      canMesh.visible = false;
+      const treeIds = ['tree_0', 'tree_1', 'tree_2', 'tree_3', 'tree_soft_0', 'tree_soft_1', 'tree_soft_2'];
+      const variants = treeIds.map((id) => (art.models[id] ? instancedFromGltf(scene, art.models[id], MAXT, { cast: q.shadows !== false, receive: true, textures: art.textures }) : []));
+      const counts = treeIds.map(() => 0);
+      for (const t of treePlaced) {
+        const slot = t.variant % treeIds.length;
+        const parts = variants[slot];
+        if (!parts.length) continue;
+        const i = counts[slot]++;
+        dummy.position.set(t.x, t.y, t.z);
+        dummy.rotation.set(0, t.yaw, 0);
+        dummy.scale.setScalar(t.s * 1.18);
+        setParts(parts, i, dummy);
+      }
+      variants.forEach((parts, k) => finishParts(parts, counts[k]));
+    }
   }
   {
       const MAXF = scaledCount({ foliage: q.foliage }, 380);
@@ -846,9 +1000,20 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       fi++;
     }
     fernMesh.count = fi; fernMesh.instanceMatrix.needsUpdate = true; fernMesh.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.fern) {
+      fernMesh.visible = false;
+      const parts = instancedFromGltf(scene, art.models.fern, MAXF, { receive: true, textures: art.textures });
+      for (let i = 0; i < fi; i++) {
+        fernMesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.scale.multiplyScalar(1.15);
+        setParts(parts, i, dummy);
+      }
+      finishParts(parts, fi);
+    }
   }
   {
-      const MAXG = scaledCount({ foliage: q.foliage }, 640);
+      const MAXG = scaledCount({ foliage: q.foliage }, phone ? 900 : 1400);
     const grassMesh = addInstanced(new THREE.ConeGeometry(0.5, 1, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), MAXG);
     const tints = ['#2f8a48', '#1d7a58', '#4a9a44', '#176858', '#6aaa48'].map(col);
     let gi = 0, tries = 0;
@@ -863,6 +1028,22 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       gi++;
     }
     grassMesh.count = gi; grassMesh.instanceMatrix.needsUpdate = true; grassMesh.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.grass_0) {
+      grassMesh.visible = false;
+      const tuftA = instancedFromGltf(scene, art.models.grass_0, MAXG, { receive: true, textures: art.textures });
+      const tuftB = art.models.grass_1 ? instancedFromGltf(scene, art.models.grass_1, MAXG, { receive: true, textures: art.textures }) : [];
+      let ga = 0, gb = 0;
+      for (let i = 0; i < gi; i++) {
+        grassMesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.position.y -= dummy.scale.y * 0.23;
+        dummy.scale.setScalar(2.55 + (i % 5) * 0.16);
+        if (tuftB.length && i % 2) setParts(tuftB, gb++, dummy);
+        else setParts(tuftA, ga++, dummy);
+      }
+      finishParts(tuftA, ga);
+      if (tuftB.length) finishParts(tuftB, gb);
+    }
   }
   {
       const MAXR = 96;
@@ -882,6 +1063,23 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       rockMesh.setColorAt(ri, tints[ri % tints.length].clone().lerp(col('#2f6b48'), moss)); ri++;
     }
     rockMesh.count = ri; rockMesh.instanceMatrix.needsUpdate = true; rockMesh.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.rock_0) {
+      rockMesh.visible = false;
+      const partsA = instancedFromGltf(scene, art.models.rock_0, MAXR, { cast: true, receive: true, textures: art.textures });
+      const partsB = art.models.rock_soft ? instancedFromGltf(scene, art.models.rock_soft, MAXR, { cast: true, receive: true, textures: art.textures }) : (art.models.rock_1 ? instancedFromGltf(scene, art.models.rock_1, MAXR, { cast: true, receive: true, textures: art.textures }) : []);
+      let na = 0, nb = 0;
+      dummy.rotation.set(0, 0, 0);
+      for (let i = 0; i < ri; i++) {
+        rockMesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        if (partsB.length && i % 3 === 0) {
+          dummy.scale.multiplyScalar(art.models.rock_soft ? 0.85 : 0.28);
+          setParts(partsB, nb++, dummy);
+        } else setParts(partsA, na++, dummy);
+      }
+      finishParts(partsA, na);
+      if (partsB.length) finishParts(partsB, nb);
+    }
   }
   {
       const MAXM = 96;
@@ -909,11 +1107,46 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     }
     stemMesh.count = mi; capR.count = cr; capC.count = cc;
     [stemMesh, capR, capC].forEach((m) => { m.instanceMatrix.needsUpdate = true; });
+    if (art && art.models && art.models.glow_0) {
+      stemMesh.visible = false;
+      capR.visible = false;
+      capC.visible = false;
+      const glowParts = instancedFromGltf(scene, art.models.glow_0, MAXM, { receive: true, textures: art.textures });
+      for (let i = 0; i < mi; i++) {
+        stemMesh.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.position.y -= dummy.scale.y * 0.5;
+        dummy.scale.setScalar(2.15);
+        setParts(glowParts, i, dummy);
+      }
+      finishParts(glowParts, mi);
+      for (const mesh of glowParts) {
+        mesh.material.emissive = new THREE.Color(0x4ad4b4);
+        mesh.material.emissiveIntensity = 0.18;
+      }
+      glowArtParts.push(...glowParts);
+    }
+  }
+  if (art && art.models && art.models.cliff) {
+    const cliffRng = mulberry32(0x2c11f0);
+    const cliffN = 10;
+    const cliffParts = instancedFromGltf(scene, art.models.cliff, cliffN, { cast: true, receive: true, textures: art.textures });
+    for (let i = 0; i < cliffN; i++) {
+      const a = cliffRng() * TAU;
+      const rr = radiusAt(a) - 3.2 - cliffRng() * 2.4;
+      const x = Math.cos(a) * rr, z = Math.sin(a) * rr;
+      dummy.position.set(x, groundHeight(x, z) - 0.2, z);
+      dummy.rotation.set(0, a + Math.PI, 0);
+      dummy.scale.setScalar(0.85 + cliffRng() * 0.45);
+      setParts(cliffParts, i, dummy);
+    }
+    finishParts(cliffParts, cliffN);
   }
   const jungle = createJungle({
     scene,
     phone,
     foliage: q.foliage,
+    art,
     blocked(x, z) {
       if (Math.hypot(x - plaza.x, z - plaza.z) < 9) return true;
       if (Math.hypot(x - treePos.x, z - treePos.z) < 6.2) return true;
@@ -950,6 +1183,19 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     extraTrunk.count = ei; extraCan.count = eci;
     extraTrunk.instanceMatrix.needsUpdate = extraCan.instanceMatrix.needsUpdate = true;
     extraTrunk.instanceColor.needsUpdate = extraCan.instanceColor.needsUpdate = true;
+    if (art && art.models && art.models.tree_1) {
+      extraTrunk.visible = false;
+      extraCan.visible = false;
+      const extraParts = instancedFromGltf(scene, art.models.tree_1, extraN, { cast: q.shadows !== false, receive: true, textures: art.textures });
+      for (let i = 0; i < ei; i++) {
+        extraTrunk.getMatrixAt(i, dummy.matrix);
+        dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+        dummy.position.y -= dummy.scale.y * 0.5;
+        dummy.scale.setScalar(1.55);
+        setParts(extraParts, i, dummy);
+      }
+      finishParts(extraParts, ei);
+    }
     const rootN = scaledCount({ foliage: q.foliage }, phone ? 18 : 36);
     const hangRoot = addInstanced(new THREE.CylinderGeometry(0.18, 0.06, 1, 5), new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 0.94 }), rootN);
     for (let i = 0; i < rootN; i++) {
@@ -1073,10 +1319,22 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
       trunk.position.set(tl.x, tY + thT * 0.46, tl.z); trunk.castShadow = true; g.add(trunk);
       const crownGeo = new THREE.IcosahedronGeometry(1, 1);
       const cOff = [[0, thT * 1.02, 0, def.r * 0.17], [def.r * 0.11, thT * 0.86, def.r * 0.05, def.r * 0.125], [-def.r * 0.10, thT * 0.9, -def.r * 0.06, def.r * 0.13], [def.r * 0.02, thT * 1.2, -def.r * 0.04, def.r * 0.115]];
+      const crowns = [];
       for (let k = 0; k < cOff.length; k++) {
         const co = cOff[k];
         const crown = new THREE.Mesh(crownGeo, capMat);
         crown.position.set(tl.x + co[0], tY + co[1], tl.z + co[2]); crown.scale.set(co[3], co[3] * 0.66, co[3] * 0.94); crown.rotation.y = k * 0.9; crown.castShadow = k === 0; g.add(crown);
+        crowns.push(crown);
+      }
+      if (art && art.models && art.models.great_tree) {
+        const hero = cloneModel(art.models.great_tree, art.textures);
+        if (hero) {
+          trunk.visible = false;
+          for (const crown of crowns) crown.visible = false;
+          hero.position.set(tl.x, tY, tl.z);
+          hero.scale.setScalar(def.r * 0.028);
+          g.add(hero);
+        }
       }
       // small grove
       const barkGeo = new THREE.CylinderGeometry(0.7, 1.0, 1, 6);
@@ -1098,6 +1356,16 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
         const sy = topYLocal(def, lx, lz), h = def.r * (0.085 + iRng() * 0.055), tr = def.r * (0.013 + iRng() * 0.008), cs = def.r * (0.08 + iRng() * 0.04);
         const st = new THREE.Mesh(barkGeo, barkMat); st.position.set(lx, sy + h * 0.5, lz); st.scale.set(tr * 2.2, h, tr * 2.2); g.add(st);
         const sc = new THREE.Mesh(crownGeo, capMat); sc.position.set(lx, sy + h + cs * 0.35, lz); sc.scale.set(cs, cs * 0.72, cs); sc.rotation.y = iRng() * TAU; g.add(sc);
+        if (art && art.models && art.models.tree_0) {
+          st.visible = false;
+          sc.visible = false;
+          const grove = cloneModel(art.models['tree_' + (k % 4)], art.textures);
+          if (grove) {
+            grove.position.set(lx, sy, lz);
+            grove.scale.setScalar(def.r * 0.045);
+            g.add(grove);
+          }
+        }
       }
       // pond hugging the surface
       {
@@ -1139,6 +1407,14 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
           root.position.set(Math.cos(a + 0.18) * skyShapeR(a) * def.r * 0.7, -len * 0.62, Math.sin(a + 0.18) * skyShapeR(a) * def.r * 0.7);
           root.rotation.z = 0.18 * Math.sin(a);
           g.add(root);
+        }
+        if (art && art.models && art.models.roots) {
+          const hang = cloneModel(art.models.roots, art.textures);
+          if (hang) {
+            hang.position.set(Math.cos(a) * skyShapeR(a) * def.r * 0.55, -0.2, Math.sin(a) * skyShapeR(a) * def.r * 0.55);
+            hang.scale.setScalar(def.r * 0.08);
+            g.add(hang);
+          }
         }
     }
       // underside crystals
@@ -1229,9 +1505,9 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     const cc = [new THREE.Color(1, 1, 1), new THREE.Color(1, 0.96, 0.9), new THREE.Color(0.88, 0.95, 1)];
       for (let i = 0; i < 60; i++) {
         const lower = i >= 34;
-        const a = rng() * TAU, r = lower ? 128 + rng() * 180 : 140 + rng() * 160;
-        const y = lower ? -36 - rng() * 8 : 34 + rng() * 36;
-        const s = lower ? 18 + rng() * 20 : 8 + rng() * 11;
+        const a = rng() * TAU, r = lower ? 300 + rng() * 140 : 280 + rng() * 120;
+        const y = lower ? -62 - rng() * 10 : 78 + rng() * 22;
+        const s = lower ? 8 + rng() * 8 : 5 + rng() * 5;
       setInst(cloudMesh, i, Math.cos(a) * r, y, Math.sin(a) * r, s, s * 0.28, s * 0.72, rng() * TAU, 0, 0.06 * (rng() - 0.5));
       cloudMesh.setColorAt(i, cc[i % 3]);
     }
@@ -1280,7 +1556,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     return { x, z };
   }
   // ---------------------------------------------------------------- time-of-day + frame update
-  const DAY_TOP = col('#1a6870'), DAY_HOR = col('#c5e6c4'), DUSK_TOP = col('#3a4560'), DUSK_HOR = col('#f0b56a'), NIGHT_TOP = col('#06141c'), NIGHT_HOR = col('#0c2e32');
+  const DAY_TOP = col('#147888'), DAY_HOR = col('#8fd4b4'), DUSK_TOP = col('#3a4560'), DUSK_HOR = col('#f0b56a'), NIGHT_TOP = col('#06141c'), NIGHT_HOR = col('#0c2e32');
   const SUN_WARM = col('#ffc56a'), SUN_NOON = col('#fff3d4'), MOON_COL = col('#c5ddd4');
   const cTop = new THREE.Color(), cHor = new THREE.Color(), cSun = new THREE.Color(), cSunDir = new THREE.Vector3(), moonDir = new THREE.Vector3(), sunAim = new THREE.Vector3();
   const env = { night: 0, golden: 0, elev: 1, sunDir: new THREE.Vector3(0, 1, 0), skyBlend: 0 };
@@ -1300,6 +1576,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     skyMat.uniforms.uHorizon.value.copy(cHor);
     skyMat.uniforms.uSunColor.value.copy(cSun);
     skyMat.uniforms.uNight.value = night;
+    windClock.value = elapsed;
     skyMat.uniforms.uTime.value = elapsed;
     if (elev >= -0.02) cSunDir.set(Math.cos(a) * 0.82, Math.max(0.05, elev), 0.34).normalize();
     else cSunDir.set(-Math.cos(a) * 0.55, 0.62, 0.4).normalize();
@@ -1312,25 +1589,30 @@ export function createWorld({ scene, renderer, phone = false, quality = null }) 
     moon.lookAt(st.camera.position);
     moonMat.opacity = night * 0.92;
     const sunI = sstep(-0.04, 0.22, elev) * (3.05 * (0.62 + 0.38 * sstep(0.0, 0.5, Math.max(0, elev))));
-    const moonI = night * 0.55;
+    const moonI = night * 2.05;
     sun.intensity = sunI + moonI;
     sun.color.copy(elev >= -0.02 ? cSun : MOON_COL);
       sun.position.copy(cSunDir).multiplyScalar(170).add(sun.target.position);
-    hemi.intensity = 0.58 + dayW * 0.78 + duskW * 0.14;
-    hemi.color.copy(cHor).lerp(col('#e7f6df'), 0.28);
-    hemi.groundColor.copy(col('#1a3d2c')).lerp(col('#102830'), night * 0.55 + duskW * 0.2);
-    fill.intensity = 0.18 + dayW * 0.22 + night * 0.1;
-    fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#6eb8b0'), night * 0.45);
+    hemi.intensity = 0.58 + dayW * 0.38 + duskW * 0.12 + night * 0.62;
+    hemi.color.copy(cHor).lerp(col('#e7f6df'), 0.28).lerp(col('#9ec4d8'), night * 0.35);
+    hemi.groundColor.copy(col('#1a3d2c')).lerp(col('#1a3a40'), night * 0.45 + duskW * 0.2);
+    fill.intensity = 0.16 + dayW * 0.2 + night * 0.38;
+    fill.color.copy(col('#9ed4a8')).lerp(col('#ffd7a0'), duskW * 0.65).lerp(col('#7ec8c0'), night * 0.45);
+    rim.intensity = 0.06 + night * 0.95;
+    rim.position.copy(cSunDir).multiplyScalar(-140).add(sun.target.position);
     fog.color.copy(cHor).lerp(cTop, 0.14);
     scene.background.copy(fog.color);
-    fog.density = lerp(0.0036, 0.0042, dayW) + duskW * 0.0007 + night * 0.0005;
+    fog.density = lerp(0.00045, 0.00062, dayW) + duskW * 0.00025 + night * 0.00028;
+    if (renderer) renderer.toneMappingExposure = 1.05 + night * 0.16;
     // Bioluminescence eases in with the existing dusk and night weights. It only draws.
     const bio = clamp(Math.max(night, duskW * 0.5), 0, 1);
     settlementView.setNight(bio);
     const pulse = 0.9 + 0.1 * Math.sin(elapsed * 1.15);
-    glowCyan.emissiveIntensity = (0.08 + bio * 0.95) * pulse;
-    glowRose.emissiveIntensity = (0.07 + bio * 0.92) * pulse;
-    glowGold.emissiveIntensity = 0.22 + bio * 1.15;
+    glowCyan.emissiveIntensity = (0.08 + bio * 2.15) * pulse;
+    glowRose.emissiveIntensity = (0.07 + bio * 2.05) * pulse;
+    for (const mesh of glowArtParts) mesh.material.emissiveIntensity = (0.12 + bio * 2.8) * pulse;
+    glowGold.emissiveIntensity = 0.22 + bio * 2.2;
+    pathMat.emissiveIntensity = bio * 0.32;
     altarCrystal.material.emissiveIntensity = 0.45 + bio * 1.25;
     bloomOrb.material.emissiveIntensity = 0.75 + bio * 0.65;
     canopyMat.emissiveIntensity = 0.04 + bio * 0.4;

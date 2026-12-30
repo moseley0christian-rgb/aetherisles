@@ -204,6 +204,7 @@ async function layoutBoxes(cdp) {
         camera: box(document.getElementById('hand-btn')),
         brush: box(document.getElementById('brushbar')),
         tabs: box(document.getElementById('power-tabs')),
+        dock: box(document.getElementById('dock-toggle')),
       },
       vw: window.innerWidth,
       vh: window.innerHeight,
@@ -380,7 +381,7 @@ try {
   });
   await cdp.send('Page.navigate', { url: 'http://127.0.0.1:' + port + '/' });
 
-  const booted = await until(cdp, (p) => p.engine.includes('three.js r186') && p.fill.endsWith('%') && p.era === 'Stone', 'page did not boot Three.js r186', 30000);
+  const booted = await until(cdp, (p) => p.engine.includes('three.js r186') && p.fill.endsWith('%') && p.era === 'Stone', 'page did not boot Three.js r186', 60000);
   if (booted && booted.engine.includes('three.js r186')) console.log('boot', booted.engine, 'era', booted.era, 'fill', booted.fill, 'pop', booted.pop);
   if (booted && !(booted.canvasW > 0 && booted.canvasH > 0)) fail('canvas has no size');
 
@@ -666,9 +667,10 @@ try {
   if (!portrait.boxes.life || portrait.assume !== 'Assume') fail('god view citizen pill was ' + portrait.assume);
   if (!portrait.boxes.power) fail('power bar is hidden in phone god view');
   if (!(portrait.powerH && portrait.powerH.width >= 40 && portrait.powerH.height >= 40)) fail('power button is not touch-sized on a phone');
-  const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs'];
+  const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock'];
   assertInside(portrait, 'portrait 390×844', godKeys);
   assertNoOverlap(portrait, 'portrait 390×844');
+  if (!(portrait.boxes.dock && portrait.boxes.dock.height >= 24 && portrait.boxes.dock.width >= 40)) fail('phone dock toggle is not touch-sized');
   await saveShot(cdp, 'phone-portrait-390x844.png');
   console.log('phone', '390×844', 'god', Math.round(portrait.powerH.width) + '×' + Math.round(portrait.powerH.height));
 
@@ -697,6 +699,29 @@ try {
   await frames(cdp, 2);
   console.log('chronicle', 'expand and collapse', 'sim unchanged');
 
+  await evaluate(cdp, `document.querySelector('#speedbar [data-speed="0"]').click()`);
+  await frames(cdp, 2);
+  const beforeDock = await simSnap(cdp);
+  await evaluate(cdp, `document.getElementById('dock-toggle').click()`);
+  await frames(cdp, 8);
+  const dockShut = await layoutBoxes(cdp);
+  if (!dockShut.boxes.dock) fail('dock toggle disappeared when the panel collapsed');
+  if (dockShut.boxes.power || dockShut.boxes.life) fail('collapsed dock still shows the power bar or citizen pill');
+  if (dockShut.boxes.top == null || dockShut.boxes.chronicle == null) fail('collapsing the dock hid the top HUD');
+  const dockPref = await evaluate(cdp, `localStorage.getItem('aether-dock-collapsed')`);
+  if (dockPref !== '1') fail('collapsed dock was not remembered');
+  const duringDock = await simSnap(cdp);
+  if (duringDock.speed !== 0 || duringDock.pop !== beforeDock.pop || duringDock.faith !== beforeDock.faith || duringDock.mode !== beforeDock.mode || duringDock.brush !== beforeDock.brush) {
+    fail('collapsing the dock changed the sim — ' + JSON.stringify({ before: beforeDock, after: duringDock }));
+  }
+  await evaluate(cdp, `document.getElementById('dock-toggle').click()`);
+  await frames(cdp, 8);
+  const dockOpen = await layoutBoxes(cdp);
+  if (!dockOpen.boxes.power || !dockOpen.boxes.life) fail('expanding the dock did not restore the controls');
+  assertInside(dockOpen, 'portrait dock open', godKeys);
+  assertNoOverlap(dockOpen, 'portrait dock open');
+  console.log('dock', 'collapse and expand');
+
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);
   const held = await layoutBoxes(cdp);
@@ -717,7 +742,8 @@ try {
   if (!land.collapsed) fail('landscape chronicle is not collapsed');
   if (land.boxes.stick) fail('landscape god view shows the walking stick');
   if (!land.boxes.power || !land.boxes.life) fail('landscape god view lost the power bar or citizen pill');
-  assertInside(land, 'landscape 844×390', godKeys);
+  const landKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock'];
+  assertInside(land, 'landscape 844×390', landKeys);
   assertNoOverlap(land, 'landscape 844×390');
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);

@@ -7,6 +7,13 @@
   <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
+  <div id="loader" class="loader" aria-live="polite">
+    <div class="loader-card glass">
+      <div class="loader-kicker">Aether Isles</div>
+      <div id="load-text">Waking the jungle</div>
+      <div class="loader-bar"><i id="load-fill"></i></div>
+    </div>
+  </div>
   <div id="app" aria-label="Aether Isles living world"></div>
   <div id="flash"></div>
   <div id="hud" class="hud is-hidden">
@@ -72,29 +79,45 @@
         <ol id="chron-list"></ol>
       </div>
     </div>
-    <div id="life-bar" class="life-bar" aria-label="Citizen actions">
-      <button type="button" id="watch-btn">Watch</button>
-      <button type="button" id="assume-btn">Assume</button>
-      <button type="button" id="next-btn">Next</button>
-      <button type="button" id="gather-btn">Gather</button>
-    </div>
-    <div id="powerbar" class="powerbar" aria-label="God powers">
-      <div class="god-row">
-        <div id="speedbar" class="seg" role="group" aria-label="Simulation speed">
-          <button type="button" data-speed="0" aria-label="Pause">⏸</button>
-          <button type="button" data-speed="1">1×</button>
-          <button type="button" data-speed="2">2×</button>
-          <button type="button" data-speed="5">5×</button>
+    <div id="dock" class="dock">
+      <button type="button" id="dock-toggle" class="dock-toggle" aria-expanded="true" aria-controls="dock-panel" aria-label="Hide controls">
+        <span class="dock-handle" aria-hidden="true"></span>
+        <span class="dock-chevron" aria-hidden="true"></span>
+      </button>
+      <div id="dock-panel" class="dock-panel">
+        <div id="life-bar" class="life-bar" aria-label="Citizen actions">
+          <button type="button" id="watch-btn">Watch</button>
+          <button type="button" id="assume-btn">Assume</button>
+          <button type="button" id="next-btn">Next</button>
+          <button type="button" id="gather-btn">Gather</button>
         </div>
-        <button type="button" id="hand-btn" class="hand-btn">Camera</button>
-        <div id="brushbar" class="seg" role="group" aria-label="Brush size">
-          <button type="button" data-brush="S" aria-label="Small brush">S</button>
-          <button type="button" data-brush="M" aria-label="Medium brush">M</button>
-          <button type="button" data-brush="L" aria-label="Large brush">L</button>
+        <div id="powerbar" class="powerbar" aria-label="God powers">
+          <div class="god-row">
+            <div id="speedbar" class="seg" role="group" aria-label="Simulation speed">
+              <button type="button" data-speed="0" aria-label="Pause">⏸</button>
+              <button type="button" data-speed="1">1×</button>
+              <button type="button" data-speed="2">2×</button>
+              <button type="button" data-speed="5">5×</button>
+            </div>
+            <button type="button" id="hand-btn" class="hand-btn">Camera</button>
+            <div id="brushbar" class="seg" role="group" aria-label="Brush size">
+              <button type="button" data-brush="S" aria-label="Small brush">S</button>
+              <button type="button" data-brush="M" aria-label="Medium brush">M</button>
+              <button type="button" data-brush="L" aria-label="Large brush">L</button>
+            </div>
+            <label class="gfx-label" for="gfx-select">Graphics
+              <select id="gfx-select" aria-label="Graphics quality">
+                <option value="auto">Auto</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+          </div>
+          <div id="power-tabs" class="tabs" role="tablist"></div>
+          <div id="powers" class="powers"></div>
         </div>
       </div>
-      <div id="power-tabs" class="tabs" role="tablist"></div>
-      <div id="powers" class="powers"></div>
     </div>
     <div id="legend" class="legend glass">
       <div><b>WASD</b> pan &nbsp; <b>Drag</b> orbit, or paint when armed &nbsp; <b>Wheel</b> zoom</div>

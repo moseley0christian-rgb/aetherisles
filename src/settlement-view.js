@@ -8,6 +8,8 @@ import { FAMILIES } from '../sim/architecture.js';
 import { createLayout } from '../sim/layout.js';
 import { groundHeight } from '../sim/terrain.js';
 import { makePathTexture, makeThatchTexture } from './look.js';
+import { cloneModel, finishParts, instancedFromGltf, setParts } from './art-kit.js';
+import { PLAZA, TREE_POS } from '../sim/terrain.js';
 
 const CAP = rules.growth.softCap + 32;
 
@@ -29,14 +31,38 @@ function meshOf(scene, geo, mat) {
 /**
  * @param {{ scene: THREE.Scene }} opts
  */
-export function createSettlementView({ scene }) {
+export function createSettlementView({ scene, art = null }) {
   const dummy = new THREE.Object3D();
   const soot = new THREE.Color('#3a241c');
   const color = new THREE.Color();
   const bannerColor = new THREE.Color();
-  const pathTex = makePathTexture();
+  const pathTex = (art && art.textures && art.textures.path_albedo) ? art.textures.path_albedo : makePathTexture();
   pathTex.repeat.set(2, 8);
-  const thatchTex = makeThatchTexture();
+  const thatchTex = (art && art.textures && art.textures.thatch_albedo) ? art.textures.thatch_albedo : makeThatchTexture();
+  const houseArt = {};
+  if (art && art.models) {
+    for (const id of ['thatch', 'cottage', 'hall', 'brick', 'aether']) {
+      if (art.models['house_' + id]) {
+        houseArt[id] = instancedFromGltf(scene, art.models['house_' + id], CAP, { cast: true, receive: true, textures: art.textures });
+        const family = FAMILIES.find((row) => row.id === id);
+        if (family) {
+          for (const mesh of houseArt[id]) {
+            const label = (mesh.name || mesh.material.name || '').toLowerCase();
+            if (mesh.material.map) {
+              mesh.material.color.set('#ffffff');
+              mesh.material.color.lerp(new THREE.Color(family.wall), id === 'aether' ? 0.42 : 0.16);
+            } else if (label.includes('roof') || label.includes('chimney')) mesh.material.color.set(family.roof);
+            else if (label.includes('banner')) mesh.material.color.set(family.trim);
+            else mesh.material.color.set(family.wall);
+            if (id === 'aether') {
+              mesh.material.emissive = new THREE.Color('#3dcaa0');
+              mesh.material.emissiveIntensity = 0.28;
+            }
+          }
+        }
+      }
+    }
+  }
 
   const geos = {
     hut: new THREE.CylinderGeometry(0.92, 1.08, 1, 10),
@@ -91,7 +117,7 @@ export function createSettlementView({ scene }) {
 
   const accent = meshOf(scene, new THREE.BoxGeometry(0.16, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }));
 
-  const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, color: 0xb08958, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xffffff, roughness: 0.96, vertexColors: true, emissive: 0x1c7a70, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.84 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x6d4a32, roughness: 0.8 });
   const roadGroup = new THREE.Group();
@@ -99,6 +125,33 @@ export function createSettlementView({ scene }) {
   scene.add(roadGroup, bridgeGroup);
   let roadKey = '';
   let bridgeKey = '';
+  const propGroup = new THREE.Group();
+  scene.add(propGroup);
+  let propsPlaced = false;
+
+  function placeProp(name, x, z, yaw, scale) {
+    if (!art || !art.models || !art.models[name]) return;
+    const node = cloneModel(art.models[name], art.textures);
+    if (!node) return;
+    node.position.set(x, groundHeight(x, z), z);
+    node.rotation.y = yaw;
+    node.scale.setScalar(scale);
+    propGroup.add(node);
+  }
+
+  function placeVillageProps() {
+    if (propsPlaced) return;
+    propsPlaced = true;
+    placeProp('prop_stall', PLAZA.x + 7.4, PLAZA.z - 2.2, 0.4, 1.15);
+    placeProp('prop_cart', PLAZA.x - 6.8, PLAZA.z + 3.4, -0.7, 1.05);
+    placeProp('prop_barrel', PLAZA.x + 5.6, PLAZA.z + 4.8, 0.2, 1);
+    placeProp('prop_crate', PLAZA.x + 6.5, PLAZA.z + 4.2, 0.8, 1);
+    placeProp('prop_bench', PLAZA.x - 4.2, PLAZA.z - 6.4, 0.3, 1.1);
+    placeProp('prop_lantern', PLAZA.x + 3.2, PLAZA.z + 6.6, 0, 1.15);
+    placeProp('prop_lantern', PLAZA.x - 3.4, PLAZA.z + 6.2, 0.4, 1.15);
+    placeProp('prop_fence', TREE_POS.x + 5.5, TREE_POS.z + 2.2, 0.6, 1.2);
+    placeProp('prop_fence', TREE_POS.x + 7.2, TREE_POS.z + 3.4, 0.6, 1.2);
+  }
 
   function setPart(mesh, i, x, y, z, sx, sy, sz, ry, tint) {
     dummy.position.set(x, y, z);
@@ -109,73 +162,197 @@ export function createSettlementView({ scene }) {
     mesh.setColorAt(i, tint);
   }
 
-  function ribbon(points) {
-    const halfW = rules.road.width;
-    const n = points.length;
+  function catmull(points, samples) {
+    if (points.length < 2) return points.map((p) => ({ x: p.x, z: p.z }));
+    const pts = [points[0], ...points, points[points.length - 1]];
+    const out = [];
+    for (let i = 1; i < pts.length - 2; i++) {
+      const p0 = pts[i - 1];
+      const p1 = pts[i];
+      const p2 = pts[i + 1];
+      const p3 = pts[i + 2];
+      for (let s = 0; s < samples; s++) {
+        const t = s / samples;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        out.push({
+          x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+          z: 0.5 * ((2 * p1.z) + (-p0.z + p2.z) * t + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * t2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * t3),
+        });
+      }
+    }
+    out.push({ x: points[points.length - 1].x, z: points[points.length - 1].z });
+    return out;
+  }
+
+  function pinned(p, bridges) {
+    if (Math.hypot(p.x - PLAZA.x, p.z - PLAZA.z) < 11) return true;
+    for (const bridge of bridges || []) {
+      if (Math.hypot(p.x - bridge.x, p.z - bridge.z) < (bridge.span || 8) * 0.62) return true;
+    }
+    return false;
+  }
+
+  function resample(points, step) {
+    if (points.length < 2) return points.map((p) => ({ x: p.x, z: p.z }));
+    const out = [{ x: points[0].x, z: points[0].z }];
+    let carry = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const ax = points[i].x;
+      const az = points[i].z;
+      const bx = points[i + 1].x;
+      const bz = points[i + 1].z;
+      const len = Math.hypot(bx - ax, bz - az);
+      if (len < 1e-5) continue;
+      let d = step - carry;
+      while (d < len) {
+        const t = d / len;
+        out.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t });
+        d += step;
+      }
+      carry = len - (d - step);
+    }
+    const last = points[points.length - 1];
+    const tail = out[out.length - 1];
+    if (Math.hypot(tail.x - last.x, tail.z - last.z) > 0.05) out.push({ x: last.x, z: last.z });
+    return out;
+  }
+
+  function organic(points, seed, bridges) {
+    if (points.length < 2) return [];
+    const controls = [];
+    let walked = 0;
+    controls.push({ x: points[0].x, z: points[0].z, pin: true });
+    for (let i = 1; i < points.length; i++) {
+      walked += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+      if (walked >= 6.5 || i === points.length - 1 || pinned(points[i], bridges)) {
+        controls.push({ x: points[i].x, z: points[i].z, pin: pinned(points[i], bridges) || i === points.length - 1 });
+        walked = 0;
+      }
+    }
+    for (let i = 1; i < controls.length - 1; i++) {
+      if (controls[i].pin) continue;
+      const a = controls[i - 1];
+      const b = controls[i + 1];
+      let tx = b.x - a.x;
+      let tz = b.z - a.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const nx = -tz / len;
+      const nz = tx / len;
+      const along = i / (controls.length - 1);
+      const fade = Math.sin(along * Math.PI);
+      const amp = (4.8 + (seed % 3) * 0.55) * fade;
+      const wobble = Math.sin(i * 1.15 + seed * 0.9) * amp + Math.sin(i * 0.47 + seed * 1.4) * amp * 0.38;
+      controls[i].x += nx * wobble;
+      controls[i].z += nz * wobble;
+    }
+    return resample(catmull(controls, 10), 0.55);
+  }
+
+  function outsidePlaza(line) {
+    const segs = [];
+    let cur = [];
+    const clear = 7.5 + rules.road.width * 0.85 + 0.45;
+    for (const p of line) {
+      if (Math.hypot(p.x - PLAZA.x, p.z - PLAZA.z) < clear) {
+        if (cur.length > 1) segs.push(cur);
+        cur = [];
+      } else {
+        cur.push(p);
+      }
+    }
+    if (cur.length > 1) segs.push(cur);
+    return segs;
+  }
+
+  function ribbon(points, seed = 1) {
+    const line = points;
+    const n = line.length;
     if (n < 2) return;
     const pos = [];
     const uv = [];
+    const col = [];
     const idx = [];
-    const across = 2;
+    const across = 5;
+    const dirt = new THREE.Color('#c4a06a');
+    const worn = new THREE.Color('#a78452');
+    const edge = new THREE.Color('#8fb56a');
+    const frames = [];
     for (let i = 0; i < n; i++) {
-      const a = points[Math.max(0, i - 1)];
-      const b = points[Math.min(n - 1, i + 1)];
+      const a = line[Math.max(0, i - 1)];
+      const b = line[Math.min(n - 1, i + 1)];
       let tx = b.x - a.x;
       let tz = b.z - a.z;
       const l = Math.hypot(tx, tz) || 1;
-      tx /= l;
-      tz /= l;
-      const nx = -tz;
-      const nz = tx;
-      for (const side of [-1, 1]) {
-        const x = points[i].x + nx * halfW * side;
-        const z = points[i].z + nz * halfW * side;
-        pos.push(x, groundHeight(x, z) + 0.07, z);
-        uv.push(side < 0 ? 0 : 1, i * 0.35);
+      frames.push({ nx: -tz / l, nz: tx / l });
+    }
+    for (let i = 0; i < n; i++) {
+      let nx = frames[i].nx;
+      let nz = frames[i].nz;
+      if (i > 0 && i < n - 1) {
+        nx = frames[i - 1].nx + frames[i].nx;
+        nz = frames[i - 1].nz + frames[i].nz;
+        const l = Math.hypot(nx, nz) || 1;
+        nx /= l;
+        nz /= l;
+        const miter = Math.min(1.55, 1 / Math.max(0.45, nx * frames[i].nx + nz * frames[i].nz));
+        nx *= miter;
+        nz *= miter;
+      }
+      const halfW = rules.road.width * (0.78 + 0.08 * Math.sin(i * 0.17 + seed));
+      const y = Math.max(
+        groundHeight(line[i].x, line[i].z),
+        groundHeight(line[i].x + frames[i].nx * halfW, line[i].z + frames[i].nz * halfW),
+        groundHeight(line[i].x - frames[i].nx * halfW, line[i].z - frames[i].nz * halfW),
+      ) + 0.2 + seed * 0.006;
+      for (let k = 0; k < across; k++) {
+        const u = k / (across - 1);
+        const side = (u - 0.5) * 2;
+        const x = line[i].x + nx * halfW * side;
+        const z = line[i].z + nz * halfW * side;
+        pos.push(x, y, z);
+        uv.push(u, i * 0.22);
+        const tint = Math.abs(side) > 0.72 ? edge : Math.abs(side) < 0.28 ? worn : dirt;
+        col.push(tint.r, tint.g, tint.b);
       }
     }
     for (let i = 0; i < n - 1; i++) {
-      const a = i * across;
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      for (let k = 0; k < across - 1; k++) {
+        const a = i * across + k;
+        idx.push(a, a + 1, a + across, a + 1, a + across + 1, a + across);
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, roadMat);
     mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
     roadGroup.add(mesh);
   }
 
-  function drawBridge(bridge) {
-    const y = groundHeight(bridge.x, bridge.z) + 0.5;
+  function drawBridge(bridge, era) {
+    const y = groundHeight(bridge.x, bridge.z) + 0.15;
+    const model = era >= 5 && art && art.models && art.models.bridge_stone ? art.models.bridge_stone : (art && art.models ? art.models.bridge_wood : null);
+    if (model) {
+      const built = cloneModel(model, art.textures);
+      if (built) {
+        built.position.set(bridge.x, y, bridge.z);
+        built.rotation.y = bridge.yaw;
+        built.scale.set((bridge.span || 8) / 8, 1, 1.15);
+        bridgeGroup.add(built);
+        return;
+      }
+    }
     const deck = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.22, rules.road.width * 2.7), deckMat);
-    deck.position.set(bridge.x, y, bridge.z);
+    deck.position.set(bridge.x, y + 0.35, bridge.z);
     deck.rotation.y = bridge.yaw;
     deck.castShadow = true;
     deck.receiveShadow = true;
     bridgeGroup.add(deck);
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.12, 0.1), railMat);
-      rail.position.set(
-        bridge.x + bridge.tx * side * rules.road.width * 1.2,
-        y + 0.42,
-        bridge.z + bridge.tz * side * rules.road.width * 1.2,
-      );
-      rail.rotation.y = bridge.yaw;
-      rail.castShadow = true;
-      bridgeGroup.add(rail);
-      for (const end of [-0.42, 0.42]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.7, 6), railMat);
-        post.position.set(
-          bridge.x + Math.cos(bridge.yaw) * bridge.span * end + bridge.tx * side * rules.road.width * 1.2,
-          y + 0.28,
-          bridge.z + Math.sin(bridge.yaw) * bridge.span * end + bridge.tz * side * rules.road.width * 1.2,
-        );
-        bridgeGroup.add(post);
-      }
-    }
   }
 
   function clearGroup(group) {
@@ -188,18 +365,22 @@ export function createSettlementView({ scene }) {
   function present(st) {
     const layout = createLayout();
     const era = typeof st.eraIndex === 'number' ? st.eraIndex : 0;
+    placeVillageProps();
     const roads = st.roads || layout.roads;
     const bridges = st.bridges || layout.bridges;
     const roadSig = roads.map((r) => r.id + ':' + r.points.length).join('|');
     if (roadSig !== roadKey) {
       clearGroup(roadGroup);
-      for (const road of roads) ribbon(road.points);
+      roads.forEach((road, index) => {
+        const curved = organic(road.points, index + 1, bridges);
+        for (const seg of outsidePlaza(curved)) ribbon(seg, index + 1);
+      });
       roadKey = roadSig;
     }
     const bridgeSig = bridges.map((b) => b.id + ':' + b.riverIndex).join('|');
     if (bridgeSig !== bridgeKey) {
       clearGroup(bridgeGroup);
-      for (const bridge of bridges) drawBridge(bridge);
+      for (const bridge of bridges) drawBridge(bridge, era);
       bridgeKey = bridgeSig;
     }
 
@@ -289,6 +470,12 @@ export function createSettlementView({ scene }) {
         setPart(slot.glow, i, hx + fx * 0.38, y + 1.55, hz + fz * 0.38, 1.15, 0.85, 0.2, rot, glow);
         setPart(slot.extra, i, hx, y + 1.15, hz, 0.7, 0.7, 0.7, rot, glow);
       }
+      if (houseArt[family.id] && houseArt[family.id].length) {
+        dummy.position.set(hx, y, hz);
+        dummy.rotation.set(0, rot, 0);
+        dummy.scale.setScalar(scale * 2.35);
+        setParts(houseArt[family.id], i, dummy);
+      }
       if (accentI < CAP) {
         const ax = hx - fx * 0.15;
         const az = hz - fz * 0.15;
@@ -301,12 +488,14 @@ export function createSettlementView({ scene }) {
     for (const family of FAMILIES) {
       const slot = families[family.id];
       const n = Math.min(cursor[family.id], CAP);
+      const hideProc = !!(houseArt[family.id] && houseArt[family.id].length);
       for (const mesh of [slot.wall, slot.roof, slot.trim, slot.glow, slot.extra]) {
         mesh.count = n;
-        mesh.visible = n > 0;
+        mesh.visible = n > 0 && !hideProc;
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
+      if (hideProc) finishParts(houseArt[family.id], n);
     }
     accent.count = accentI;
     accent.visible = accentI > 0;
@@ -315,6 +504,7 @@ export function createSettlementView({ scene }) {
   }
 
   function setNight(bio) {
+    roadMat.emissiveIntensity = bio * 0.28;
     for (const family of FAMILIES) {
       const glow = families[family.id].glow.material;
       if (glow && 'emissiveIntensity' in glow) {
