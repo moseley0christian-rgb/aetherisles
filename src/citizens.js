@@ -59,7 +59,7 @@ export function createCitizens({ scene, detail = true, art = null }) {
     for (let i = 0; i < CAP; i++) {
       const clone = cloneSkinned(artRoot);
       clone.visible = false;
-      clone.scale.setScalar(1.85);
+      clone.scale.setScalar(1.55);
       clone.traverse((obj) => {
         if (obj.isMesh) {
           obj.castShadow = true;
@@ -197,14 +197,15 @@ export function createCitizens({ scene, detail = true, art = null }) {
         node.traverse((obj) => {
           if (!obj.isMesh || !obj.material || !obj.material.color) return;
           const matName = (obj.material.name || '').toLowerCase();
-          if (matName === 'cloth' || matName === 'shirt' || matName === 'belt' || (obj.material.userData && obj.material.userData.cloth)) {
-            obj.material.color.copy(tribe);
+          const meshName = (obj.name || '').toLowerCase();
+          if (matName === 'cloth' || matName === 'shirt' || matName === 'belt' || meshName.includes('cape') || meshName.includes('body') || (obj.material.userData && obj.material.userData.cloth)) {
+            obj.material.color.set('#ffffff').lerp(tribe, 0.55);
           }
         });
         const actions = artActions[i];
         const mixer = artMixers[i];
         if (mixer && actions) {
-          const want = walking ? 'Walk' : working ? 'PickUp' : 'Idle';
+          const want = walking ? 'Walk' : working ? (actions.Interact ? 'Interact' : 'PickUp') : 'Idle';
           for (const key of Object.keys(actions)) {
             const action = actions[key];
             if (key === want) {

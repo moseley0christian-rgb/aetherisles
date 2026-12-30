@@ -4,6 +4,54 @@
 import * as THREE from 'three';
 import { meshesOf } from './assets.js';
 
+/** Shared clock for foliage sway. The renderer writes elapsed seconds here. */
+export const windClock = { value: 0 };
+
+const WIND_KEYS = ['leaf', 'grass', 'fern', 'bush', 'flower', 'plant', 'vine', 'clover', 'petal'];
+
+function wantsWind(mat, meshName) {
+  const label = ((mat && mat.name) || '') + ' ' + (meshName || '');
+  const lower = label.toLowerCase();
+  return WIND_KEYS.some((key) => lower.includes(key));
+}
+
+/**
+ * One stylized treatment for mixed packs: soft painted contrast, and wind on foliage.
+ * @param {THREE.Material} mat
+ * @param {string} [meshName]
+ */
+export function stylizeMaterial(mat, meshName = '') {
+  if (!mat || mat.userData.stylized) return mat;
+  mat.userData.stylized = true;
+  const wind = wantsWind(mat, meshName);
+  if ('roughness' in mat) mat.roughness = Math.min(1, (mat.roughness ?? 0.75) * 0.85 + 0.12);
+  const label = ((mat.name || '') + ' ' + meshName).toLowerCase();
+  if (label.includes('leaf') || label.includes('grass') || label.includes('bush') || label.includes('plant') || label.includes('fern')) {
+    mat.color.lerp(new THREE.Color('#3f9a58'), 0.18);
+  }
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windClock;
+    if (wind) {
+      shader.vertexShader = 'uniform float uWindTime;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        float sway = sin(uWindTime * 1.55 + transformed.x * 1.8 + transformed.z * 1.4);
+        float lift = max(transformed.y, 0.0);
+        transformed.x += sway * lift * 0.05;
+        transformed.z += cos(uWindTime * 1.2 + transformed.x) * lift * 0.025;
+      `);
+    }
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `
+      float painted = dot(gl_FragColor.rgb, vec3(0.30, 0.59, 0.11));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * (0.76 + 0.34 * smoothstep(0.12, 0.9, painted)), 0.38);
+      #include <dithering_fragment>
+    `);
+  };
+  mat.customProgramCacheKey = () => (wind ? 'aether-stylize-wind' : 'aether-stylize');
+  mat.needsUpdate = true;
+  return mat;
+}
+
 /**
  * @param {THREE.Scene} scene
  * @param {any} gltf
@@ -52,6 +100,7 @@ export function instancedFromGltf(scene, gltf, cap, opts = {}) {
     const mat = src.material.clone();
     mat.name = src.material.name;
     dressMaterial(mat, opts.textures);
+    stylizeMaterial(mat, src.name || mat.name);
     // Instancing ignores node transforms. Bake them so a multi-piece house stays assembled.
     const geometry = src.geometry.clone();
     geometry.applyMatrix4(src.matrixWorld);
@@ -88,6 +137,7 @@ export function cloneModel(gltf, textures) {
       obj.material = obj.material.clone();
       obj.material.name = obj.material.name || '';
       dressMaterial(obj.material, textures);
+      stylizeMaterial(obj.material, obj.name || obj.material.name);
     }
   });
   return root;

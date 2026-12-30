@@ -19,11 +19,13 @@ const TEXTURES = [
 ];
 
 const MODELS = [
-  'tree_0', 'tree_1', 'tree_2', 'tree_3', 'great_tree',
-  'fern', 'bush', 'flower', 'glow_0', 'glow_1',
-  'rock_0', 'rock_1', 'cliff',
+  'tree_0', 'tree_1', 'tree_2', 'tree_3', 'tree_soft_0', 'tree_soft_1', 'tree_soft_2', 'great_tree',
+  'fern', 'fern_soft', 'bush', 'bush_soft', 'bush_flower', 'flower', 'flower_soft',
+  'plant_big', 'plant_fan', 'grass_0', 'grass_1', 'glow_0', 'glow_1', 'mushroom_soft',
+  'rock_0', 'rock_1', 'rock_soft', 'cliff', 'lily', 'bamboo', 'vine', 'moss_hang', 'fall_rock', 'fall_top',
   'house_thatch', 'house_cottage', 'house_hall', 'house_brick', 'house_aether',
-  'bridge', 'harbor', 'skyport', 'boat', 'airship', 'roots', 'citizen',
+  'bridge_wood', 'bridge_stone', 'harbor', 'skyport', 'boat', 'airship', 'roots', 'citizen',
+  'prop_stall', 'prop_cart', 'prop_barrel', 'prop_crate', 'prop_bench', 'prop_lantern', 'prop_fence',
 ];
 
 function setProgress(ratio, label) {

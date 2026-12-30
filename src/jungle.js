@@ -9,7 +9,7 @@ import { clamp } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
 import { RIVER_LINE, distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
 import { groundHeight, radiusAt } from '../sim/terrain.js';
-import { finishParts, instancedFromGltf, setParts } from './art-kit.js';
+import { cloneModel, finishParts, instancedFromGltf, setParts } from './art-kit.js';
 
 const TAU = Math.PI * 2;
 /** Renderer-only stream. Not `WORLD_SEED`. */
@@ -117,6 +117,18 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
   }
   reedMesh.count = ri;
   finish(reedMesh);
+  if (art && art.models && art.models.grass_1) {
+    reedMesh.visible = false;
+    const reedArt = instancedFromGltf(scene, art.models.grass_1, reedN, { receive: true, textures: art.textures });
+    for (let i = 0; i < ri; i++) {
+      reedMesh.getMatrixAt(i, dummy.matrix);
+      dummy.matrix.decompose(dummy.position, dummy.quaternion, dummy.scale);
+      dummy.position.y -= dummy.scale.y * 0.46;
+      dummy.scale.setScalar(1.7 + (i % 4) * 0.12);
+      setParts(reedArt, i, dummy);
+    }
+    finishParts(reedArt, ri);
+  }
 
   const fernMesh = addInstanced(new THREE.ConeGeometry(0.7, 1, 6), fernMat, fernN);
   let fi = 0;
@@ -408,6 +420,92 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
    * @param {number} night
    * @param {number} dusk
    */
+  function plant(name, count, scale, glow) {
+    if (!art || !art.models || !art.models[name]) return;
+    const parts = instancedFromGltf(scene, art.models[name], count, { receive: true, textures: art.textures });
+    if (glow) {
+      for (const mesh of parts) {
+        mesh.material.emissive = new THREE.Color(0x3dcaa8);
+        mesh.material.emissiveIntensity = 0.08;
+        glowArt.push(mesh);
+      }
+    }
+    let placed = 0;
+    let tries = 0;
+    while (placed < count && tries < count * 18) {
+      tries++;
+      const a = rng() * TAU;
+      const r = 8 + Math.sqrt(rng()) * 76;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (!onIsle(x, z, 3) || distToRiver(x, z) < 2.4 || deny(x, z)) continue;
+      dummy.position.set(x, groundHeight(x, z), z);
+      dummy.rotation.set(0, rng() * TAU, 0);
+      dummy.scale.setScalar(scale * (0.85 + rng() * 0.4));
+      setParts(parts, placed, dummy);
+      placed++;
+    }
+    finishParts(parts, placed);
+  }
+
+  plant('plant_big', Math.round((phone ? 28 : 48) * dens), 1.15, false);
+  plant('plant_fan', Math.round((phone ? 22 : 40) * dens), 1.05, false);
+  plant('fern_soft', Math.round((phone ? 36 : 64) * dens), 1.2, false);
+  plant('bush_soft', Math.round((phone ? 18 : 32) * dens), 1.1, false);
+  plant('bush_flower', Math.round((phone ? 14 : 26) * dens), 1.05, true);
+  plant('flower_soft', Math.round((phone ? 24 : 42) * dens), 1.15, true);
+  plant('bamboo', Math.round((phone ? 16 : 28) * dens), 1.2, false);
+  plant('mushroom_soft', Math.round((phone ? 12 : 22) * dens), 1.1, true);
+
+  if (art && art.models && art.models.lily) {
+    const lilyN = Math.round((phone ? 18 : 32) * dens);
+    const parts = instancedFromGltf(scene, art.models.lily, lilyN, { receive: true, textures: art.textures });
+    let placed = 0;
+    for (let i = 6; i < RIVER_LINE.length - 6 && placed < lilyN; i += 3) {
+      const frame = riverFrame(i);
+      const side = placed % 2 === 0 ? -1 : 1;
+      const off = riverHalfW(i) * 0.45;
+      const x = RIVER_LINE[i].x + frame.nx * off * side;
+      const z = RIVER_LINE[i].z + frame.nz * off * side;
+      dummy.position.set(x, groundHeight(x, z) + 0.16, z);
+      dummy.rotation.set(0, rng() * TAU, 0);
+      dummy.scale.setScalar(2.4);
+      setParts(parts, placed, dummy);
+      placed++;
+    }
+    finishParts(parts, placed);
+  }
+
+  if (art && art.models && art.models.vine) {
+    const vineArtN = Math.round((phone ? 10 : 18) * dens);
+    for (let i = 0; i < vineArtN; i++) {
+      const a = rng() * TAU;
+      const edge = radiusAt(a) - 2.6;
+      const node = cloneModel(art.models.vine, art.textures);
+      if (!node) break;
+      node.position.set(Math.cos(a) * edge, groundHeight(Math.cos(a) * edge, Math.sin(a) * edge) - 0.4, Math.sin(a) * edge);
+      node.rotation.y = a;
+      node.scale.setScalar(1.1);
+      scene.add(node);
+    }
+  }
+
+  if (art && art.models && art.models.moss_hang) {
+    const mossArtN = Math.round((phone ? 12 : 22) * dens);
+    for (let i = 0; i < mossArtN; i++) {
+      const a = rng() * TAU;
+      const edge = radiusAt(a) - 3.4 - rng() * 2.2;
+      const node = cloneModel(art.models.moss_hang, art.textures);
+      if (!node) break;
+      const x = Math.cos(a) * edge;
+      const z = Math.sin(a) * edge;
+      node.position.set(x, groundHeight(x, z) + 1.4, z);
+      node.rotation.y = a;
+      node.scale.setScalar(1.35);
+      scene.add(node);
+    }
+  }
+
   function update(elapsed, night, dusk) {
     const bio = clamp(Math.max(night, dusk * 0.5), 0, 1);
     const pulse = 0.86 + 0.14 * Math.sin(elapsed * 1.2);

@@ -9,6 +9,7 @@ import { createLayout } from '../sim/layout.js';
 import { groundHeight } from '../sim/terrain.js';
 import { makePathTexture, makeThatchTexture } from './look.js';
 import { cloneModel, finishParts, instancedFromGltf, setParts } from './art-kit.js';
+import { PLAZA, TREE_POS } from '../sim/terrain.js';
 
 const CAP = rules.growth.softCap + 32;
 
@@ -47,12 +48,15 @@ export function createSettlementView({ scene, art = null }) {
         if (family) {
           for (const mesh of houseArt[id]) {
             const label = (mesh.name || mesh.material.name || '').toLowerCase();
-            if (label.includes('roof') || label.includes('chimney')) mesh.material.color.set(family.roof);
+            if (mesh.material.map) {
+              mesh.material.color.set('#ffffff');
+              mesh.material.color.lerp(new THREE.Color(family.wall), id === 'aether' ? 0.42 : 0.16);
+            } else if (label.includes('roof') || label.includes('chimney')) mesh.material.color.set(family.roof);
             else if (label.includes('banner')) mesh.material.color.set(family.trim);
             else mesh.material.color.set(family.wall);
             if (id === 'aether') {
-              mesh.material.emissive = new THREE.Color(family.glow);
-              mesh.material.emissiveIntensity = 0.18;
+              mesh.material.emissive = new THREE.Color('#3dcaa0');
+              mesh.material.emissiveIntensity = 0.28;
             }
           }
         }
@@ -113,7 +117,28 @@ export function createSettlementView({ scene, art = null }) {
 
   const accent = meshOf(scene, new THREE.BoxGeometry(0.16, 0.7, 0.9), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide }));
 
-    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xe2d0ae, roughness: 0.96, emissive: 0x1c7a70, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const roadMat = new THREE.MeshStandardMaterial({ map: pathTex, normalMap: art && art.textures ? art.textures.path_normal || null : null, color: 0xffffff, roughness: 0.96, vertexColors: true, transparent: true, depthWrite: false, emissive: 0x1c7a70, emissiveIntensity: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  roadMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec2 vTrailUv;\n' + shader.vertexShader;
+    if (shader.vertexShader.includes('#include <uv_vertex>')) {
+      shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `
+        #include <uv_vertex>
+        vTrailUv = uv;
+      `);
+    } else {
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `
+        #include <begin_vertex>
+        vTrailUv = uv;
+      `);
+    }
+    shader.fragmentShader = 'varying vec2 vTrailUv;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `
+      float trailEdge = abs(vTrailUv.x - 0.5) * 2.0;
+      gl_FragColor.a *= 1.0 - smoothstep(0.34, 1.0, trailEdge);
+      #include <dithering_fragment>
+    `);
+  };
+  roadMat.customProgramCacheKey = () => 'aether-trail-fade';
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x8a5c3e, roughness: 0.84 });
   const railMat = new THREE.MeshStandardMaterial({ color: 0x6d4a32, roughness: 0.8 });
   const roadGroup = new THREE.Group();
@@ -121,6 +146,33 @@ export function createSettlementView({ scene, art = null }) {
   scene.add(roadGroup, bridgeGroup);
   let roadKey = '';
   let bridgeKey = '';
+  const propGroup = new THREE.Group();
+  scene.add(propGroup);
+  let propsPlaced = false;
+
+  function placeProp(name, x, z, yaw, scale) {
+    if (!art || !art.models || !art.models[name]) return;
+    const node = cloneModel(art.models[name], art.textures);
+    if (!node) return;
+    node.position.set(x, groundHeight(x, z), z);
+    node.rotation.y = yaw;
+    node.scale.setScalar(scale);
+    propGroup.add(node);
+  }
+
+  function placeVillageProps() {
+    if (propsPlaced) return;
+    propsPlaced = true;
+    placeProp('prop_stall', PLAZA.x + 7.4, PLAZA.z - 2.2, 0.4, 1.15);
+    placeProp('prop_cart', PLAZA.x - 6.8, PLAZA.z + 3.4, -0.7, 1.05);
+    placeProp('prop_barrel', PLAZA.x + 5.6, PLAZA.z + 4.8, 0.2, 1);
+    placeProp('prop_crate', PLAZA.x + 6.5, PLAZA.z + 4.2, 0.8, 1);
+    placeProp('prop_bench', PLAZA.x - 4.2, PLAZA.z - 6.4, 0.3, 1.1);
+    placeProp('prop_lantern', PLAZA.x + 3.2, PLAZA.z + 6.6, 0, 1.15);
+    placeProp('prop_lantern', PLAZA.x - 3.4, PLAZA.z + 6.2, 0.4, 1.15);
+    placeProp('prop_fence', TREE_POS.x + 5.5, TREE_POS.z + 2.2, 0.6, 1.2);
+    placeProp('prop_fence', TREE_POS.x + 7.2, TREE_POS.z + 3.4, 0.6, 1.2);
+  }
 
   function setPart(mesh, i, x, y, z, sx, sy, sz, ry, tint) {
     dummy.position.set(x, y, z);
@@ -131,17 +183,52 @@ export function createSettlementView({ scene, art = null }) {
     mesh.setColorAt(i, tint);
   }
 
-  function ribbon(points) {
-    const halfW = rules.road.width;
-    const n = points.length;
+  function chaikin(points) {
+    if (points.length < 3) return points.map((p) => ({ x: p.x, z: p.z }));
+    const out = [{ x: points[0].x, z: points[0].z }];
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i];
+      const b = points[i + 1];
+      out.push({ x: a.x * 0.75 + b.x * 0.25, z: a.z * 0.75 + b.z * 0.25 });
+      out.push({ x: a.x * 0.25 + b.x * 0.75, z: a.z * 0.25 + b.z * 0.75 });
+    }
+    out.push({ x: points[points.length - 1].x, z: points[points.length - 1].z });
+    return out;
+  }
+
+  function organic(points, seed) {
+    let line = points.map((p) => ({ x: p.x, z: p.z }));
+    line = chaikin(chaikin(line));
+    for (let i = 1; i < line.length - 1; i++) {
+      const a = line[i - 1];
+      const b = line[i + 1];
+      let tx = b.x - a.x;
+      let tz = b.z - a.z;
+      const len = Math.hypot(tx, tz) || 1;
+      const nx = -tz / len;
+      const nz = tx / len;
+      const wobble = Math.sin(i * 0.42 + seed) * 1.35 + Math.sin(i * 0.17 + seed * 1.7) * 0.7;
+      line[i].x += nx * wobble;
+      line[i].z += nz * wobble;
+    }
+    return line;
+  }
+
+  function ribbon(points, seed = 1) {
+    const line = organic(points, seed);
+    const n = line.length;
     if (n < 2) return;
     const pos = [];
     const uv = [];
+    const col = [];
     const idx = [];
-    const across = 2;
+    const across = 5;
+    const dirt = new THREE.Color('#9a7348');
+    const worn = new THREE.Color('#7a5834');
+    const edge = new THREE.Color('#6f9a52');
     for (let i = 0; i < n; i++) {
-      const a = points[Math.max(0, i - 1)];
-      const b = points[Math.min(n - 1, i + 1)];
+      const a = line[Math.max(0, i - 1)];
+      const b = line[Math.min(n - 1, i + 1)];
       let tx = b.x - a.x;
       let tz = b.z - a.z;
       const l = Math.hypot(tx, tz) || 1;
@@ -149,20 +236,28 @@ export function createSettlementView({ scene, art = null }) {
       tz /= l;
       const nx = -tz;
       const nz = tx;
-      for (const side of [-1, 1]) {
-        const x = points[i].x + nx * halfW * side;
-        const z = points[i].z + nz * halfW * side;
-        pos.push(x, groundHeight(x, z) + 0.07, z);
-        uv.push(side < 0 ? 0 : 1, i * 0.35);
+      const halfW = rules.road.width * (0.48 + 0.16 * Math.sin(i * 0.37 + seed));
+      for (let k = 0; k < across; k++) {
+        const u = k / (across - 1);
+        const side = (u - 0.5) * 2;
+        const x = line[i].x + nx * halfW * side;
+        const z = line[i].z + nz * halfW * side;
+        pos.push(x, groundHeight(x, z) + 0.045, z);
+        uv.push(u, i * 0.28);
+        const tint = Math.abs(side) > 0.72 ? edge : Math.abs(side) < 0.28 ? worn : dirt;
+        col.push(tint.r, tint.g, tint.b);
       }
     }
     for (let i = 0; i < n - 1; i++) {
-      const a = i * across;
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      for (let k = 0; k < across - 1; k++) {
+        const a = i * across + k;
+        idx.push(a, a + 1, a + across, a + 1, a + across + 1, a + across);
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, roadMat);
@@ -170,34 +265,25 @@ export function createSettlementView({ scene, art = null }) {
     roadGroup.add(mesh);
   }
 
-  function drawBridge(bridge) {
-    const y = groundHeight(bridge.x, bridge.z) + 0.5;
+  function drawBridge(bridge, era) {
+    const y = groundHeight(bridge.x, bridge.z) + 0.15;
+    const model = era >= 5 && art && art.models && art.models.bridge_stone ? art.models.bridge_stone : (art && art.models ? art.models.bridge_wood : null);
+    if (model) {
+      const built = cloneModel(model, art.textures);
+      if (built) {
+        built.position.set(bridge.x, y, bridge.z);
+        built.rotation.y = bridge.yaw;
+        built.scale.set((bridge.span || 8) / 8, 1, 1.15);
+        bridgeGroup.add(built);
+        return;
+      }
+    }
     const deck = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.22, rules.road.width * 2.7), deckMat);
-    deck.position.set(bridge.x, y, bridge.z);
+    deck.position.set(bridge.x, y + 0.35, bridge.z);
     deck.rotation.y = bridge.yaw;
     deck.castShadow = true;
     deck.receiveShadow = true;
     bridgeGroup.add(deck);
-    for (const side of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(bridge.span, 0.12, 0.1), railMat);
-      rail.position.set(
-        bridge.x + bridge.tx * side * rules.road.width * 1.2,
-        y + 0.42,
-        bridge.z + bridge.tz * side * rules.road.width * 1.2,
-      );
-      rail.rotation.y = bridge.yaw;
-      rail.castShadow = true;
-      bridgeGroup.add(rail);
-      for (const end of [-0.42, 0.42]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.7, 6), railMat);
-        post.position.set(
-          bridge.x + Math.cos(bridge.yaw) * bridge.span * end + bridge.tx * side * rules.road.width * 1.2,
-          y + 0.28,
-          bridge.z + Math.sin(bridge.yaw) * bridge.span * end + bridge.tz * side * rules.road.width * 1.2,
-        );
-        bridgeGroup.add(post);
-      }
-    }
   }
 
   function clearGroup(group) {
@@ -210,18 +296,19 @@ export function createSettlementView({ scene, art = null }) {
   function present(st) {
     const layout = createLayout();
     const era = typeof st.eraIndex === 'number' ? st.eraIndex : 0;
+    placeVillageProps();
     const roads = st.roads || layout.roads;
     const bridges = st.bridges || layout.bridges;
     const roadSig = roads.map((r) => r.id + ':' + r.points.length).join('|');
     if (roadSig !== roadKey) {
       clearGroup(roadGroup);
-      for (const road of roads) ribbon(road.points);
+      roads.forEach((road, index) => ribbon(road.points, index + 1));
       roadKey = roadSig;
     }
     const bridgeSig = bridges.map((b) => b.id + ':' + b.riverIndex).join('|');
     if (bridgeSig !== bridgeKey) {
       clearGroup(bridgeGroup);
-      for (const bridge of bridges) drawBridge(bridge);
+      for (const bridge of bridges) drawBridge(bridge, era);
       bridgeKey = bridgeSig;
     }
 
@@ -314,7 +401,7 @@ export function createSettlementView({ scene, art = null }) {
       if (houseArt[family.id] && houseArt[family.id].length) {
         dummy.position.set(hx, y, hz);
         dummy.rotation.set(0, rot, 0);
-        dummy.scale.setScalar(scale * 2.85);
+        dummy.scale.setScalar(scale * 2.35);
         setParts(houseArt[family.id], i, dummy);
       }
       if (accentI < CAP) {
