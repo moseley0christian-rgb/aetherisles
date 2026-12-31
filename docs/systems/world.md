@@ -90,7 +90,7 @@ Only a possessed citizen acts.
 
 Sky-isle residents wander their own isle. Bless and meteor skip any citizen with `skyIsle >= 0`. Harvest, rain, food, and faith are global and still apply.
 
-The four shrines remain beside the settlements. Vessel costs and cargo numbers are `[OWNER DECISION]` placeholders in `data/trade.json`. See [Trade](trade.md).
+The four shrines are removed and the sky isles move far from the main island (owner decisions, 31 Dec 2026; not built yet). Vessel costs and cargo numbers are `[OWNER DECISION]` placeholders in `data/trade.json`. See [Trade](trade.md) and `docs/decisions/0009-owner-decisions-31-dec-2026.md`.
 
 The god-camera focus clamp is 168 when the sky is open (`112 × 1.5`), otherwise the isle edge. It lives in `src/main.js`. It is not a sim rule.
 

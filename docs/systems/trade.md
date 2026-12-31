@@ -2,7 +2,7 @@
 
 Issue `#16`. The rules live in `sim/trade.js`. Unlock ages and the land scale are owner decisions from 28 Dec 2026. Vessel cost, capacity, speed, sail frequency, coin price, and colony numbers are temporary placeholders in `data/trade.json`, each marked `[OWNER DECISION]`. `sim/` still steps at `1/60` and does not import Three.js.
 
-The page draws vessels and route lines from sim poses in `src/trade-view.js`. The god camera still moves freely.
+The page draws vessels and route lines from sim poses in `src/trade-view.js`. The god camera still moves freely. Owner decision (31 Dec 2026): boats and airships are real objects the player can see travelling between lands.
 
 ## Land
 
@@ -19,7 +19,7 @@ Sky-isle `x`, `z`, and `r` in `data/islands.json` are the prototype numbers time
 | Emberdrift | Classical (age 4) | empty, colonized by airship |
 | Halo Arch | Medieval (age 5) | empty, colonized by airship |
 
-The four shrines stay. `skyOpen` becomes true when the first isle opens. Each isle has its own `skyIsleBlend`.
+The four shrines are removed (owner decision, 31 Dec 2026). The sky isles sit far from the main island, not above it (owner decision, 31 Dec 2026). Neither change is built yet. `skyOpen` becomes true when the first isle opens. Each isle has its own `skyIsleBlend`.
 
 Ashen Court and Stormreach are `location: "sky-isle"`. Their residents spawn when that isle opens. They use the same stock, growth, and house rules as the main-isle tribes. The birth cap and global food income still count main-isle citizens only.
 
@@ -47,6 +47,8 @@ Sky-isle raids after Iron fly as airships and resolve with the existing raid sto
 When an empty isle opens and airships exist, the surface tribe with the largest population sends colonists if it can pay the founding cost and an airship. Arrival founds a new civ on that isle. Starting population, cost, and stock are placeholders in `data/trade.json`.
 
 ## Placeholders in `data/trade.json`
+
+The owner kept these stand-in numbers on 31 Dec 2026 until playtest.
 
 | Key | Placeholder | Status |
 | --- | --- | --- |

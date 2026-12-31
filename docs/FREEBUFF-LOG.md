@@ -85,3 +85,11 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
+
+## 2026-12-31 — PR [#45](https://github.com/moseley0christian-rgb/aetherisles/pull/45) — Owner decisions from 31 Dec 2026
+
+- Added `docs/decisions/0009-owner-decisions-31-dec-2026.md` to record the owner's answers to the 24 open questions: possession open at every age, close follow camera kept, a possessed citizen waits for the player, `G` / `R` kept, sleep and leisure join the action list, every action gets a real effect, persona needs and traits affect behaviour, institutions pass to the next living member with a small bonus, a Save button, visible boats and airships, ageing and old-age death from age 0, callings that produce real resources, slow starvation at food 0, Harvest reads the fields, shrines removed, sky isles far from the main island, single player for now, and task god powers with real materials and visible progress. UE5 stays the long-term goal.
+- `docs/HANDOFF.md`, `docs/ROADMAP.md`: PRs #41–#44 recorded as merged (`a64447f`, `44928e3`, `06622f7`, `ec49958`). "What is next" points at ADR 0009 and the first rule pieces.
+- `docs/feature-inventory.md`, `docs/systems/actions.md`, `citizens.md`, `powers.md`, `trade.md`, `world.md`, `simulation.md`: open questions the owner answered now cite ADR 0009. No rule, number, or page file changed.
+- Tests: full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
+- Next: first rule piece from ADR 0009 — Harvest wired to the field records, with the yield placeholder in `data/powers.json`.
