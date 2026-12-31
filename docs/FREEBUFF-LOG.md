@@ -75,3 +75,13 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - No code, data, or test file changed. No new owner decision, so no ADR is added.
 - Tests: docs only. Full suite on `main` (`225fbec`): 120 pass, 0 fail. PR #42's branch adds one test (121 pass, 0 fail).
 - Next: add a page control for the `act` command, then plan the next framework layer with owner-set numbers.
+## 2026-12-31 — PR [#44](https://github.com/moseley0christian-rgb/aetherisles/pull/44) — Page controls for citizen actions
+
+- `src/main.js`: while the player possesses a citizen, the phone life bar gets one button per ready action in `data/actions.json` (`Work`, `Socialize`). Each button queues `{ type: 'act', citizenId, action }` for the possessed citizen, so it uses the same `act` command and the same toasts as the sim.
+- `src/main.js`: desktop keys `G` (`work`) and `R` (`socialize`) queue the same `act` command. Pressed outside possession they show the toast `Assume a life to …`. The keys live in `ACTION_KEYS`; the ready list comes from the data table.
+- `src/style.css`: the action buttons show only in possession. On a phone the life bar wraps to a second row at the right and stays clear of the walking stick.
+- `index.html`: the desktop legend names `G` work and `R` socialize while assumed.
+- `test/browser/smoke.mjs`: checks `G` work on desktop (`takes up today's calling` line), and that phone possession shows both action buttons on screen and clear of the stick, hidden in god view.
+- `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
+- Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
+- Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.

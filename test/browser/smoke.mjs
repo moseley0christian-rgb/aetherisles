@@ -217,6 +217,7 @@ async function layoutBoxes(cdp) {
       assume: document.getElementById('assume-btn').textContent,
       legacy: document.querySelectorAll('.ak-btn').length,
       play: document.body.dataset.play || '',
+      acts: Array.from(document.querySelectorAll('#life-bar .act-btn')).map((el) => ({ id: el.dataset.action, label: el.textContent, box: box(el) })),
       powerH: box(document.querySelector('.power:not(.is-hidden)')),
     };
   })()`);
@@ -425,6 +426,11 @@ try {
   await frames(cdp, 3);
   const possessed = await readPage(cdp);
   if (!possessed.possessed) fail('E did not possess ' + possessed.card);
+  await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyG', bubbles: true }));`);
+  await frames(cdp, 3);
+  const worked = await readPage(cdp);
+  if (!/takes up today's calling/.test(worked.chron)) fail('G did not take up work — ' + worked.chron);
+  else console.log('work', worked.chron);
   await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', bubbles: true }));`);
   await frames(cdp, 3);
   const released = await readPage(cdp);
@@ -665,6 +671,7 @@ try {
   if (portrait.legacy !== 0) fail('legacy touch power buttons are still on screen');
   if (portrait.boxes.stick) fail('walking stick is visible in god view');
   if (!portrait.boxes.life || portrait.assume !== 'Assume') fail('god view citizen pill was ' + portrait.assume);
+  if (portrait.acts.some((a) => a.box)) fail('god view shows action buttons');
   if (!portrait.boxes.power) fail('power bar is hidden in phone god view');
   if (!(portrait.powerH && portrait.powerH.width >= 40 && portrait.powerH.height >= 40)) fail('power button is not touch-sized on a phone');
   const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock'];
@@ -729,6 +736,11 @@ try {
   if (held.boxes.power) fail('power bar still covers possession controls');
   if (!held.boxes.stick) fail('possession did not show the walking stick');
   if (!held.boxes.life) fail('possession did not show Gather / Release');
+  if (held.acts.length !== 2 || held.acts.some((a) => !a.box)) fail('possession action buttons were ' + JSON.stringify(held.acts.map((a) => [a.id, !!a.box])));
+  for (const a of held.acts) {
+    if (a.box.left < 0 || a.box.top < 0 || a.box.right > held.vw || a.box.bottom > held.vh) fail('action button ' + a.id + ' is off screen');
+    if (overlapArea(a.box, held.boxes.stick)) fail('action button ' + a.id + ' overlaps the walking stick');
+  }
   assertInside(held, 'portrait possess', ['top', 'chronicle', 'life', 'stick']);
   assertNoOverlap(held, 'portrait possess');
   await saveShot(cdp, 'phone-portrait-possess-390x844.png');
@@ -749,6 +761,7 @@ try {
   await frames(cdp, 3);
   const landHeld = await layoutBoxes(cdp);
   if (landHeld.play !== 'possess' || landHeld.boxes.power || !landHeld.boxes.stick) fail('landscape possession layout is wrong');
+  if (landHeld.acts.some((a) => !a.box)) fail('landscape possession hides the action buttons');
   assertInside(landHeld, 'landscape possess', ['top', 'chronicle', 'life', 'stick']);
   assertNoOverlap(landHeld, 'landscape possess');
   console.log('phone', '844×390', 'god and possess');

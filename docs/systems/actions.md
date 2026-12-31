@@ -24,9 +24,18 @@ The player's `act` adds a chronicle line: `<name> takes up today's calling — <
 
 While playing, only the possessed citizen can act through this command. Any other target returns unapplied with the toast “Take an action as the citizen you possess”. `work` is also refused for a sky-isle resident, because main-isle work spots are off that isle. A successful `work` or `socialize` returns a new state and a chronicle event. A failed `socialize` (no one in reach) returns the same state with a toast.
 
+## Page controls
+
+While the player possesses a citizen, the page sends `{ type: 'act', citizenId, action }` for the possessed citizen:
+
+- On a phone, the life bar shows one button for each ready action in `data/actions.json` (`Work`, `Socialize`). The buttons are hidden in god and watch view, and the sim refuses an action with its toast when it cannot run.
+- On desktop, `G` takes `work` and `R` takes `socialize`. The life bar is phone-only, so these keys are the desktop control. Outside possession they show the toast "Assume a life to work" or "Assume a life to socialize".
+- On a phone the action buttons sit in a second row of the life bar at the right, clear of the walking stick. A collapsed dock hides them with the rest of the dock.
+
+The key choice (`G` and `R`) is `[OWNER DECISION]`; the owner can pick other keys.
+
 ## What is not here yet
 
 - The AI sleep and leisure phases still pick their targets directly in `sim/citizens.js`. Only the work phase goes through `performAction` today.
-- There is no page button for `act`. The command is ready for the HUD or an engine port.
 - Possession and release already work at every age. Gating the handover to the final age, or adding first-person play, is `[OWNER DECISION]`.
 - The effects for `build`, `trade`, `steal`, `campaign`, and `vote` need their systems (building sites, prices, crime, elections) and owner-set numbers first.
