@@ -85,3 +85,13 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
+
+## 2026-12-31 — PR [#48](https://github.com/moseley0christian-rgb/aetherisles/pull/48) — Real effects for every citizen action
+
+- `data/actions.json`, `sim/actions.js`: `build`, `trade`, `steal`, `campaign`, and `vote` are ready and each changes real state: a new house paid from stock, goods and coin traded with a partner, food and coin stolen with a relation hit, and support, ballots, and office holders in the tribe's newest institution. Every number is a `[OWNER DECISION]` placeholder.
+- `sim/growth.js`: `tryGrow` takes optional `cost` and `ignorePop`; the default path and its draws are unchanged.
+- `src/main.js`, `src/style.css`, `index.html`: a `More` button in the phone life bar opens the five new actions; desktop keys `B`, `T`, `X`, `C`, `V` queue the same `act` command. `G` and `R` stay.
+- `test/sim/actions.test.js`: the old planned-action test is replaced by twelve tests for the five effects (stock moves, outcomes, possessed `act`, save round trip).
+- `docs/systems/{actions,building,civilizations,institutions,simulation}.md`: updated for the real effects.
+- Tests: full suite `node --test test/sim/*.test.js`: 127 pass, 0 fail. Browser smoke runs in CI only and was not run locally; the page was not viewed.
+- Next: the AI routine still picks `work` and `socialize`; persona nudges for the five new actions can follow.

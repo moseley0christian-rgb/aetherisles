@@ -50,7 +50,11 @@ hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
 /** Ready actions from `data/actions.json`, and desktop keys for them (the life bar is phone-only). */
 const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready);
-const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR' };
+/** Basic possession buttons in the phone life bar. */
+const PAGE_ACTIONS = READY_ACTIONS.filter((action) => action.page !== false);
+/** Extra ready actions behind the phone life bar's More panel; desktop uses their keys. */
+const MORE_ACTIONS = READY_ACTIONS.filter((action) => action.page === false);
+const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR', build: 'KeyB', trade: 'KeyT', steal: 'KeyX', campaign: 'KeyC', vote: 'KeyV' };
 const actionInputs = {};
 for (const action of READY_ACTIONS) {
   if (ACTION_KEYS[action.id]) actionInputs['action-' + action.id] = { keys: [ACTION_KEYS[action.id]] };
@@ -547,6 +551,14 @@ function actCommand(actionId) {
   if (sim.phase !== 'playing' || sim.mode !== 'possess' || !sim.possessedId) return null;
   return { type: 'act', citizenId: sim.possessedId, action: actionId };
 }
+function setMoreOpen(open) {
+  const panel = $('act-more-panel');
+  const toggle = $('act-more-btn');
+  if (!panel || !toggle) return;
+  panel.hidden = !open;
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  toggle.textContent = open ? 'Less' : 'More';
+}
 function bindLifeBar() {
   const watch = $('watch-btn');
   const assume = $('assume-btn');
@@ -556,11 +568,12 @@ function bindLifeBar() {
   if (assume) assume.addEventListener('click', () => { const cmd = assumeCommand(); if (cmd) queue(cmd); });
   if (next) next.addEventListener('click', () => { const cmd = cycleCommand(); if (cmd) queue(cmd); });
   if (gather) gather.addEventListener('click', () => { if (sim.phase === 'playing' && sim.mode === 'possess') queue({ type: 'interact' }); });
-  // One button per ready action from `data/actions.json`. The phone life bar shows
-  // them only while the player possesses a citizen.
+  // One button per basic ready action from `data/actions.json`. The phone life bar shows
+  // them only while the player possesses a citizen. The other ready actions sit in the
+  // More panel so the basic row stays narrow on a phone.
   const lifeBar = $('life-bar');
   if (lifeBar) {
-    for (const action of READY_ACTIONS) {
+    for (const action of PAGE_ACTIONS) {
       const button = document.createElement('button');
       button.type = 'button';
       button.id = 'act-' + action.id;
@@ -569,6 +582,36 @@ function bindLifeBar() {
       button.textContent = action.label;
       button.addEventListener('click', () => { const cmd = actCommand(action.id); if (cmd) queue(cmd); });
       lifeBar.appendChild(button);
+    }
+    if (MORE_ACTIONS.length) {
+      const panel = document.createElement('div');
+      panel.id = 'act-more-panel';
+      panel.className = 'act-more-panel';
+      panel.hidden = true;
+      for (const action of MORE_ACTIONS) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'act-more-' + action.id;
+        button.className = 'act-more-action';
+        button.dataset.action = action.id;
+        button.textContent = action.label;
+        button.addEventListener('click', () => {
+          const cmd = actCommand(action.id);
+          if (cmd) queue(cmd);
+          setMoreOpen(false);
+        });
+        panel.appendChild(button);
+      }
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.id = 'act-more-btn';
+      more.className = 'act-more-btn';
+      more.setAttribute('aria-expanded', 'false');
+      more.setAttribute('aria-controls', 'act-more-panel');
+      more.textContent = 'More';
+      more.addEventListener('click', () => setMoreOpen(panel.hidden));
+      lifeBar.appendChild(more);
+      lifeBar.appendChild(panel);
     }
   }
 }

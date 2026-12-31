@@ -1,15 +1,28 @@
 /**
  * Citizen action catalog and shared action doorway.
- * `data/actions.json` lists what any citizen can do. The AI and a future
- * player both reach the same `performAction`. Today the possessed citizen
- * reaches it through the `act` command. Planned actions refuse with
- * `not-ready` until their system exists; they set no balance numbers.
+ * `data/actions.json` lists what any citizen can do. The AI work routine and
+ * the possessed citizen both reach the same `performAction`: the AI through
+ * `stepCitizens`, the player through the `act` command. Every ready action
+ * has a real effect on state. Every number an action uses lives in the table
+ * as an `[OWNER DECISION]` placeholder.
  */
 import actionsTable from '../data/actions.json' with { type: 'json' };
+import { CIV_RULES, civById, relationBetween } from './civs.js';
 import { sendToWork, talk } from './citizens.js';
+import { tryGrow } from './growth.js';
+import { findInstitution } from './institutions.js';
+import { clamp } from './math.js';
+import { remember } from './persona.js';
+import { rngNext } from './rng.js';
 
 /** Action rows from `data/actions.json`. */
 export const CITIZEN_ACTIONS = actionsTable.actions;
+
+/** Effect names `performAction` knows how to run. */
+const EFFECTS = new Set(['work', 'talk', 'build', 'trade', 'steal', 'campaign', 'vote']);
+
+/** Stock keys a tribe can hold. */
+const STOCK_KEYS = new Set(['food', 'wood', 'stone', 'wealth']);
 
 /**
  * @param {unknown} id
@@ -35,8 +48,261 @@ export function canAct(citizen, id) {
   if (!citizen) return { ok: false, reason: 'no-citizen', action };
   if (!action.ready) return { ok: false, reason: 'not-ready', action };
   if (action.effect === 'work' && citizen.skyIsle >= 0) return { ok: false, reason: 'on-sky-isle', action };
-  if (typeof action.effect !== 'string') return { ok: false, reason: 'no-effect', action };
+  if (typeof action.effect !== 'string' || !EFFECTS.has(action.effect)) return { ok: false, reason: 'no-effect', action };
   return { ok: true, reason: null, action };
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ */
+function tribeOf(state, citizen) {
+  if (!citizen || !citizen.civId || !Array.isArray(state.civs)) return null;
+  return civById(state, citizen.civId);
+}
+
+/**
+ * @param {Record<string, any>} action
+ * @param {object[]} events
+ * @param {string} reason
+ * @param {string} text
+ */
+function refuse(action, events, reason, text) {
+  events.push({ type: 'toast', text });
+  return { ok: true, applied: false, reason, action };
+}
+
+/**
+ * @param {Record<string, any>|null} citizen
+ * @param {number} amount
+ */
+function liftMood(citizen, amount) {
+  if (!citizen || !(amount > 0)) return;
+  citizen.mood = clamp(citizen.mood + amount, 5, 100);
+}
+
+/**
+ * Move goods between two tribe stocks, limited by what the receiver can hold.
+ * @param {Record<string, any>} from
+ * @param {Record<string, any>} to
+ * @param {string} key
+ * @param {number} amount
+ * @returns {number} units actually moved
+ */
+function moveStock(from, to, key, amount) {
+  const room = Math.max(0, CIV_RULES.stockMax - to.stock[key]);
+  const moved = Math.min(amount, from.stock[key], room);
+  if (!(moved > 0)) return 0;
+  from.stock[key] -= moved;
+  to.stock[key] += moved;
+  return moved;
+}
+
+/**
+ * The newest institution a tribe has founded, or null.
+ * @param {import('./state.js').SimState} state
+ * @param {string} civId
+ */
+function latestInstitution(state, civId) {
+  if (!Array.isArray(state.institutions)) return null;
+  let newest = null;
+  for (const row of state.institutions) {
+    if (row.civId === civId) newest = row;
+  }
+  return newest;
+}
+
+/**
+ * @param {import('./state.js').SimState} state
+ * @param {string} civId
+ * @param {number} id
+ */
+function livingMember(state, civId, id) {
+  if (!id) return null;
+  for (const c of state.citizens) {
+    if (c.id === id && c.civId === civId) return c;
+  }
+  return null;
+}
+
+/**
+ * @param {string} kind
+ */
+function bodyLabel(kind) {
+  const row = findInstitution(kind);
+  return row ? row.label : kind;
+}
+
+/**
+ * Build a house for the citizen's tribe, paid from tribe stock.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {{ s: number }} rng
+ * @param {object[]} events
+ */
+function doBuild(state, citizen, action, rng, events) {
+  const civ = tribeOf(state, citizen);
+  if (!civ) return refuse(action, events, 'no-civ', citizen.name + ' has no tribe to build for');
+  const raw = action.cost || {};
+  const cost = { food: Number(raw.food) || 0, wood: Number(raw.wood) || 0, stone: Number(raw.stone) || 0 };
+  // The house goes through the same legal-pad search, stock reserves, and
+  // soft cap as organic growth. Only the per-house population gate is skipped:
+  // an action build is paid labour with real stock.
+  const raised = tryGrow(state, civ, rng, [], { cost, ignorePop: true });
+  if (!raised) return refuse(action, events, 'no-site', 'No open ground or spare stock to build a house');
+  liftMood(citizen, Number(action.mood) || 0);
+  const line = citizen.name + ' ' + action.text + ' — ' + civ.name;
+  events.push({ type: 'chronicle', text: line });
+  remember(citizen, { kind: 'build', day: state.day, elapsed: state.elapsed, text: line });
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
+ * Trade goods for goods with another tribe. Coin and goods move between the
+ * two real stocks and the pair's relation score warms a little.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {{ s: number }} rng
+ * @param {object[]} events
+ */
+function doTrade(state, citizen, action, rng, events) {
+  const civ = tribeOf(state, citizen);
+  if (!civ) return refuse(action, events, 'no-civ', citizen.name + ' has no tribe to trade for');
+  const giveGood = action.give && action.give.good;
+  const getGood = action.get && action.get.good;
+  const giveAmount = Number(action.give && action.give.amount) || 0;
+  const getAmount = Number(action.get && action.get.amount) || 0;
+  if (!STOCK_KEYS.has(giveGood) || !STOCK_KEYS.has(getGood) || giveGood === getGood || !(giveAmount > 0) || !(getAmount > 0)) {
+    return refuse(action, events, 'bad-trade', 'No one will take that trade');
+  }
+  if (civ.stock[giveGood] < giveAmount) {
+    return refuse(action, events, 'no-stock', civ.name + ' has no ' + giveGood + ' to trade');
+  }
+  const cap = CIV_RULES.stockMax;
+  const partners = state.civs.filter((c) => (
+    c.id !== civ.id
+    && c.location === civ.location
+    && c.stock[getGood] >= getAmount
+    && c.stock[giveGood] + giveAmount <= cap
+    && civ.stock[getGood] + getAmount <= cap
+  ));
+  if (!partners.length) return refuse(action, events, 'no-partner', 'No trade can clear today');
+  const partner = partners[(rngNext(rng) * partners.length) | 0];
+  civ.stock[giveGood] -= giveAmount;
+  partner.stock[giveGood] += giveAmount;
+  partner.stock[getGood] -= getAmount;
+  civ.stock[getGood] += getAmount;
+  const rel = relationBetween(state, civ.id, partner.id);
+  if (rel) rel.score = clamp(rel.score + (Number(action.relationGain) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+  liftMood(citizen, Number(action.mood) || 0);
+  const line = citizen.name + ' ' + action.text + ' — ' + giveAmount + ' ' + giveGood + ' for ' + getAmount + ' ' + getGood + ' with ' + partner.name;
+  events.push({ type: 'chronicle', text: line });
+  remember(citizen, { kind: 'trade', day: state.day, elapsed: state.elapsed, text: line });
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
+ * Steal real food and coin from another tribe. The victim's pair relation
+ * score drops, which can push the pair toward war.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {{ s: number }} rng
+ * @param {object[]} events
+ */
+function doSteal(state, citizen, action, rng, events) {
+  const civ = tribeOf(state, citizen);
+  if (!civ) return refuse(action, events, 'no-civ', citizen.name + ' has no tribe to bring the loot to');
+  const cap = CIV_RULES.stockMax;
+  const wantFood = Math.max(0, Number(action.food) || 0);
+  const wantWealth = Math.max(0, Number(action.wealth) || 0);
+  const targets = state.civs.filter((c) => (
+    c.id !== civ.id
+    && c.location === civ.location
+    && (Math.min(wantFood, c.stock.food, cap - civ.stock.food) > 0
+      || Math.min(wantWealth, c.stock.wealth, cap - civ.stock.wealth) > 0)
+  ));
+  if (!targets.length) return refuse(action, events, 'nothing-to-steal', 'Nothing nearby is worth stealing');
+  const target = targets[(rngNext(rng) * targets.length) | 0];
+  const tookFood = moveStock(target, civ, 'food', wantFood);
+  const tookWealth = moveStock(target, civ, 'wealth', wantWealth);
+  if (!(tookFood > 0) && !(tookWealth > 0)) return refuse(action, events, 'nothing-to-steal', 'Nothing nearby is worth stealing');
+  const rel = relationBetween(state, civ.id, target.id);
+  if (rel) rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+  liftMood(citizen, Number(action.mood) || 0);
+  const bits = [];
+  if (tookFood > 0) bits.push(tookFood + ' food');
+  if (tookWealth > 0) bits.push(tookWealth + ' coin');
+  const line = citizen.name + ' steals ' + bits.join(' and ') + ' from ' + target.name;
+  events.push({ type: 'chronicle', text: line });
+  remember(citizen, { kind: 'steal', day: state.day, elapsed: state.elapsed, text: line });
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
+ * Campaign for the tribe's newest civic body. Support builds until the
+ * campaigner takes office as that body's holder.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {object[]} events
+ */
+function doCampaign(state, citizen, action, events) {
+  const row = latestInstitution(state, citizen.civId);
+  if (!row) return refuse(action, events, 'no-institution', 'No civic body to campaign in yet');
+  const label = bodyLabel(row.kind);
+  row.support = (row.support || 0) + (Number(action.support) || 1);
+  row.campaignerId = citizen.id;
+  liftMood(citizen, Number(action.mood) || 0);
+  const need = Math.max(1, Number(action.officeAt) || 1);
+  let line;
+  if (row.support >= need) {
+    row.support = 0;
+    row.holderId = citizen.id;
+    liftMood(citizen, Number(action.officeMood) || 0);
+    const civ = tribeOf(state, citizen);
+    line = citizen.name + ' takes office in the ' + label + (civ ? ' of ' + civ.name : '');
+  } else {
+    line = citizen.name + ' campaigns for the ' + label;
+  }
+  events.push({ type: 'chronicle', text: line });
+  remember(citizen, { kind: 'campaign', day: state.day, elapsed: state.elapsed, text: line });
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
+ * Vote in the tribe's newest civic body. Ballots build toward a quorum; at
+ * quorum the current campaigner (or the sitting holder) is confirmed in
+ * office and the tribe's mood lifts.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {object[]} events
+ */
+function doVote(state, citizen, action, events) {
+  const row = latestInstitution(state, citizen.civId);
+  if (!row) return refuse(action, events, 'no-institution', 'No civic body to vote in yet');
+  const label = bodyLabel(row.kind);
+  row.votes = (row.votes || 0) + 1;
+  liftMood(citizen, Number(action.mood) || 0);
+  const quorum = Math.max(1, Number(action.quorum) || 1);
+  let line = citizen.name + ' ' + action.text + ' — ' + label;
+  if (row.votes >= quorum) {
+    let winner = livingMember(state, citizen.civId, row.campaignerId);
+    if (!winner) winner = livingMember(state, citizen.civId, row.holderId);
+    if (!winner) winner = citizen;
+    row.holderId = winner.id;
+    row.votes = 0;
+    row.support = 0;
+    const members = state.citizens.filter((c) => c.civId === citizen.civId);
+    for (const member of members) liftMood(member, Number(action.officeMood) || 0);
+    line = citizen.name + ' votes in the ' + label + ' — ' + winner.name + ' is confirmed in office';
+  }
+  events.push({ type: 'chronicle', text: line });
+  remember(citizen, { kind: 'vote', day: state.day, elapsed: state.elapsed, text: line });
+  return { ok: true, applied: true, reason: null, action };
 }
 
 /**
@@ -67,5 +333,10 @@ export function performAction(state, citizen, id, rng, events) {
     events.push({ type: 'chronicle', text: citizen.name + ' talks with ' + other.name });
     return { ok: true, applied: true, reason: null, action };
   }
+  if (action.effect === 'build') return doBuild(state, citizen, action, rng, events);
+  if (action.effect === 'trade') return doTrade(state, citizen, action, rng, events);
+  if (action.effect === 'steal') return doSteal(state, citizen, action, rng, events);
+  if (action.effect === 'campaign') return doCampaign(state, citizen, action, events);
+  if (action.effect === 'vote') return doVote(state, citizen, action, events);
   return { ok: false, applied: false, reason: 'no-effect', action };
 }
