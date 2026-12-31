@@ -14,7 +14,7 @@ import {
 } from '../../sim/constants.js';
 import { applyCommand } from '../../sim/commands.js';
 import { CITIZEN_CAP, findCitizen, targetPopulation } from '../../sim/citizens.js';
-import { placeAtShrine, placeAtSkyport, placeNear } from '../../sim/place.js';
+import { placeAtPad, placeAtSkyport, placeNear } from '../../sim/place.js';
 import {
   BODY_COLOR_COUNT,
   CLOAK_COLOR_COUNT,
@@ -161,8 +161,6 @@ function nearestAi(state, avoidId = 0) {
  *   positions: Map<number, { x: number, z: number, skyIsle: number }>,
  *   count: number,
  *   eraIndex: number,
- *   shrineCount: number,
- *   pilgrimDone: boolean,
  *   blooms: { id: number, x: number, z: number, y: number }[],
  * }} before
  * @param {object[]} events
@@ -204,12 +202,9 @@ function assertHealthy(state, step, before, events, phases) {
     assert.ok(meteor.remaining > 0 && meteor.remaining <= 0.58 + 1e-9, `step ${step} meteor delay`);
   }
 
-  assert.equal(state.skyShrines.length, 4, `step ${step} shrines`);
-  const shrineCount = state.skyShrines.filter(Boolean).length;
-  assert.equal(state.skyShrineCount, shrineCount, `step ${step} shrine count`);
-  assert.ok(shrineCount >= before.shrineCount && shrineCount <= 4, `step ${step} shrine monotonic`);
-  if (before.pilgrimDone) assert.equal(state.pilgrimDone, true, `step ${step} pilgrim stayed done`);
-  if (state.pilgrimDone) assert.equal(shrineCount, 4, `step ${step} pilgrim shrines`);
+  assert.equal('skyShrines' in state, false, `step ${step} shrine state is gone`);
+  assert.equal('skyShrineCount' in state, false, `step ${step} shrine count is gone`);
+  assert.equal('pilgrimDone' in state, false, `step ${step} pilgrim flag is gone`);
 
   assert.equal(state.blooms.length, before.blooms.length, `step ${step} bloom count`);
   for (let i = 0; i < state.blooms.length; i++) {
@@ -319,8 +314,6 @@ function snapshot(state, bootBlooms, ages) {
     positions: new Map(state.citizens.map((c) => [c.id, { x: c.x, z: c.z, skyIsle: c.skyIsle }])),
     count: state.citizens.length,
     eraIndex: state.eraIndex,
-    shrineCount: state.skyShrineCount,
-    pilgrimDone: state.pilgrimDone,
     blooms: bootBlooms,
   };
 }
@@ -387,9 +380,10 @@ export function runActive(seed, steps) {
   let sawBloomInactive = false;
   let sawBloomRespawn = false;
   let sawReleaseOnSky = false;
-  let sawPilgrimRelease = false;
-  let pilgrimStage = 0;
-  let pilgrimId = 0;
+  let sawTourRelease = false;
+  let sawPadTravel = false;
+  let tourStage = 0;
+  let tourId = 0;
   /** @type {Record<string, number>} */
   const casts = { bless: 0, harvest: 0, meteor: 0, rain: 0 };
 
@@ -450,35 +444,34 @@ export function runActive(seed, steps) {
       commands.push({ type: 'interact' });
     } else if (i === 351 && state.mode === 'possess') {
       commands.push({ type: 'release' });
-    } else if (pilgrimStage === 0 && state.mode !== 'possess' && i > 1000) {
+    } else if (tourStage === 0 && state.mode !== 'possess' && i > 1000) {
       state.eraIndex = Math.max(state.eraIndex, 5);
       state.skyOpen = true;
       state.skyIslesOpen = [true, true, true, true];
       state.skyIsleBlend = [1, 1, 1, 1];
       const who = nearestAi(state, 0);
-      assert.ok(who, 'no pilgrim');
-      pilgrimId = who.id;
-      state = applyCommand(state, { type: 'possess', citizenId: pilgrimId }).state;
-      const placed = placeAtSkyport(state, pilgrimId);
+      assert.ok(who, 'no skyway traveller');
+      tourId = who.id;
+      state = applyCommand(state, { type: 'possess', citizenId: tourId }).state;
+      const placed = placeAtSkyport(state, tourId);
       assert.equal(placed.error, undefined);
       assert.ok(placed.dist <= 5.2, `skyport dist ${placed.dist}`);
       state = placed.state;
       commands.push({ type: 'interact' });
-      pilgrimStage = 1;
-    } else if (pilgrimStage >= 1 && pilgrimStage <= 4) {
-      const index = pilgrimStage - 1;
-      const placed = placeAtShrine(state, pilgrimId, index);
-      assert.equal(placed.error, undefined, `shrine ${index} ${placed.error}`);
-      assert.ok(placed.dist <= 4.4, `shrine dist ${placed.dist}`);
+      tourStage = 1;
+    } else if (tourStage >= 1 && tourStage <= 3) {
+      const index = tourStage - 1;
+      const placed = placeAtPad(state, tourId, index);
+      assert.equal(placed.error, undefined, `pad ${index} ${placed.error}`);
+      assert.ok(placed.dist <= 4.2, `pad dist ${placed.dist}`);
       state = placed.state;
       commands.push({ type: 'interact' });
-      pilgrimStage += 1;
-    } else if (pilgrimStage === 5) {
-      const who = findCitizen(state, pilgrimId);
-      assert.ok(who && who.skyIsle === 3 && who.state === 'player', 'pilgrim release left the shrine isle early');
-      assert.equal(state.pilgrimDone, true);
+      tourStage += 1;
+    } else if (tourStage === 4) {
+      const who = findCitizen(state, tourId);
+      assert.ok(who && who.skyIsle === 3 && who.state === 'player', 'skyway tour did not reach the fourth isle');
       commands.push({ type: 'release' });
-      pilgrimStage = 6;
+      tourStage = 5;
     }
 
     const before = snapshot(state, bootBlooms, ages);
@@ -515,15 +508,19 @@ export function runActive(seed, steps) {
       const bloom = state.blooms.find((b) => b.id === gatheredId);
       if (bloom && bloom.active) sawBloomRespawn = true;
     }
-    if (i > 0 && pilgrimStage === 6 && !sawPilgrimRelease) {
-      const who = findCitizen(state, pilgrimId);
-      assert.ok(who, 'pilgrim vanished on release');
+    if (i > 0 && tourStage >= 2 && tourStage <= 4) {
+      const who = findCitizen(state, tourId);
+      if (who && who.skyIsle >= 1 && who.skyIsle <= 3) sawPadTravel = true;
+    }
+    if (i > 0 && tourStage === 5 && !sawTourRelease) {
+      const who = findCitizen(state, tourId);
+      assert.ok(who, 'skyway traveller vanished on release');
       assert.equal(who.state, 'ai');
       assert.equal(who.skyIsle, -1);
       assert.equal(state.mode, 'watch');
-      assert.ok(Math.hypot(who.x - PLAZA.x, who.z - PLAZA.z) < 8, `pilgrim release landed at ${who.x},${who.z}`);
-      sawPilgrimRelease = true;
-      pilgrimStage = 7;
+      assert.ok(Math.hypot(who.x - PLAZA.x, who.z - PLAZA.z) < 8, `skyway release landed at ${who.x},${who.z}`);
+      sawTourRelease = true;
+      tourStage = 6;
     }
   }
 
@@ -533,11 +530,10 @@ export function runActive(seed, steps) {
   assert.ok(state.eraIndex >= 2, `era ${state.eraIndex} did not reach Bronze`);
   assert.equal(state.skyOpen, true);
   assert.ok(state.skyBlend > 0.99, `sky blend ${state.skyBlend}`);
-  assert.equal(state.pilgrimDone, true);
-  assert.equal(state.skyShrineCount, 4);
-  assert.ok(state.skyShrines.every(Boolean));
+  assert.deepEqual(state.skyIslesOpen, [true, true, true, true]);
   assert.equal(sawReleaseOnSky, true);
-  assert.equal(sawPilgrimRelease, true);
+  assert.equal(sawPadTravel, true);
+  assert.equal(sawTourRelease, true);
   assert.equal(sawBloomRespawn, true);
   assert.equal(findCitizen(state, targetedId), null);
   assert.ok(casts.bless >= 8 && casts.harvest >= 8 && casts.meteor >= 8 && casts.rain >= 8, JSON.stringify(casts));

@@ -150,7 +150,6 @@ function findSkyPad(state, civ, rng) {
     const q = skyClampToIsland(civ.skyIsle, world.x, world.z, 3.2, pose);
     const loc = skyWorldToLocal(civ.skyIsle, q.x, q.z, pose);
     if (Math.hypot(loc.lx, loc.lz) > def.r * 0.78) continue;
-    if (Math.hypot(loc.lx - def.shrineLocal.x, loc.lz - def.shrineLocal.z) < 5) continue;
     if (Math.hypot(loc.lx - def.padLocal.x, loc.lz - def.padLocal.z) < 5) continue;
     if (Math.hypot(loc.lx - def.treeLocal.x, loc.lz - def.treeLocal.z) < 5) continue;
     if (Math.hypot(loc.lx - def.pondLocal.x, loc.lz - def.pondLocal.z) < 4.5) continue;

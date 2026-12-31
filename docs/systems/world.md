@@ -1,4 +1,4 @@
-# World, terrain, sky isles, and shrines
+# World, terrain, and sky isles
 
 `sim/terrain.js` answers height and the isle edge. `sim/river.js` is the river polyline and the bridge. `sim/layout.js` places sites, houses, fields, forest spots, and blooms from `WORLD_SEED` (`90210`). `sim/sky.js` poses the four sky isles. The view copies those poses onto meshes. Sky walking reads the poses, not live `THREE.Group` transforms.
 
@@ -66,37 +66,38 @@ Once open, every step eases `skyBlend` toward 1 by `dt / 4.2`. A pose is:
 - `yaw = phase + elapsed·rotSpeed·(0.2 + 0.8·ease)`
 - `scale = 0.72 + 0.28·ease`
 
+Owner decision (31 Dec 2026): the sky isles sit far from the main island, not above it. The main-isle rim reaches about `155`; the four isle centres sit `349` to `400` from the origin. The `x` and `z` values in `data/islands.json` are `[OWNER DECISION]` placeholders until the owner sets the distance.
+
 | Isle | x | z | y | r | accent | phase | rotSpeed |
 | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: |
-| Verdant Reach | 78 | −51 | 48 | 34.5 | `0x6ff7ff` | 0.3 | 0 |
-| Mistveil Crag | −81 | −42 | 50 | 30 | `0xa79bff` | 1.7 | 0 |
-| Emberdrift | −57 | 87 | 44 | 27 | `0xffc36a` | 2.9 | 0 |
-| Halo Arch | 69 | 66 | 56 | 24 | `0xff93dd` | 4.1 | 0 |
+| Verdant Reach | 300 | −196 | 48 | 34.5 | `0x6ff7ff` | 0.3 | 0 |
+| Mistveil Crag | −310 | −160 | 50 | 30 | `0xa79bff` | 1.7 | 0 |
+| Emberdrift | −220 | 334 | 44 | 27 | `0xffc36a` | 2.9 | 0 |
+| Halo Arch | 264 | 253 | 56 | 24 | `0xff93dd` | 4.1 | 0 |
 
 Every `rotSpeed` is 0, so yaw stays at `phase`. Whether any isle spins is `[OWNER DECISION]`. Do not invent a speed.
 
 The bob is the `sin(elapsed·0.5 + phase)·0.45·ease` term, at most `0.45` once the isle is fully open. A citizen with `skyIsle >= 0` does not keep the height from the step they arrived. After `skyBlend` eases, the step stores `y` from `skySurfaceAt` at their current `x, z`. A possessed citizen standing still rises and falls with that surface. `x` and `z` change only when they move.
 
-Local sites, in isle space, scale with `r`: pad `(0.34r, 0.30r)`, shrine `(−0.34r, 0.20r)`, tree `(0.04r, −0.24r)`, pond `(−0.02r, 0.46r)`. Surface height, clamp, and world conversion are `topYLocal`, `skyClampToIsland`, and `skyLocalToWorld`. Grove, pond, and tree meshes are view. The rules read the pad and the shrine.
+Local sites, in isle space, scale with `r`: pad `(0.34r, 0.30r)`, tree `(0.04r, −0.24r)`, pond `(−0.02r, 0.46r)`. Surface height, clamp, and world conversion are `topYLocal`, `skyClampToIsland`, and `skyLocalToWorld`. Grove, pond, and tree meshes are view. The rules read the pad. There is no shrine local or shrine mesh.
 
-## Shrines and the skyway
+## Skyway
 
-Only a possessed citizen acts.
+The four shrines are removed (owner decision, 31 Dec 2026). There is no shrine state, no pilgrim progress, and no shrine meshes. Only a possessed citizen acts.
 
 - At the skyport, within `5.2` of site `skyport`: if the sky is closed, the interaction reports that the skyway wakes at Bronze and changes nothing. If the isle is open but airships have not unlocked, the citizen stays on the main isle. From Iron, the citizen travels to isle 0 (Verdant Reach), landing inward from that isle’s pad.
-- On a sky isle, within `4.4` of that isle’s shrine: the first visit sets `skyShrines[i]`, increments `skyShrineCount`, adds faith `10` (cap 100), food `10` (cap 120), mood `18` (clamp 5..100), and progress `0.85`. When the fourth shrine wakes and `pilgrimDone` is still false, `pilgrimDone` becomes true, faith gains another `15`, and progress gains `2.4`. A later visit of a shrine that is already awake adds mood `4` and leaves faith, food, and progress alone.
-- On a sky isle, within `4.2` of that isle’s pad: interact travels to `(index + 1) mod 4`. The pad cycle does not return to the main isle.
+- On a sky isle, within `4.2` of that isle’s pad: interact travels to the next travelable isle in index order. From the last isle the cycle wraps to isle 0. The pad cycle does not return to the main isle.
 - `{type:'travel', isle:-1}` returns the possessed citizen to the skyport approach (the site point plus `(0.6, 6.4)`, then obstacle-resolved). Releasing possession while `skyIsle >= 0` is the other way home: the citizen is placed at the plaza and AI resumes. See [Citizens](citizens.md).
 
 Sky-isle residents wander their own isle. Bless and meteor skip any citizen with `skyIsle >= 0`. Harvest, rain, food, and faith are global and still apply.
 
-The four shrines remain beside the settlements. Vessel costs and cargo numbers are `[OWNER DECISION]` placeholders in `data/trade.json`. See [Trade](trade.md).
+Vessel costs and cargo numbers are `[OWNER DECISION]` placeholders in `data/trade.json`. See [Trade](trade.md).
 
-The god-camera focus clamp is 168 when the sky is open (`112 × 1.5`), otherwise the isle edge. It lives in `src/main.js`. It is not a sim rule.
+The god-camera focus has no `168` clamp (owner answer, 31 Dec 2026; `docs/decisions/0009-owner-decisions-31-dec-2026.md`). With the sky open the god camera pans freely to reach the far isles; before the sky opens it still stops at the main-isle edge. The god zoom range is `34..560` and the camera far plane is `1200`. When the sky opens, the view snaps to the first open isle. All of this lives in `src/main.js`. It is not a sim rule. The **Save** button in the god controls downloads the world as a save file; see [Simulation](simulation.md).
 
 ## Renderer look
 
-Issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26), merged at `89ba848`. The view draws an Enchanted Forest. `src/world.js` reads `state.tod` with the same sun-elevation curve it already had and sets sun, fog, and emissive weights. `src/jungle.js` adds riverbank reeds, ferns, mossy stones, emerald and teal mushrooms, luminous ferns, shoreline glow, and river mist. Those meshes use a separate seed (`0x15a21e`), so they do not move houses, fields, forest spots, or blooms. `src/fx.js` drifts fireflies and spores in the same palette. Sky-isle undersides, ponds, shrines, windows, lanterns, the altar, and hearth sparks use the same weights.
+Issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26), merged at `89ba848`. The view draws an Enchanted Forest. `src/world.js` reads `state.tod` with the same sun-elevation curve it already had and sets sun, fog, and emissive weights. `src/jungle.js` adds riverbank reeds, ferns, mossy stones, emerald and teal mushrooms, luminous ferns, shoreline glow, and river mist. Those meshes use a separate seed (`0x15a21e`), so they do not move houses, fields, forest spots, or blooms. `src/fx.js` drifts fireflies and spores in the same palette. Sky-isle undersides, ponds, windows, lanterns, the altar, and hearth sparks use the same weights.
 
 Day is deeper green, warm sun, and a slightly denser golden haze. Dusk and night ease in soft emerald, teal, and warm gold. The weights are not rules. Nothing in this look writes food, faith, population, age, or `tod`. `DAY_LENGTH` stays 170. `assets/` is unchanged. Phone mode places fewer of the extra plants. The page does not add a point light for the new glow. Shift Sky still adds `0.5` to `tod` in `sim/`, and the view follows on the next frame.
 

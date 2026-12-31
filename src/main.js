@@ -9,10 +9,10 @@ import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
 import { CITIZEN_ACTIONS } from '../sim/actions.js';
-import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
+import { placeAtPad, placeAtSkyport, placeNear } from '../sim/place.js';
 import { METEOR_DELAY, gainProgress, powerRadius } from '../sim/powers.js';
-import { skyPosesFromBlends } from '../sim/sky.js';
-import { TRADE_RULES } from '../sim/trade.js';
+import { ISLAND_DEFS, skyPosesFromBlends } from '../sim/sky.js';
+import { saveState } from '../sim/save.js';
 import { createInitialState } from '../sim/state.js';
 import { stepHost, stepSim } from '../sim/step.js';
 import { detectQuality, writeGraphicsPref } from './quality.js';
@@ -35,7 +35,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-camera.near = 0.25; camera.far = 950;
+camera.near = 0.25; camera.far = 1200;
 
 const bloom = await createBloom(renderer, scene, camera, quality.bloom);
 kit.setRender(() => bloom.render());
@@ -252,7 +252,10 @@ function updateCamera(dt) {
     cam.pos.copy(tmpPos); cam.look.copy(tmpLook);
   } else if (sim.mode === 'god') {
     const g = cam.god;
-    tmpFocus.set(g.focus.x, world.groundHeight(g.focus.x, g.focus.z) + 1.6, g.focus.z);
+    // Aim at the sky-isle surface when the focus sits over one, else the ground.
+    const skyIndex = world.skyIsleIndexAt(g.focus.x, g.focus.z);
+    const focusY = skyIndex >= 0 ? world.skySurfaceAt(skyIndex, g.focus.x, g.focus.z) : world.groundHeight(g.focus.x, g.focus.z);
+    tmpFocus.set(g.focus.x, focusY + 1.6, g.focus.z);
     orbitOffset(g.yaw, g.pitch, g.dist, tmpPos).add(tmpFocus);
     tmpLook.copy(tmpFocus); fovTarget = narrow ? 62 : 48;
     const k = 1 - Math.exp(-dt * 5.4);
@@ -398,7 +401,6 @@ const FLASH = {
   blight: ['#c9b6ff', 0.22],
   sky: ['#a9f4ff', 0.22],
   'sky-soft': ['#a9f4ff', 0.2],
-  shrine: ['#bfe9ff', 0.22],
   offer: ['#ffe3ad', 0.2],
 };
 function playFx(ev) {
@@ -426,10 +428,6 @@ function playFx(ev) {
   } else if (ev.kind === 'sky-arrive') {
     fx.addRing(ev.x, ev.y + 0.35, ev.z, 0.6, 5.0, 0x8ff4ff, 0.85);
     fx.burst(ev.x, ev.y + 1.3, ev.z, fx.PAL.sky, 30, { speed: 3.6, up: 3.6, life: 1.4, gravity: -0.5, spread: 0.9 });
-  } else if (ev.kind === 'shrine-new') fx.celebrate(ev.x, ev.y, ev.z, ev.accent);
-  else if (ev.kind === 'shrine-old') {
-    fx.addRing(ev.x, ev.y + 0.5, ev.z, 0.5, 3.6, ev.accent, 0.75);
-    fx.burst(ev.x, ev.y + 1.4, ev.z, fx.PAL.sky, 18, { speed: 2.4, up: 2.4, life: 1.1, gravity: -0.4, spread: 0.4 });
   } else if (ev.kind === 'offer') {
     fx.bless(ev.altarX, ev.altarZ);
     fx.addRing(ev.x, ev.y + 0.4, ev.z, 0.5, 3.0, 0xffd98a, 0.7);
@@ -441,15 +439,19 @@ function openSky() {
   fx.skyReveal(world.islandWorldPositions());
   if (sim.mode === 'god') {
     const narrow = lastLayout.narrow;
-    cam.god.focus.set(0, 8, narrow ? 4 : 0);
-    cam.god.yaw = 0;
-    cam.god.pitch = narrow ? 0.84 : 0.64;
-    cam.god.dist = narrow ? 340 : 190;
+    const openIndex = (sim.skyIslesOpen || []).findIndex(Boolean);
+    const def = ISLAND_DEFS[openIndex >= 0 ? openIndex : 0] || ISLAND_DEFS[0];
+    // The sky isles sit far out from the main island. Snap the view to the
+    // first one; the god camera pans freely from there with the sky open.
+    cam.god.focus.set(def.x, 8, def.z);
+    cam.god.yaw = Math.atan2(def.x, def.z);
+    cam.god.pitch = narrow ? 0.82 : 0.62;
+    cam.god.dist = narrow ? 300 : 220;
     cam.userZoomed = false;
   }
   playSound('sky'); flash('#a9f4ff', 0.36);
-  bigToast('The Sky Opens', 'Four floating isles descend — the northern Skyport awakens', 'sky', 4.6, 'Bronze Age');
-  say('The sky opens — step into a life and walk to the Skyport to visit four new sky isles');
+  bigToast('The Sky Opens', 'Four floating isles rise far beyond the coast — the Skyport awakens', 'sky', 4.6, 'Bronze Age');
+  say('The sky opens — far isles rise beyond the coast. Pan to them, or assume a life and ride the Skyport');
 }
 function applyEraEvent(ev) {
   world.refreshEra(ev.eraIndex);
@@ -632,7 +634,9 @@ function handleTap(lx, ly, w, h, button) {
   if (hit) { queue({ type: 'pick', citizenId: hit.id }); return; }
   const gp = groundPointAt(lx, ly, w, h);
   if (!gp || sim.mode === 'possess') return;
-  const q = world.clampToIsland(gp.x, gp.z, 7);
+  // With the sky open the god camera moves further, so a tap may set the focus
+  // far from the main isle. Watch-mode taps still land on the main isle.
+  const q = sim.mode === 'god' && sim.skyOpen ? { x: gp.x, z: gp.z } : world.clampToIsland(gp.x, gp.z, 7);
   if (sim.mode === 'watch') {
     queue({ type: 'tap', x: q.x, z: q.z });
     cam.god.focus.set(q.x, 2, q.z);
@@ -661,7 +665,7 @@ canvas.addEventListener('pointermove', (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2 && pinch.d0 > 0) {
     const ratio = pinch.d0 / Math.max(20, ptDist());
-    if (sim.mode === 'god') { cam.god.dist = clamp(pinch.cam0 * ratio, 34, 360); cam.userZoomed = true; }
+    if (sim.mode === 'god') { cam.god.dist = clamp(pinch.cam0 * ratio, 34, 560); cam.userZoomed = true; }
     else { cam.close.dist = clamp(pinch.cam0 * ratio, 2.8, 14); }
     return;
   }
@@ -693,7 +697,7 @@ canvas.addEventListener('wheel', (e) => {
   if (sim.phase !== 'playing') return;
   e.preventDefault();
   const k = 1 + clamp(e.deltaY, -180, 180) * 0.0011;
-  if (sim.mode === 'god') { cam.god.dist = clamp(cam.god.dist * k, 34, 360); cam.userZoomed = true; }
+  if (sim.mode === 'god') { cam.god.dist = clamp(cam.god.dist * k, 34, 560); cam.userZoomed = true; }
   else { cam.close.dist = clamp(cam.close.dist * k, 2.8, 14); }
 }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -728,11 +732,10 @@ function readFrameCommands(frameDt) {
     const sp = 16 + cam.god.dist * 0.2;
     cam.god.focus.x += (rxD * mx + fxD * my) * sp * frameDt;
     cam.god.focus.z += (rzD * mx + fzD * my) * sp * frameDt;
-    if (sim.skyOpen) {
-      const fx0 = cam.god.focus.x, fz0 = cam.god.focus.z, rr = Math.hypot(fx0, fz0);
-      const clampR = TRADE_RULES.godFocusClamp;
-      if (rr > clampR) { cam.god.focus.x = (fx0 / rr) * clampR; cam.god.focus.z = (fz0 / rr) * clampR; }
-    } else {
+    // Owner answer 31 Dec 2026: the god camera moves further. With the sky
+    // open it pans freely to reach the far sky isles; before the sky opens
+    // it still stops at the main-isle edge.
+    if (!sim.skyOpen) {
       const q = world.clampToIsland(cam.god.focus.x, cam.god.focus.z, 5);
       cam.god.focus.x = q.x; cam.god.focus.z = q.z;
     }
@@ -765,7 +768,7 @@ function updateHud() {
   setText(ui.dayText, 'Day ' + sim.day);
   if (ui.skyPill.__open !== sim.skyOpen) { ui.skyPill.__open = sim.skyOpen; ui.skyPill.classList.toggle('open', sim.skyOpen); }
   const openCount = (sim.skyIslesOpen || []).filter(Boolean).length;
-  setText(ui.skyText, sim.skyOpen ? 'Sky Open · ' + openCount + '/' + world.islands.length + ' · shrines ' + sim.skyShrineCount + '/' + world.islands.length : 'Sky Dormant');
+  setText(ui.skyText, sim.skyOpen ? 'Sky Open · ' + openCount + '/' + world.islands.length : 'Sky Dormant');
   const c = selectedCitizen();
   if (ui.card.__show !== !!c) { ui.card.__show = !!c; ui.card.classList.toggle('show', !!c); }
   if (c) {
@@ -776,11 +779,10 @@ function updateHud() {
     if (mine) {
       if (c.skyIsle >= 0) {
         const i = c.skyIsle, def = world.islands[i].userData.def;
-        const sh = world.skyShrineWorld(i), pad = world.skyPadWorld(i);
-        const dSh = Math.hypot(c.x - sh.x, c.z - sh.z), dPad = Math.hypot(c.x - pad.x, c.z - pad.z);
-        if (dSh <= 4.4) statusText = sim.skyShrines[i] ? 'Beside the shining ' + def.name + ' shrine' : 'At the ' + def.name + ' shrine — Interact to awaken it';
-        else if (dPad <= 4.2) statusText = 'On the skyway pad — Interact to travel to ' + world.islands[(i + 1) % world.islands.length].userData.def.name;
-        else statusText = 'Exploring ' + def.name + ' · shrine ' + Math.round(dSh) + 'm · pad ' + Math.round(dPad) + 'm';
+        const pad = world.skyPadWorld(i);
+        const dPad = Math.hypot(c.x - pad.x, c.z - pad.z);
+        if (dPad <= 4.2) statusText = 'On the skyway pad — Interact to step to the next isle';
+        else statusText = 'Exploring ' + def.name + ' · pad ' + Math.round(dPad) + 'm';
       } else {
         const sp = world.sites.skyport, dSp = Math.hypot(c.x - sp.x, c.z - sp.z);
         if (sim.carried > 0) statusText = 'Carrying ' + sim.carried + ' spirit bloom' + (sim.carried > 1 ? 's' : '') + ' — offer them at the altar';
@@ -792,7 +794,7 @@ function updateHud() {
     const mood = Math.round(c.mood); ui.cardMoodFill.style.width = mood + '%'; setText(ui.cardMoodText, String(mood));
     const hint = mine
       ? (c.skyIsle >= 0
-        ? '<b>Move</b> with WASD or the stick<br><b>Interact</b> at the shrine crystal and the glowing skyway pad<br><b>Assume</b> again to return to watching'
+        ? '<b>Move</b> with WASD or the stick<br><b>Interact</b> at the glowing skyway pad<br><b>Assume</b> again to return to watching'
         : '<b>Move</b> with WASD or the stick<br><b>Gather / Interact</b> at blooms, the altar and the northern Skyport<br><b>Assume</b> again to return to watching')
       : '<b>Assume</b> to step into ' + c.name + '\u2019s life<br><b>Next</b> meets another citizen · tap the ground to return';
     if (ui.cardHint.__h !== hint) { ui.cardHint.__h = hint; ui.cardHint.innerHTML = hint; }
@@ -933,6 +935,23 @@ function ensurePossessed() {
   noteCamera();
   return !!sim.possessedId;
 }
+function saveGame() {
+  if (sim.phase !== 'playing') { showToast('Awaken the world before saving'); return null; }
+  let text;
+  try { text = saveState(sim); } catch (err) { showToast('Save failed — the world could not be saved'); return null; }
+  const filename = 'aether-isles-day-' + sim.day + '.json';
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = filename; link.style.display = 'none';
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) { /* the download is optional; the hook still returns the save */ }
+  showToast('World saved — ' + filename);
+  return { filename, bytes: text.length };
+}
+const saveBtn = $('save-btn');
+if (saveBtn) saveBtn.addEventListener('click', () => saveGame());
 function begin() { if (sim.phase === 'intro') queue({ type: 'begin' }); }
 $('begin').addEventListener('click', begin);
 window.addEventListener('keydown', (e) => {
@@ -958,9 +977,7 @@ AS.expose('progress', () => sim.progress);
 AS.expose('progressPct', () => progressPct());
 AS.expose('skyOpen', () => sim.skyOpen);
 AS.expose('skyBlend', () => sim.skyBlend);
-AS.expose('skyShrineCount', () => sim.skyShrineCount);
-AS.expose('skyShrines', () => sim.skyShrines.slice());
-AS.expose('pilgrimDone', () => sim.pilgrimDone);
+AS.expose('skyIslesOpen', () => (sim.skyIslesOpen || []).slice());
 AS.expose('possessedSky', () => { const c = currentCitizen(); return c ? c.skyIsle : -1; });
 AS.expose('selectedRole', () => { const c = currentCitizen(); return c ? c.role : ''; });
 AS.expose('food', () => sim.food);
@@ -1043,14 +1060,6 @@ AS.exposeAction('travelSky', (to) => {
   const c = possessedCitizen();
   return c ? c.skyIsle : -1;
 });
-AS.exposeAction('gotoShrine', (i = 0) => {
-  if (!ensurePossessed()) return false;
-  const placed = placeAtShrine(sim, sim.possessedId, Number(i) || 0);
-  if (placed.error) return placed;
-  sim = placed.state;
-  for (const ev of placed.events || []) applyViewEvent(ev);
-  return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
-});
 AS.exposeAction('gotoPad', (i = 0) => {
   if (!ensurePossessed()) return false;
   const placed = placeAtPad(sim, sim.possessedId, Number(i) || 0);
@@ -1060,6 +1069,7 @@ AS.exposeAction('gotoPad', (i = 0) => {
   return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
 });
 AS.exposeAction('snapCamera', () => { cam.init = false; });
+AS.exposeAction('save', () => saveGame());
 
 loadAudioAssets();
 updateHud();

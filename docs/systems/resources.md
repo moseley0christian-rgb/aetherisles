@@ -35,10 +35,8 @@ Instant edits, all clamped to the caps above:
 | Rain cast | — | +3 | +0.12 |
 | Meteor impact | −8 | −7 | — |
 | Offering one bloom | — | +8 | +0.50 |
-| First wake of a sky shrine | +10 | +10 | +0.85 |
-| Fourth shrine, once (`pilgrimDone`), on top of the wake row | — | +15 | +2.4 |
 
-The clock’s own progress, while the age is not Future. Tuning lives in `data/ages.json`. At faith 56, food at least 16, and the sky closed, the current age’s `need` fills in `targetSecondsPerAge` (170 seconds, one in-game day). Faith, an open sky, and low food only scale that rate. God powers, offerings, and shrines still add the instant grants in the table above.
+The clock’s own progress, while the age is not Future. Tuning lives in `data/ages.json`. At faith 56, food at least 16, and the sky closed, the current age’s `need` fills in `targetSecondsPerAge` (170 seconds, one in-game day). Faith, an open sky, and low food only scale that rate. God powers and offerings still add the instant grants in the table above.
 
 ```
 nominal = need / targetSecondsPerAge
@@ -59,7 +57,7 @@ progress += rate · dt
 
 The prototype clock used the same faith, sky, and food factors, plus a weak `1 + eraIndex·0.02` term, and it did not scale by `need`. Later ages ask for more fill (`5.2` then up to `19.6`), so a quiet world spent several days in each age and needed about 143 minutes to reach Future. That is why sky isles and airships stayed hidden unless the player jumped ages. The `need` values themselves are unchanged.
 
-On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (powers, offerings, shrines) uses the same age-crossing loop on every age, including Future, so a large grant on Future still only fills to 24 and emits no further age.
+On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (powers, offerings) uses the same age-crossing loop on every age, including Future, so a large grant on Future still only fills to 24 and emits no further age.
 
 ## Ages
 
@@ -107,7 +105,6 @@ A possessed citizen skips AI, so a jump can leave them between 5 and 15 until re
 | Talk, the other citizen / the possessed citizen | +15 / +8 |
 | Gather a bloom | +5 |
 | Offer a bloom | +12 |
-| First shrine wake / a shrine already awake | +18 / +4 |
 
 Priests do not generate mood. The Spirit bar is this field. Spirit blooms are the pickups below, not the bar.
 
@@ -121,7 +118,7 @@ While playing, an inactive bloom counts the timer down by `dt`. At `0` it become
 
 Within `3.8` of the altar (`−10.2, −3.6`): if carried is at least 1, one bloom is offered (faith +8, mood +12, progress +0.50). If carried is 0, the altar reports that it is waiting and the state is unchanged.
 
-Talk is the fallback on the main isle when no bloom, altar, or skyport is in range: the nearest other citizen on the same isle, at a distance strictly under `3.6`, gets the mood jump above. Sky-isle interact looks for the shrine (distance `<= 4.4`) and then the pad (distance `<= 4.2`) instead of blooms. The altar test is distance `<= 3.8`. The skyport test is distance `<= 5.2`. An interact that only reports — not possessing, an empty altar, a sleeping skyport, nothing in reach — emits chronicle and toast events and returns the same state object.
+Talk is the fallback on the main isle when no bloom, altar, or skyport is in range: the nearest other citizen on the same isle, at a distance strictly under `3.6`, gets the mood jump above. Sky-isle interact looks for the skyway pad (distance `<= 4.2`) instead of blooms. There are no sky shrines (owner decision, 31 Dec 2026). The altar test is distance `<= 3.8`. The skyport test is distance `<= 5.2`. An interact that only reports — not possessing, an empty altar, a sleeping skyport, nothing in reach — emits chronicle and toast events and returns the same state object.
 
 There is no inventory beyond the carried count, and no purse. Trade that moves goods or coin is Phase 5. Cargo types, whether trade uses coin, and ship capacity are `[OWNER DECISION]`. The prototype has neither coin nor goods.
 

@@ -35,9 +35,6 @@ import { createRng } from './rng.js';
  * @property {number} tod Time of day in `[0, 1)`.
  * @property {number} day
  * @property {boolean} skyOpen
- * @property {boolean[]} skyShrines
- * @property {number} skyShrineCount
- * @property {boolean} pilgrimDone
  * @property {boolean[]} eraMilestones Quarter, half, and three-quarter lines for the current age.
  * @property {Record<string, number>} cooldowns Seconds left, one key per power.
  * @property {number} speed Host multiplier. `0` pauses. `1`, `2`, or `5` run that many fixed steps.
@@ -109,9 +106,6 @@ export function createInitialState(seed = CITIZEN_SEED) {
     tod: INITIAL_TOD,
     day: INITIAL_DAY,
     skyOpen: false,
-    skyShrines: [false, false, false, false],
-    skyShrineCount: 0,
-    pilgrimDone: false,
     eraMilestones: [false, false, false],
     cooldowns: Object.fromEntries(POWER_LIST.map((name) => [name, 0])),
     speed: INITIAL_SPEED,

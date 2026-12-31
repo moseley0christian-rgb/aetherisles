@@ -85,3 +85,12 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
+
+## 2026-12-31 — PR [#49](https://github.com/moseley0christian-rgb/aetherisles/pull/49) — Far sky isles, shrines removed, camera moves further, Save button
+
+- `data/islands.json`, `sim/sky.js`, `sim/place.js`, `sim/interact.js`: the four sky isles sit far from the main island (placeholder positions marked `[OWNER DECISION]`), not above it. The skyway pads still cycle between isles.
+- Shrines removed: `skyShrines`, `skyShrineCount`, and `pilgrimDone` leave `sim/state.js` and `sim/save.js`; shrine effects, events, HUD copy, meshes, and light leave `sim/interact.js`, `sim/sky.js`, `src/world.js`, and `src/main.js`. `SAVE_VERSION` is `2`; old saves are rejected with a clear error.
+- Camera: `godFocusClamp` 168 is dropped from `data/trade.json` and `src/main.js`; with the sky open the god camera pans freely to the far isles (zoom `34..560`, far plane `1200`), before the sky opens it stops at the main-isle edge. The sky-open view snaps to the first open isle.
+- Save: `#save-btn` in the god controls row calls `sim/save.js` and downloads `aether-isles-day-<day>.json`; `AuraSlice.actions.save()` exposes it to the smoke check.
+- Vessels: confirmed real visible boats and airships that move along their sim routes; locked with tests.
+- Tests: full suite `node --test test/sim/*.test.js`: 123 pass, 0 fail. Shrine tests in `stage2`, `constants`, `content`, `save`, `trade`, and `world-health*` now follow the new rules. Browser smoke was not run locally (no Chrome); the page was not viewed.

@@ -5,7 +5,7 @@ import { stepSim } from '../../sim/step.js';
 import { ACTIVE_SEEDS, STEPS, runActive } from './world-health.js';
 
 describe('world health, active', () => {
-  it('replays powers, blooms, possession, and the sky pilgrimage over a multi-minute run', () => {
+  it('replays powers, blooms, possession, and the skyway tour over a multi-minute run', () => {
     const first = runActive(ACTIVE_SEEDS[0], STEPS);
     const again = runActive(ACTIVE_SEEDS[0], STEPS);
     assert.equal(JSON.stringify(first), JSON.stringify(again));

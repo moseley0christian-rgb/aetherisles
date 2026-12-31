@@ -19,19 +19,19 @@ describe('JSON content tables', () => {
     assert.deepEqual(missing, []);
   });
 
-  it('derives sky-isle pad and shrine locals from the radius', () => {
+  it('derives sky-isle pad, tree, and pond locals from the radius, with no shrines', () => {
     assert.equal(ISLAND_DEFS.length, islandTable.length);
     for (let i = 0; i < ISLAND_DEFS.length; i++) {
       const def = ISLAND_DEFS[i];
       const row = islandTable[i];
       assert.equal(def.name, row.name);
       assert.ok(def.padLocal && Number.isFinite(def.padLocal.x) && Number.isFinite(def.padLocal.z), def.name);
-      assert.ok(def.shrineLocal && Number.isFinite(def.shrineLocal.x) && Number.isFinite(def.shrineLocal.z), def.name);
+      assert.equal('shrineLocal' in def, false, def.name + ' keeps a shrine local');
       assert.deepEqual(def.padLocal, { x: def.r * 0.34, z: def.r * 0.30 });
-      assert.deepEqual(def.shrineLocal, { x: -def.r * 0.34, z: def.r * 0.20 });
       assert.deepEqual(def.treeLocal, { x: def.r * 0.04, z: -def.r * 0.24 });
       assert.deepEqual(def.pondLocal, { x: -def.r * 0.02, z: def.r * 0.46 });
       assert.equal(def.accent, Number.parseInt(row.accent.slice(1), 16));
+      assert.match(row._ownerDecision, /\[OWNER DECISION\]/);
       assert.match(row.topA, /^#[0-9a-f]{6}$/);
       assert.match(row.topB, /^#[0-9a-f]{6}$/);
     }

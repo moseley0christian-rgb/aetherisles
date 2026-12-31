@@ -9,8 +9,8 @@ import { BRUSH_LIST, POWER_LIST, SPEED_LIST } from './constants.js';
 /** Envelope marker on every save string. */
 export const SAVE_FORMAT = 'aetherisles-save';
 
-/** Envelope version. Bump when a save shape change needs a migration. */
-export const SAVE_VERSION = 1;
+/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. */
+export const SAVE_VERSION = 2;
 
 const FINITE_KEYS = [
   'seed',
@@ -28,7 +28,6 @@ const FINITE_KEYS = [
   'meteorImpacts',
   'rainTime',
   'skyBlend',
-  'skyShrineCount',
   'spawnTimer',
   'nextCitizenId',
   'nextHistorySeq',
@@ -68,7 +67,6 @@ const ARRAY_KEYS = [
   'grownBuildings',
   'vessels',
   'tradeRoutes',
-  'skyShrines',
   'eraMilestones',
   'skyIslesOpen',
   'skyIsleBlend',
@@ -98,9 +96,7 @@ export function validateSaveState(state) {
   if (!SPEED_LIST.includes(row.speed)) return 'speed must be one of ' + SPEED_LIST.join(', ');
   if (!BRUSH_LIST.includes(row.brush)) return 'brush must be one of ' + BRUSH_LIST.join(', ');
   if (row.armedPower !== null && !POWER_LIST.includes(row.armedPower)) return 'armedPower must be null or a known power';
-  if (!row.skyShrines.every((flag) => typeof flag === 'boolean')) return 'skyShrines must be booleans';
   if (typeof row.skyOpen !== 'boolean') return 'skyOpen must be a boolean';
-  if (typeof row.pilgrimDone !== 'boolean') return 'pilgrimDone must be a boolean';
   if (!row.cooldowns || typeof row.cooldowns !== 'object' || Array.isArray(row.cooldowns)) return 'cooldowns must be an object';
   for (const name of POWER_LIST) {
     const cd = row.cooldowns[name];

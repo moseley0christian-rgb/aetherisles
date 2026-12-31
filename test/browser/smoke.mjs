@@ -398,6 +398,16 @@ try {
   const afterFrames = await readPage(cdp);
   if (afterFrames.era !== 'Stone') fail('era left Stone during the first frames: ' + afterFrames.era);
 
+  const saved = await evaluate(cdp, `(() => {
+    const btn = document.getElementById('save-btn');
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.save;
+    const out = typeof fn === 'function' ? fn() : null;
+    return { hasButton: !!btn, filename: out && out.filename, bytes: out && out.bytes };
+  })()`);
+  if (!saved.hasButton) fail('Save button is missing from the god controls');
+  if (!saved.filename || !saved.filename.endsWith('.json') || !(saved.bytes > 100)) fail('Save hook did not return a save file: ' + JSON.stringify(saved));
+  else console.log('save', saved.filename, saved.bytes + ' bytes');
+
   await evaluate(cdp, `(() => {
     const canvas = document.querySelector('#app canvas');
     const r = canvas.getBoundingClientRect();
