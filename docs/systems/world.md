@@ -92,7 +92,7 @@ Sky-isle residents wander their own isle. Bless and meteor skip any citizen with
 
 The four shrines are removed and the sky isles move far from the main island (owner decisions, 31 Dec 2026; not built yet). Vessel costs and cargo numbers are `[OWNER DECISION]` placeholders in `data/trade.json`. See [Trade](trade.md) and `docs/decisions/0009-owner-decisions-31-dec-2026.md`.
 
-The god-camera focus clamp is 168 when the sky is open (`112 × 1.5`), otherwise the isle edge. It lives in `src/main.js`. It is not a sim rule.
+The owner answered on 31 Dec 2026 that the god camera can move further (`docs/decisions/0009-owner-decisions-31-dec-2026.md`). The `168` focus clamp (`112 × 1.5`) is dropped, so with the sky open the god camera pans freely to reach the sky isles; before the sky opens it still stops at the main-isle edge. It lives in `src/main.js`. It is not a sim rule. Not built yet.
 
 ## Renderer look
 

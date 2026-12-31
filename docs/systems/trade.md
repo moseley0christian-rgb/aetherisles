@@ -8,7 +8,7 @@ The page draws vessels and route lines from sim poses in `src/trade-view.js`. Th
 
 The main isle and the four sky isles are `1.5` times wider than the prototype. `radiusAt` is the old rim times `landScale`. The seeded village still rejects plots against `layoutRadiusAt`, the prototype rim, so seed `90210` keeps 66 houses, 14 fields, 44 forest spots, and 14 blooms. New houses may use the wider rim. The 96-house soft cap is unchanged and still counts main-isle houses only.
 
-Sky-isle `x`, `z`, and `r` in `data/islands.json` are the prototype numbers times `1.5`, so the isles stay outside the wider coast. The god-camera focus clamp is `168` (`112 × 1.5`) while any isle is open.
+Sky-isle `x`, `z`, and `r` in `data/islands.json` are the prototype numbers times `1.5`, so the isles stay outside the wider coast. Owner answer, 31 Dec 2026: the `168` (`112 × 1.5`) god-camera focus clamp is dropped so the god camera moves further and can pan to the sky isles (ADR 0009; not built yet). The isles also move far from the main island in their own PR.
 
 ## Isle order
 
@@ -65,4 +65,4 @@ The owner kept these stand-in numbers on 31 Dec 2026 until playtest.
 | `colony.stock` | food 18, wood 10, stone 8, wealth 6 | `[OWNER DECISION]` |
 | `maxVessels` | 8 | `[OWNER DECISION]` |
 
-Owner-set values, not placeholders: `landScale` 1.5, `godFocusClamp` 168, boat unlock Neolithic, airship unlock Iron, isle unlocks Bronze / Iron / Classical / Medieval.
+Owner-set values, not placeholders: `landScale` 1.5, boat unlock Neolithic, airship unlock Iron, isle unlocks Bronze / Iron / Classical / Medieval. `godFocusClamp` 168 is dropped by the owner answer of 31 Dec 2026.

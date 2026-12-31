@@ -93,3 +93,11 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/feature-inventory.md`, `docs/systems/actions.md`, `citizens.md`, `powers.md`, `trade.md`, `world.md`, `simulation.md`: open questions the owner answered now cite ADR 0009. No rule, number, or page file changed.
 - Tests: full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
 - Next: first rule piece from ADR 0009 — Harvest wired to the field records, with the yield placeholder in `data/powers.json`.
+
+## 2026-12-31 — PR [#45](https://github.com/moseley0christian-rgb/aetherisles/pull/45) (follow-up) — Follow-up owner answers: age subtitles and the god camera
+
+- The owner answered the two open questions from ADR 0009 on 31 Dec 2026. Q20: all eleven age subtitles become real systems, each in the age it describes. Q22: the god camera moves further, so the `168` focus clamp drops. The desktop chronicle default was not part of the reply and stays closed.
+- `docs/decisions/0009-owner-decisions-31-dec-2026.md`: records both answers and adds the planned system per age (Stone to Future) with `[OWNER DECISION]` numbers.
+- `docs/systems/resources.md`, `docs/systems/world.md`, `docs/systems/trade.md`, `docs/feature-inventory.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`: the open subtitle and camera-clamp questions now cite the answer; no rule, number, or page file changed.
+- Tests: docs only. Full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
+- Next: all remaining ADR 0009 rules land together in larger PRs: life rules, action effects, world and page, age systems, and god tasks.
