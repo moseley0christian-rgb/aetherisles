@@ -16,6 +16,7 @@ import { attachSocieties } from './civs.js';
 import { spawnPopulation } from './citizens.js';
 import { attachSettlement } from './growth.js';
 import { attachTrade } from './trade.js';
+import { createTechnologyState } from './technology.js';
 import { createLayout } from './layout.js';
 import { createRng } from './rng.js';
 
@@ -68,6 +69,7 @@ import { createRng } from './rng.js';
  * @property {object[]} civs
  * @property {object[]} relations
  * @property {object[]} institutions Civic bodies each tribe has founded, oldest first.
+ * @property {{ ideas: number, science: number, steel: number, crystals: number, energy: number, wonders: object[] }} tech Age technology stocks and raised wonders.
  * @property {object[]} structures
  * @property {object[]} squads
  * @property {object[]} disasters
@@ -128,6 +130,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
     selectedId: 0,
     possessedId: 0,
     institutions: [],
+    tech: createTechnologyState(),
     citizens: [],
     blooms: layout.blooms.map((b) => ({ id: b.id, x: b.x, z: b.z, y: b.y, active: true, timer: 0 })),
     pendingMeteors: [],

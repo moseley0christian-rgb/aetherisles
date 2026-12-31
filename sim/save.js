@@ -76,6 +76,7 @@ const ARRAY_KEYS = [
 
 const PHASES = ['intro', 'playing'];
 const MODES = ['god', 'watch', 'possess'];
+const TECH_STOCK_KEYS = ['ideas', 'science', 'steel', 'crystals', 'energy'];
 
 /**
  * Check the fields a saved state must carry. Returns a short reason, or
@@ -98,6 +99,11 @@ export function validateSaveState(state) {
   if (!SPEED_LIST.includes(row.speed)) return 'speed must be one of ' + SPEED_LIST.join(', ');
   if (!BRUSH_LIST.includes(row.brush)) return 'brush must be one of ' + BRUSH_LIST.join(', ');
   if (row.armedPower !== null && !POWER_LIST.includes(row.armedPower)) return 'armedPower must be null or a known power';
+  if (!row.tech || typeof row.tech !== 'object' || Array.isArray(row.tech)) return 'tech must be an object';
+  for (const key of TECH_STOCK_KEYS) {
+    if (typeof row.tech[key] !== 'number' || !Number.isFinite(row.tech[key])) return 'tech.' + key + ' must be a finite number';
+  }
+  if (!Array.isArray(row.tech.wonders)) return 'tech.wonders must be an array';
   if (!row.skyShrines.every((flag) => typeof flag === 'boolean')) return 'skyShrines must be booleans';
   if (typeof row.skyOpen !== 'boolean') return 'skyOpen must be a boolean';
   if (typeof row.pilgrimDone !== 'boolean') return 'pilgrimDone must be a boolean';

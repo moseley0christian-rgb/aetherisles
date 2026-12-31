@@ -85,3 +85,12 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
+
+## 2026-12-31 — PR [#50](https://github.com/moseley0christian-rgb/aetherisles/pull/50) — Real systems for all eleven age subtitles
+
+- `data/technologies.json`, `sim/technology.js`: every age has a real system that switches on from its index on. Stone adds hearth mood and foraging food; Neolithic fields and village stock; Bronze metalwork yields; Iron coin and larger war squads; Classical ideas and a Great Wonder per tribe; Medieval defense and cathedral faith; Renaissance science and faster vessels; Industrial steel, factories, steam, and cargo; Sky Mastery lift crystals and larger airships; Modern energy, comfort, and flight; Future arcologies (housing cap 78 to 90) and living stars. Every number is a `[OWNER DECISION]` placeholder.
+- `sim/state.js`, `sim/step.js`, `sim/citizens.js`, `sim/civs.js`, `sim/trade.js`, `sim/powers.js`, `sim/save.js`: `state.tech` joins the state and strict save checks; `populationCap(state)` is the birth cap; step, war squads, raids, vessel speed and cargo, and New Life read the age effects.
+- `test/sim/technology.test.js`: 15 tests for the table, unlock by age, each age's real effect, determinism, and save round trip.
+- `docs/systems/technology.md`, `docs/systems/resources.md`: the eleven systems, effects, and placeholders.
+- Tests: full suite `node --test test/sim/*.test.js`: 136 pass, 0 fail. `data/ages.json` timing and `DAY_LENGTH` are unchanged.
+- Next: the view still only recolors and scales houses by age; wonders, smokestacks, and arcologies wait for an art pass.

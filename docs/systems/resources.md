@@ -26,6 +26,8 @@ faith   = clamp(faith + (56 − faith)·0.012·dt + (raining ? 0.12·dt : 0), 0,
 
 Faith eases toward 56. Rain adds a flat `0.12·dt` on top of that ease. Food can fall when consumption beats income. While `food < 16`, age progress from the clock runs at half rate. While `food <= 18`, births do not run (`food > 18` is the birth line). Nobody dies because food is low. Hunger death is `[OWNER DECISION]`.
 
+After the clock, `stepTechnology` adds the yields of the unlocked age systems: food and faith from `data/technologies.json`, then the same clamp. Those yields are small `[OWNER DECISION]` placeholders; see [Technology](technology.md). The prototype formulas above stay as written.
+
 Instant edits, all clamped to the caps above:
 
 | Cause | Food | Faith | Progress |
@@ -63,7 +65,7 @@ On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (po
 
 ## Ages
 
-Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. They are not systems. Iron’s “coin & larger armies”, Sky Mastery’s “sky galleons”, and Future’s “arcologies” have no matching state. Which subtitle becomes a system, and in which age, is `[OWNER DECISION]`.
+Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. Since the owner decision of 31 Dec 2026 (`docs/decisions/0009-owner-decisions-31-dec-2026.md`), every subtitle is a real system from its age index on. The rules live in `sim/technology.js`, the table is `data/technologies.json`, and [Technology](technology.md) lists each age system with its `[OWNER DECISION]` placeholder numbers.
 
 | Index | Name | Need | Subtitle |
 | ---: | --- | ---: | --- |
@@ -87,10 +89,10 @@ Faith gates a cast when that power’s `faithCost` is above 0. The baseline four
 
 ## Mood
 
-Each AI step eases mood toward 66, then clamps into 15..100. A value sitting at 5 becomes 15 on the next AI step, because the clamp is applied after the small ease:
+Each AI step eases mood toward `min(100, 66 + techMoodBonus)`, then clamps into 15..100. The base target is 66. The Stone hearth bonus (3), Modern electricity (3), and Future living stars (4) add to it, so the target is 69 at Stone and up to 76 once everything is unlocked (`data/technologies.json`). A value sitting at 5 becomes 15 on the next AI step, because the clamp is applied after the small ease:
 
 ```
-mood = clamp(mood + (66 − mood)·0.015·dt, 15, 100)
+mood = clamp(mood + (moodTarget − mood)·0.015·dt, 15, 100)
 ```
 
 A possessed citizen skips AI, so a jump can leave them between 5 and 15 until release. Jumps themselves clamp to 5..100:

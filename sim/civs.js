@@ -12,6 +12,7 @@ import { attachPersonas, linkFamily } from './persona.js';
 import { rngNext } from './rng.js';
 import { nearestRiverSample } from './river.js';
 import { inRiverChannel, squadAim } from './routes.js';
+import { techDefense, techWarSquadBonus } from './technology.js';
 import { PLAZA, clampToIsland } from './terrain.js';
 
 /** @type {typeof civTable} */
@@ -535,8 +536,9 @@ function startWar(state, rel, events) {
   if (!a || !b) return;
   const sameLand = a.location === 'main-island' && b.location === 'main-island';
   if (sameLand) {
-    spawnSquad(state, a, b, 'war', CIV_RULES.war.squadMembers);
-    spawnSquad(state, b, a, 'war', CIV_RULES.war.squadMembers);
+    const members = CIV_RULES.war.squadMembers + techWarSquadBonus(state);
+    spawnSquad(state, a, b, 'war', members);
+    spawnSquad(state, b, a, 'war', members);
   }
   events.push({
     type: 'chronicle',
@@ -713,8 +715,9 @@ function diplomacyTick(state, rng, events) {
       } else if (!hasWarSquad(state, rel) && rel.warLeft > 0) {
         const sameLand = a.location === 'main-island' && b.location === 'main-island';
         if (sameLand) {
-          spawnSquad(state, a, b, 'war', CIV_RULES.war.squadMembers);
-          spawnSquad(state, b, a, 'war', CIV_RULES.war.squadMembers);
+          const members = CIV_RULES.war.squadMembers + techWarSquadBonus(state);
+          spawnSquad(state, a, b, 'war', members);
+          spawnSquad(state, b, a, 'war', members);
         }
       }
     } else if (rel.score <= CIV_RULES.warAt && state.elapsed >= CIV_RULES.warEarliest && !(rel.warCool > 0)) {
@@ -800,16 +803,17 @@ export function resolveArrival(state, squad, events) {
     return;
   }
   if (squad.kind === 'raid') {
-    const food = Math.min(CIV_RULES.raid.stealFood, to.stock.food);
+    const shield = 1 - techDefense(state);
+    const food = Math.min(CIV_RULES.raid.stealFood * shield, to.stock.food);
     to.stock.food -= food;
     from.stock.food += food;
-    const wealth = Math.min(CIV_RULES.raid.stealWealth, to.stock.wealth);
+    const wealth = Math.min(CIV_RULES.raid.stealWealth * shield, to.stock.wealth);
     to.stock.wealth -= wealth;
     from.stock.wealth += wealth;
     clampStock(from);
     clampStock(to);
     shiftLargestClaim(to, -CIV_RULES.raid.claimShrink);
-    const fell = damageFocus(state, to.id, squad.x, squad.z, CIV_RULES.raid.damage, CIV_RULES.raid.chip);
+    const fell = damageFocus(state, to.id, squad.x, squad.z, CIV_RULES.raid.damage * shield, CIV_RULES.raid.chip * shield);
     rel.raids += 1;
     rel.score = clamp(rel.score - CIV_RULES.raid.scoreHit, CIV_RULES.scoreMin, CIV_RULES.scoreMax);
     events.push({
@@ -818,14 +822,15 @@ export function resolveArrival(state, squad, events) {
     });
     events.push({ type: 'fx', kind: 'clash', x: squad.x, z: squad.z, radius: 4 });
   } else if (squad.kind === 'skirmish') {
-    const food = Math.min(CIV_RULES.skirmish.stealFood, to.stock.food);
+    const shield = 1 - techDefense(state);
+    const food = Math.min(CIV_RULES.skirmish.stealFood * shield, to.stock.food);
     to.stock.food -= food;
     from.stock.food += food;
     clampStock(from);
     clampStock(to);
     shiftLargestClaim(to, -CIV_RULES.skirmish.claimShift);
     shiftLargestClaim(from, CIV_RULES.skirmish.claimShift);
-    damageFocus(state, to.id, squad.x, squad.z, CIV_RULES.skirmish.damage, CIV_RULES.skirmish.chip);
+    damageFocus(state, to.id, squad.x, squad.z, CIV_RULES.skirmish.damage * shield, CIV_RULES.skirmish.chip * shield);
     rel.skirmishes += 1;
     rel.score = clamp(rel.score - CIV_RULES.skirmish.scoreHit, CIV_RULES.scoreMin, CIV_RULES.scoreMax);
     events.push({
@@ -857,7 +862,8 @@ function resolveClash(state, squad, foe, events) {
     dead = fellFromCiv(state, defenderId, events, 'war', squad.x, squad.z);
     if (dead) rel.kills += 1;
   }
-  const collapsed = damageFocus(state, defenderId, squad.x, squad.z, CIV_RULES.war.buildingDamage, CIV_RULES.war.chip);
+  const shield = 1 - techDefense(state);
+  const collapsed = damageFocus(state, defenderId, squad.x, squad.z, CIV_RULES.war.buildingDamage * shield, CIV_RULES.war.chip * shield);
   squad.members -= 1;
   if (foe) foe.members -= 1;
   squad.clashWait = CIV_RULES.war.clashEvery;

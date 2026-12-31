@@ -1,5 +1,6 @@
-// `actions.js` imports `sendToWork` and `talk` from this module. The cycle is
-// safe: each side calls the other only inside functions, never at load time.
+// `actions.js` and `technology.js` import `sendToWork`, `talk`, and the
+// population helpers from this module. The cycle is safe: each side calls the
+// other only inside functions, never at load time.
 import { performAction } from './actions.js';
 import { ERAS } from './constants.js';
 import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
@@ -21,6 +22,7 @@ import {
 import { distToRiver } from './river.js';
 import { prefersRoad, roadAim, roadSpeedScale } from './routes.js';
 import { isleIsOpen, poseOn, skyClampToIsland, skySurfaceAt } from './sky.js';
+import { techHousingBonus, techMoodBonus } from './technology.js';
 import { PLAZA, clampToIsland, groundHeight } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -36,6 +38,15 @@ export const MOVE_SPEED = 8.4;
  */
 export function targetPopulation(era) {
   return Math.min(CITIZEN_CAP - 6, 18 + era * 6);
+}
+
+/**
+ * Birth cap with the age technology housing bonus (Future arcologies).
+ * Before Future it equals `targetPopulation(state.eraIndex)`.
+ * @param {import('./state.js').SimState} state
+ */
+export function populationCap(state) {
+  return Math.min(CITIZEN_CAP - 6, targetPopulation(state.eraIndex) + techHousingBonus(state));
 }
 
 /**
@@ -420,7 +431,8 @@ function updateAI(state, rng, c, dt, phase) {
   while (diff > Math.PI) diff -= TAU;
   while (diff < -Math.PI) diff += TAU;
   c.heading += diff * Math.min(1, dt * 7);
-  c.mood = clamp(c.mood + (66 - c.mood) * 0.015 * dt, 15, 100);
+  const moodTarget = Math.min(100, 66 + techMoodBonus(state));
+  c.mood = clamp(c.mood + (moodTarget - c.mood) * 0.015 * dt, 15, 100);
 }
 
 /**
@@ -619,7 +631,7 @@ export function stepCitizens(state, dt, events) {
     if (c.state === 'ai') updateAI(state, rng, c, dt, phase);
   }
   state.spawnTimer -= dt;
-  const cap = targetPopulation(state.eraIndex);
+  const cap = populationCap(state);
   const mainCount = state.citizens.filter((c) => c.skyIsle < 0).length;
   const canGrow = state.phase === 'playing' && state.food > 18;
   if (canGrow && mainCount < cap && state.spawnTimer <= 0) {

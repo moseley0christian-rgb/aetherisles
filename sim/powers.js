@@ -2,7 +2,7 @@ import { CIV_RULES, calmArea, disruptSquads, repairArea } from './civs.js';
 import { BRUSH, ERAS, POWERS } from './constants.js';
 import { applyProgress } from './clock.js';
 import { cureBlight } from './disasters.js';
-import { CITIZEN_CAP, applyArea, makeCitizen, onEra, pickRole, strikeAt, targetPopulation } from './citizens.js';
+import { CITIZEN_CAP, applyArea, makeCitizen, onEra, pickRole, populationCap, strikeAt } from './citizens.js';
 import { clamp } from './math.js';
 import { rngNext } from './rng.js';
 import { clampToIsland, groundHeight, radiusAt } from './terrain.js';
@@ -91,7 +91,7 @@ export function gainProgress(state, amount, events) {
 function lifeRoom(state) {
   const def = POWERS.new_life;
   const mainCount = state.citizens.filter((c) => c.skyIsle < 0).length;
-  const people = mainCount < targetPopulation(state.eraIndex) && mainCount < CITIZEN_CAP;
+  const people = mainCount < populationCap(state) && mainCount < CITIZEN_CAP;
   const blooms = state.blooms.length < (def.bloomCap || 0);
   return people || blooms;
 }
@@ -315,7 +315,7 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'toast', text: 'Inspire — spirits and the age surge' });
   } else if (power === 'new_life') {
     const rng = { s: state.citizenRng | 0 };
-    const cap = targetPopulation(state.eraIndex);
+    const cap = populationCap(state);
     let born = 0;
     const wantPeople = def.spawnCitizens || 0;
     const mainCount = () => state.citizens.filter((c) => c.skyIsle < 0).length;
