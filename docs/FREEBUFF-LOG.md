@@ -52,3 +52,11 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Added `test/sim/institutions.test.js`, `docs/systems/institutions.md`, the systems index row, and the step-order entry in `docs/systems/simulation.md`.
 - Tests: 93 pass, 0 fail. Baseline was 88 pass, 0 fail.
 - Next: save validation for the fields added after PR #35 (`history`, `nextHistorySeq`, `institutions`), then route AI routines through `performAction` and give institutions owner-set effects.
+
+## 2026-12-30 — PR [#41](https://github.com/moseley0christian-rgb/aetherisles/pull/41) — Strict save shape check
+
+- `sim/save.js` now requires `history`, `nextHistorySeq`, and `institutions` in every saved state. The earlier conditional checks for `history` / `nextHistorySeq` are gone, and `institutions` is checked for the first time.
+- `test/sim/save.test.js` covers missing or malformed values for all three fields; `saveState` also throws when `nextHistorySeq` is absent.
+- `docs/systems/simulation.md` names the required history and institution fields in "Save and load".
+- Tests: 120 pass, 0 fail. Baseline on `main` (`225fbec`) was 120 pass, 0 fail.
+- Next: update `docs/HANDOFF.md` and `docs/ROADMAP.md` for the merged PRs #35–#41, then route AI routines through `performAction`.

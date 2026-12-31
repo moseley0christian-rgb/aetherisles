@@ -85,10 +85,23 @@ describe('JSON save and load', () => {
     assert.throws(() => loadState(JSON.stringify(broken)), /skyShrines must be booleans/);
     broken.state = JSON.parse(text).state;
     broken.state.history = 'old';
-    assert.throws(() => loadState(JSON.stringify(broken)), /history/);
+    assert.throws(() => loadState(JSON.stringify(broken)), /history must be an array/);
+    broken.state = JSON.parse(text).state;
+    delete broken.state.history;
+    assert.throws(() => loadState(JSON.stringify(broken)), /history must be an array/);
     broken.state = JSON.parse(text).state;
     broken.state.nextHistorySeq = null;
-    assert.throws(() => loadState(JSON.stringify(broken)), /nextHistorySeq/);
+    assert.throws(() => loadState(JSON.stringify(broken)), /nextHistorySeq must be a finite number/);
+    broken.state = JSON.parse(text).state;
+    delete broken.state.nextHistorySeq;
+    assert.throws(() => loadState(JSON.stringify(broken)), /nextHistorySeq must be a finite number/);
+    assert.throws(() => saveState(broken.state), /nextHistorySeq must be a finite number/);
+    broken.state = JSON.parse(text).state;
+    delete broken.state.institutions;
+    assert.throws(() => loadState(JSON.stringify(broken)), /institutions must be an array/);
+    broken.state = JSON.parse(text).state;
+    broken.state.institutions = {};
+    assert.throws(() => loadState(JSON.stringify(broken)), /institutions must be an array/);
 
     const first = loadState(text);
     first.food = 1;
