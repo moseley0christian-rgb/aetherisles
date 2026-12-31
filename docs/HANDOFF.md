@@ -72,6 +72,7 @@ PR #2 and PR #3 did not change the game files. Stage 2 added the rest of the rul
 - World history ledger, merged in [PR #38](https://github.com/moseley0christian-rgb/aetherisles/pull/38) at `fc73e29`: `state.history` keeps the newest `capacity` (200) rows from chronicle, era, birth, and milestone events. Toast hints stay out. Nothing reads it for reputation, laws, or consequences yet.
 - Citizen actions, merged in [PR #39](https://github.com/moseley0christian-rgb/aetherisles/pull/39) at `cd1c9f0`: `data/actions.json` and `sim/actions.js` hold the action catalog and the shared `performAction` doorway. The `act` command lets the possessed citizen take `work` or `socialize`; `build`, `trade`, `steal`, `campaign`, and `vote` are planned and return `not-ready`. No HUD button yet.
 - Civic institutions, merged in [PR #40](https://github.com/moseley0christian-rgb/aetherisles/pull/40) at `225fbec`: `data/institutions.json` and `sim/institutions.js` record one civic body per tribe per age on `state.institutions`, held by the earliest living member. No RNG draw and no stock, morale, or war effect yet.
+- Quiet routine actions, in [PR #46](https://github.com/moseley0christian-rgb/aetherisles/pull/46): the AI work, sleep, and leisure phases all go through `performAction`. `sleep` and `leisure` are quiet actions in `data/actions.json`: no chronicle line, no page button, no desktop key. Targets, copies, waits, RNG draws, and the 1800-step state hash (`e738993f7508d273`) are unchanged.
 
 ## What is next
 

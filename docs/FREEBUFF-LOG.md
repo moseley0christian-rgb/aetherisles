@@ -85,3 +85,14 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
+
+## 2026-12-31 — PR [#46](https://github.com/moseley0christian-rgb/aetherisles/pull/46) — AI sleep and leisure through quiet catalog actions
+
+- `data/actions.json`: added `sleep` and `leisure` as ready, quiet actions (`quiet: true`). Quiet actions add no chronicle line and get no page button or desktop key.
+- `sim/actions.js`: `performAction` now runs the `sleep` and `leisure` effects through `sendToSleep` and `sendToLeisure` in `sim/citizens.js`.
+- `sim/citizens.js`: the AI routine now sends work, sleep, and leisure all through `performAction`; the direct `pickTarget` call stays only as a fallback. Sleep and leisure targets, copies, waits, and RNG draws are unchanged.
+- `src/main.js`: the life bar and desktop keys list only ready, non-quiet actions, so the page controls stay `Work` / `Socialize` and `G` / `R`.
+- Added a test in `test/sim/actions.test.js` that the first AI sleep and leisure picks equal `performAction('sleep')` / `performAction('leisure')`, add no event, chronicle, or history row, and reproduce today's citizen state.
+- Updated `docs/systems/actions.md` and `docs/systems/citizens.md`.
+- Tests: 122 pass, 0 fail. Baseline on `main` (`ec49958`): 121 pass, 0 fail. The 1800-step quiet state hash stays `e738993f7508d273`.
+- Next: Harvest wired to the field records, with the yield placeholder in `data/powers.json`.

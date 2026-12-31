@@ -312,6 +312,32 @@ export function sendToWork(state, rng, c) {
 }
 
 /**
+ * Send a citizen home to rest. The AI sleep phase reaches this through the
+ * quiet `sleep` action.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {Record<string, any>}
+ */
+export function sendToSleep(state, rng, c) {
+  pickTarget(state, rng, c, 'sleep');
+  return c;
+}
+
+/**
+ * Send a citizen to a market or plaza leisure spot. The AI leisure phase
+ * reaches this through the quiet `leisure` action.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {Record<string, any>}
+ */
+export function sendToLeisure(state, rng, c) {
+  pickTarget(state, rng, c, 'leisure');
+  return c;
+}
+
+/**
  * @param {import('./state.js').SimState} state
  */
 function movementObstacles(state) {
@@ -358,20 +384,19 @@ function updateSkyAI(state, rng, c, dt) {
 }
 
 /**
- * Pick the next routine target. The work phase goes through the shared
- * action doorway, so the AI and the player take the same path for work. AI
- * picks pass an empty event list: the "takes up today's calling" line is for
- * the possessed citizen, not for every AI work pick in the chronicle.
+ * Pick the next routine target. Work, sleep, and leisure all go through the
+ * shared action doorway. The quiet `sleep` and `leisure` actions and the AI
+ * `work` pick pass an empty event list: the chronicle line is for the
+ * possessed citizen, not for every AI pick.
  * @param {import('./state.js').SimState} state
  * @param {{ s: number }} rng
  * @param {Record<string, any>} c
  * @param {string} phase
  */
 function chooseRoutine(state, rng, c, phase) {
-  if (phase === 'work') {
-    const result = performAction(state, c, 'work', rng, []);
-    if (result.applied) return;
-  }
+  const id = phase === 'sleep' || phase === 'leisure' ? phase : 'work';
+  const result = performAction(state, c, id, rng, []);
+  if (result.applied) return;
   pickTarget(state, rng, c, phase);
 }
 

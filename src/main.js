@@ -48,8 +48,8 @@ const civView = createCivView({ scene, groundHeight: world.groundHeight });
 const tradeView = createTradeView({ scene, art });
 hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
-/** Ready actions from `data/actions.json`, and desktop keys for them (the life bar is phone-only). */
-const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready);
+/** Ready player actions from `data/actions.json` (quiet routine actions are AI-only), and desktop keys for them (the life bar is phone-only). */
+const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready && !action.quiet);
 const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR' };
 const actionInputs = {};
 for (const action of READY_ACTIONS) {
