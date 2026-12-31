@@ -8,6 +8,7 @@ import { createTradeView } from './trade-view.js';
 import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
+import { CITIZEN_ACTIONS } from '../sim/actions.js';
 import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
 import { METEOR_DELAY, gainProgress, powerRadius } from '../sim/powers.js';
 import { skyPosesFromBlends } from '../sim/sky.js';
@@ -47,6 +48,13 @@ const civView = createCivView({ scene, groundHeight: world.groundHeight });
 const tradeView = createTradeView({ scene, art });
 hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
+/** Ready actions from `data/actions.json`, and desktop keys for them (the life bar is phone-only). */
+const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready);
+const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR' };
+const actionInputs = {};
+for (const action of READY_ACTIONS) {
+  if (ACTION_KEYS[action.id]) actionInputs['action-' + action.id] = { keys: [ACTION_KEYS[action.id]] };
+}
 const input = createInput({
   moveX: { axis: { negative: ['KeyA', 'ArrowLeft'], positive: ['KeyD', 'ArrowRight'], gamepadAxis: 0 } },
   moveY: { axis: { negative: ['KeyS', 'ArrowDown'], positive: ['KeyW', 'ArrowUp'], gamepadAxis: 1 } },
@@ -57,6 +65,7 @@ const input = createInput({
   harvest: { keys: ['Digit2'] },
   meteor: { keys: ['Digit3'] },
   rain: { keys: ['Digit4'] },
+  ...actionInputs,
 }, { focusHint: false });
 const canvas = renderer.domElement;
 canvas.style.touchAction = 'none';
@@ -534,6 +543,10 @@ function assumeCommand() {
   if (!id) return null;
   return { type: 'possess', citizenId: id };
 }
+function actCommand(actionId) {
+  if (sim.phase !== 'playing' || sim.mode !== 'possess' || !sim.possessedId) return null;
+  return { type: 'act', citizenId: sim.possessedId, action: actionId };
+}
 function bindLifeBar() {
   const watch = $('watch-btn');
   const assume = $('assume-btn');
@@ -543,6 +556,21 @@ function bindLifeBar() {
   if (assume) assume.addEventListener('click', () => { const cmd = assumeCommand(); if (cmd) queue(cmd); });
   if (next) next.addEventListener('click', () => { const cmd = cycleCommand(); if (cmd) queue(cmd); });
   if (gather) gather.addEventListener('click', () => { if (sim.phase === 'playing' && sim.mode === 'possess') queue({ type: 'interact' }); });
+  // One button per ready action from `data/actions.json`. The phone life bar shows
+  // them only while the player possesses a citizen.
+  const lifeBar = $('life-bar');
+  if (lifeBar) {
+    for (const action of READY_ACTIONS) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.id = 'act-' + action.id;
+      button.className = 'act-btn';
+      button.dataset.action = action.id;
+      button.textContent = action.label;
+      button.addEventListener('click', () => { const cmd = actCommand(action.id); if (cmd) queue(cmd); });
+      lifeBar.appendChild(button);
+    }
+  }
 }
 bindLifeBar();
 
@@ -677,6 +705,12 @@ function readFrameCommands(frameDt) {
   if (input.pressed('cycle')) { const cmd = cycleCommand(); if (cmd) edges.push(cmd); }
   if (input.pressed('possess')) { const cmd = assumeCommand(); if (cmd) edges.push(cmd); }
   if (input.pressed('interact')) edges.push({ type: 'interact' });
+  for (const action of READY_ACTIONS) {
+    if (!ACTION_KEYS[action.id] || !input.pressed('action-' + action.id)) continue;
+    const cmd = actCommand(action.id);
+    if (cmd) edges.push(cmd);
+    else if (sim.mode !== 'possess') showToast('Assume a life to ' + action.label.toLowerCase());
+  }
   if (input.pressed('bless')) { showCategory(categoryOf.bless || activeCategory); edges.push({ type: 'arm', power: 'bless' }); }
   if (input.pressed('harvest')) { showCategory(categoryOf.harvest || activeCategory); edges.push({ type: 'arm', power: 'harvest' }); }
   if (input.pressed('meteor')) { showCategory(categoryOf.meteor || activeCategory); edges.push({ type: 'arm', power: 'meteor' }); }

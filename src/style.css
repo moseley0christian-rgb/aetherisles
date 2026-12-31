@@ -265,12 +265,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
   .toast { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 300px); max-width: min(280px, calc(100vw - 32px)); }
   .toast.show { transform: translate(-50%, 0); }
   body[data-play="possess"] .powerbar { display: none; }
-  body[data-play="possess"] .life-bar { width: auto; align-self: flex-end; justify-content: flex-end; }
+  /* Keep the life bar clear of the walking stick at the bottom left. The ready
+     action buttons wrap onto a second row at the right. */
+  body[data-play="possess"] .life-bar { width: auto; max-width: calc(100% - 132px); align-self: flex-end; justify-content: flex-end; flex-wrap: wrap; }
   body[data-play="possess"] .life-bar button { flex: 0 0 auto; min-width: 88px; }
   body[data-play="possess"] .card { max-height: min(168px, calc(100% - 72px)); }
   body[data-play="possess"] #watch-btn,
   body[data-play="possess"] #next-btn { display: none; }
-  body:not([data-play="possess"]) #gather-btn { display: none; }
+  body:not([data-play="possess"]) #gather-btn,
+  body:not([data-play="possess"]) .life-bar .act-btn { display: none; }
 }
 @media (max-height: 480px) and (max-width: 940px) {
   .status { padding: 5px 8px; gap: 3px; }
