@@ -1,3 +1,6 @@
+// `actions.js` imports `sendToWork` and `talk` from this module. The cycle is
+// safe: each side calls the other only inside functions, never at load time.
+import { performAction } from './actions.js';
 import { ERAS } from './constants.js';
 import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
 import { clamp } from './math.js';
@@ -296,8 +299,8 @@ function pickTarget(state, rng, c, phase) {
 }
 
 /**
- * Send a citizen to the work spot for their current calling. The AI picks the
- * same target through `pickTarget`.
+ * Send a citizen to the work spot for their current calling. The AI work
+ * routine reaches this through `performAction('work')`.
  * @param {import('./state.js').SimState} state
  * @param {{ s: number }} rng
  * @param {Record<string, any>} c
@@ -354,13 +357,31 @@ function updateSkyAI(state, rng, c, dt) {
   c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
 }
 
+/**
+ * Pick the next routine target. The work phase goes through the shared
+ * action doorway, so the AI and the player take the same path for work. AI
+ * picks pass an empty event list: the "takes up today's calling" line is for
+ * the possessed citizen, not for every AI work pick in the chronicle.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @param {string} phase
+ */
+function chooseRoutine(state, rng, c, phase) {
+  if (phase === 'work') {
+    const result = performAction(state, c, 'work', rng, []);
+    if (result.applied) return;
+  }
+  pickTarget(state, rng, c, phase);
+}
+
 function updateAI(state, rng, c, dt, phase) {
   if (c.skyIsle >= 0) {
     updateSkyAI(state, rng, c, dt);
     return;
   }
   const wanted = phase === 'sleep' ? 'sleep' : phase === 'leisure' ? 'leisure' : (c.role || 'Forager');
-  if (c.routine !== wanted) pickTarget(state, rng, c, phase);
+  if (c.routine !== wanted) chooseRoutine(state, rng, c, phase);
   const infoNow = ROLE_INFO[c.role] || ROLE_INFO.Forager;
   let aimX = c.tx;
   let aimZ = c.tz;
@@ -393,7 +414,7 @@ function updateAI(state, rng, c, dt, phase) {
     c.status = c.at;
     if (c.wait <= 0) c.wait = waitForPhase(phase, rngNext(rng));
     c.wait -= dt;
-    if (c.wait <= 0) pickTarget(state, rng, c, phase);
+    if (c.wait <= 0) chooseRoutine(state, rng, c, phase);
   }
   let diff = c.targetHeading - c.heading;
   while (diff > Math.PI) diff -= TAU;

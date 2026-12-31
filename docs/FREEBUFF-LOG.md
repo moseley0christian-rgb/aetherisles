@@ -60,3 +60,11 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/simulation.md` names the required history and institution fields in "Save and load".
 - Tests: 120 pass, 0 fail. Baseline on `main` (`225fbec`) was 120 pass, 0 fail.
 - Next: update `docs/HANDOFF.md` and `docs/ROADMAP.md` for the merged PRs #35–#41, then route AI routines through `performAction`.
+
+## 2026-12-30 — PR [#42](https://github.com/moseley0christian-rgb/aetherisles/pull/42) — AI work routine through `performAction`
+
+- `sim/citizens.js`: the AI work phase now chooses its target through `performAction('work')`; sleep and leisure still pick their targets directly. AI picks pass an empty event list, so they add no chronicle or history line. If the action is not ready, the AI falls back to the old pick.
+- `sim/actions.js` and `sim/citizens.js` now import each other; the cycle is call-time only and is noted in a comment.
+- Added a test in `test/sim/actions.test.js` that the first AI work pick equals `performAction('work')` and adds no chronicle line. Updated `docs/systems/actions.md` and `docs/systems/citizens.md`.
+- Tests: 121 pass, 0 fail. Baseline on `main` (`225fbec`) was 120 pass, 0 fail. The 1800-step quiet and active state hashes did not change.
+- Next: update `docs/HANDOFF.md` and `docs/ROADMAP.md` for the merged PRs, then add a page control for the `act` command.
