@@ -68,3 +68,10 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Added a test in `test/sim/actions.test.js` that the first AI work pick equals `performAction('work')` and adds no chronicle line. Updated `docs/systems/actions.md` and `docs/systems/citizens.md`.
 - Tests: 121 pass, 0 fail. Baseline on `main` (`225fbec`) was 120 pass, 0 fail. The 1800-step quiet and active state hashes did not change.
 - Next: update `docs/HANDOFF.md` and `docs/ROADMAP.md` for the merged PRs, then add a page control for the `act` command.
+## 2026-12-30 — PR [#43](https://github.com/moseley0christian-rgb/aetherisles/pull/43) — Status docs update
+
+- `docs/HANDOFF.md`: the custom-art pass (PR #34) is marked merged at `ed2763d`. Added table rows and "What is done" bullets for PRs #35–#40, rows for the open PRs #41 and #42, and updated "What is next" and the "Known issues" note about saving.
+- `docs/ROADMAP.md`: the intro and the Phase 5 status now list PRs #34–#40 as merged with their SHAs and PRs #41–#42 as open for review.
+- No code, data, or test file changed. No new owner decision, so no ADR is added.
+- Tests: docs only. Full suite on `main` (`225fbec`): 120 pass, 0 fail. PR #42's branch adds one test (121 pass, 0 fail).
+- Next: add a page control for the `act` command, then plan the next framework layer with owner-set numbers.
