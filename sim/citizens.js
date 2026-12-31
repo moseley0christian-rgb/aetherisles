@@ -3,8 +3,9 @@
 import { performAction } from './actions.js';
 import { ERAS } from './constants.js';
 import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
+import { stepNeeds, updateMood } from './life.js';
 import { clamp } from './math.js';
-import { prepareCitizen, remember } from './persona.js';
+import { personaHash, prepareCitizen, remember, socialChanceFor } from './persona.js';
 import { rngNext } from './rng.js';
 import { copyForPhase, phaseForTod, speedScaleForPhase, waitForPhase } from './routines.js';
 import {
@@ -68,7 +69,8 @@ function pickFrom(rng, arr) {
 /**
  * @param {import('./state.js').SimState} state
  * @param {{ s: number }} rng
- * @param {{ near?: { x: number, z: number }, spread?: number, pos?: { x: number, z: number }, role?: string }} [opts]
+ * @param {{ near?: { x: number, z: number }, spread?: number, pos?: { x: number, z: number }, role?: string, age?: number }} [opts]
+ * `age` starts a newborn at 0. The prototype age roll still spends its draw so the generator stream stays put.
  */
 export function makeCitizen(state, rng, opts = {}) {
   const near = opts.near || {
@@ -136,6 +138,7 @@ export function makeCitizen(state, rng, opts = {}) {
     home: { x: hr.x, z: hr.z },
     age: (rngNext(rng) * 30 + 16) | 0,
   };
+  if (typeof opts.age === 'number' && Number.isFinite(opts.age)) c.age = opts.age;
   prepareCitizen(state, c);
   state.citizens.push(c);
   return c;
@@ -369,15 +372,45 @@ function updateSkyAI(state, rng, c, dt) {
  */
 function chooseRoutine(state, rng, c, phase) {
   if (phase === 'work') {
+    if (trySocialize(state, rng, c)) return;
     const result = performAction(state, c, 'work', rng, []);
     if (result.applied) return;
   }
   pickTarget(state, rng, c, phase);
 }
 
+/**
+ * Traits nudge the work routine toward a socialize break. The roll uses the
+ * seed-and-id hash with the step count, so no RNG stream moves, and the AI
+ * pick stays quiet (empty event list). Succeeds only when someone is in reach
+ * to talk with; otherwise the citizen goes to work as usual.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {boolean}
+ */
+function trySocialize(state, rng, c) {
+  const chance = socialChanceFor(c);
+  if (chance <= 0) return false;
+  const tick = Math.floor(state.elapsed * 60) % 100000;
+  if (personaHash(state.seed, c.id, 1000 + tick) >= chance) return false;
+  const result = performAction(state, c, 'socialize', rng, []);
+  if (!result.applied) return false;
+  c.routine = c.role;
+  c.tx = c.x;
+  c.tz = c.z;
+  c.going = 'Looking for good company';
+  c.at = 'Trading news with neighbours';
+  c.status = c.at;
+  c.wait = 0;
+  return true;
+}
+
 function updateAI(state, rng, c, dt, phase) {
   if (c.skyIsle >= 0) {
     updateSkyAI(state, rng, c, dt);
+    stepNeeds(state, c, dt);
+    updateMood(c, dt);
     return;
   }
   const wanted = phase === 'sleep' ? 'sleep' : phase === 'leisure' ? 'leisure' : (c.role || 'Forager');
@@ -420,7 +453,8 @@ function updateAI(state, rng, c, dt, phase) {
   while (diff > Math.PI) diff -= TAU;
   while (diff < -Math.PI) diff += TAU;
   c.heading += diff * Math.min(1, dt * 7);
-  c.mood = clamp(c.mood + (66 - c.mood) * 0.015 * dt, 15, 100);
+  stepNeeds(state, c, dt);
+  updateMood(c, dt);
 }
 
 /**
@@ -629,6 +663,7 @@ export function stepCitizens(state, dt, events) {
         z: PLAZA.z + (rngNext(rng) - 0.5) * 10,
       },
       spread: 12.5,
+      age: 0,
     });
     c.role = pickRole(state.citizens.length, state.eraIndex);
     c.status = 'A new life awakens';

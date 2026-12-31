@@ -82,6 +82,44 @@ export function prepareCitizen(state, c) {
 }
 
 /**
+ * Chance that a citizen picks socialize instead of work at a routine choice.
+ * Traits nudge the odds: each trait's `socialize` weight is divided by its
+ * `work` weight. The base and cap live in `data/citizens.json`.
+ * @param {Record<string, any>} c
+ * @returns {number} 0..socialChanceMax
+ */
+export function socialChanceFor(c) {
+  const traits = Array.isArray(c.traits) ? c.traits : [];
+  let ratio = 1;
+  for (const row of TRAITS) {
+    if (!traits.includes(row.id)) continue;
+    const work = Number(row.work) || 1;
+    const social = Number(row.socialize) || 1;
+    if (work > 0) ratio *= social / work;
+  }
+  const raw = (Number(persona.socialChanceBase) || 0) * ratio;
+  return clamp(raw, 0, Number(persona.socialChanceMax) || 0);
+}
+
+/**
+ * Trait bonus added to a calling yield on one channel. Each matching trait
+ * adds its `traitYieldBonus[trait][channel]`. Returns 0 when none matches.
+ * @param {Record<string, any>} c
+ * @param {string} channel
+ * @returns {number}
+ */
+export function traitYieldBonusFor(c, channel) {
+  const traits = Array.isArray(c.traits) ? c.traits : [];
+  const table = persona.traitYieldBonus || {};
+  let bonus = 0;
+  for (const id of traits) {
+    const row = table[id];
+    if (row && typeof row[channel] === 'number') bonus += row[channel];
+  }
+  return bonus;
+}
+
+/**
  * Push a recent-memory entry and keep the list at the table cap.
  * @param {Record<string, any>} c
  * @param {{ kind: string, day: number, elapsed: number, text: string, withId?: number }} entry

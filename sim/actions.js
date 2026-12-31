@@ -6,6 +6,7 @@
  * `not-ready` until their system exists; they set no balance numbers.
  */
 import actionsTable from '../data/actions.json' with { type: 'json' };
+import { applyCallingYield } from './callings.js';
 import { sendToWork, talk } from './citizens.js';
 
 /** Action rows from `data/actions.json`. */
@@ -55,6 +56,9 @@ export function performAction(state, citizen, id, rng, events) {
   const action = /** @type {Record<string, any>} */ (check.action);
   if (action.effect === 'work') {
     sendToWork(state, rng, citizen);
+    // The calling's work changes food, faith, or the calling's resource.
+    // AI picks pass an empty event list, so this stays quiet.
+    applyCallingYield(state, citizen);
     events.push({ type: 'chronicle', text: citizen.name + ' ' + action.text + ' — ' + citizen.role });
     return { ok: true, applied: true, reason: null, action };
   }

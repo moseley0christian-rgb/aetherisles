@@ -438,6 +438,12 @@ try {
   else console.log('possess', possessed.card, 'then release');
 
   for (const power of ['bless', 'harvest', 'meteor', 'rain']) {
+    // Harvest reads the field records. Frame the nearest field first so the
+    // centre-of-canvas tap lands on real farmland, then return to the plaza.
+    if (power === 'harvest') {
+      await evaluate(cdp, `window.AuraSlice.actions.aimField()`);
+      await frames(cdp, 70);
+    }
     await evaluate(cdp, `document.querySelector('.power[data-power="${power}"]').click()`);
     await frames(cdp, 2);
     const armed = await readPage(cdp);
@@ -464,6 +470,10 @@ try {
         8000,
       );
       if (impacted) console.log('meteor impact', (impacted.chronLines || []).find((line) => /A star falls/.test(line)) || impacted.chron);
+    }
+    if (power === 'harvest') {
+      await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+      await frames(cdp, 70);
     }
   }
 

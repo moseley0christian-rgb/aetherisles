@@ -9,6 +9,7 @@ import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
 import { CITIZEN_ACTIONS } from '../sim/actions.js';
+import { createLayout } from '../sim/layout.js';
 import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
 import { METEOR_DELAY, gainProgress, powerRadius } from '../sim/powers.js';
 import { skyPosesFromBlends } from '../sim/sky.js';
@@ -771,7 +772,7 @@ function updateHud() {
   if (c) {
     const mine = sim.mode === 'possess' && sim.possessedId === c.id;
     if (ui.card.__poss !== mine) { ui.card.__poss = mine; ui.card.classList.toggle('possessed', mine); }
-    setText(ui.cardName, c.name); setText(ui.cardRole, c.role + ' · Age ' + c.age);
+    setText(ui.cardName, c.name); setText(ui.cardRole, c.role + ' · Age ' + Math.floor(c.age));
     let statusText;
     if (mine) {
       if (c.skyIsle >= 0) {
@@ -1058,6 +1059,29 @@ AS.exposeAction('gotoPad', (i = 0) => {
   sim = placed.state;
   for (const ev of placed.events || []) applyViewEvent(ev);
   return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
+});
+AS.exposeAction('aimField', () => {
+  const fields = createLayout().fields;
+  let best = null;
+  let bd = Infinity;
+  for (const f of fields) {
+    const d = Math.hypot(f.x - cam.god.focus.x, f.z - cam.god.focus.z);
+    if (d < bd) { bd = d; best = f; }
+  }
+  if (!best) return false;
+  cam.god.focus.set(best.x, 2, best.z);
+  cam.god.pitch = 1.1;
+  cam.god.dist = 80;
+  cam.userZoomed = true;
+  return { x: best.x, z: best.z };
+});
+AS.exposeAction('centreGod', () => {
+  const narrow = lastLayout.narrow;
+  cam.god.focus.set(narrow ? 0 : 4, 2, narrow ? 6 : 4);
+  cam.god.pitch = narrow ? 0.84 : 0.62;
+  cam.god.dist = narrow ? 230 : 150;
+  cam.userZoomed = false;
+  return { x: cam.god.focus.x, z: cam.god.focus.z };
 });
 AS.exposeAction('snapCamera', () => { cam.init = false; });
 

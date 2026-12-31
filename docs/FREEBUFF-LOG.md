@@ -85,3 +85,16 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
+
+## 2026-12-31 — PR [#47](https://github.com/moseley0christian-rgb/aetherisles/pull/47) — Citizen life rules
+
+- `data/life.json`, `sim/life.js`: ageing, old-age death, births at age 0, slow starvation at food 0, and need drift. All new numbers are `[OWNER DECISION]` placeholders.
+- `data/callings.json`, `sim/callings.js`, `sim/actions.js`: calling yields on `performAction('work')` change food, faith, or the calling's resource; AI work stays quiet.
+- `sim/persona.js`, `sim/citizens.js`, `data/citizens.json`: low needs lower the mood target; traits nudge work versus quiet socialize.
+- `sim/institutions.js`, `data/institutions.json`: a seat passes to the next living member of the tribe; each body adds a small themed bonus each step.
+- `sim/powers.js`, `data/powers.json`: Harvest reads standing field records in reach, adds `yieldPerField` per field (up to `maxFields`), and fails with `no-fields` when the brush covers no field.
+- `sim/state.js`, `sim/save.js`: `starveTimer` joins the state and the strict save checks.
+- `test/sim/life.test.js`: 26 tests for the new rules. `test/sim/stage2.test.js` and `test/sim/world-health.js` follow the new Harvest rule and fractional ages.
+- `docs/systems/{citizens,powers,institutions,actions,resources}.md`: new sections for life, calling yields, institutions, and Harvest.
+- Tests: full suite `node --test test/sim/*.test.js` in the branch worktree: 147 pass, 0 fail. Browser smoke was not run locally (no Chrome); the branch frames a field before the Harvest cast in `test/browser/smoke.mjs`.
+- Next: merge PR #46 (quiet actions) first; both touch `sim/citizens.js` `chooseRoutine`.

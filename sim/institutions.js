@@ -3,9 +3,13 @@
  * once the world has reached that age and the tribe has at least one living
  * member. The table lives in `data/institutions.json`. Foundings are stored
  * on `state.institutions`, oldest first, and announced with a chronicle line.
- * No rule reads institutions for stock, morale, or war yet.
+ * When a holder dies, the next living member of the tribe takes the seat.
+ * Each body adds a small themed bonus each step. Every number is a
+ * `[OWNER DECISION]` placeholder in the table.
  */
 import table from '../data/institutions.json' with { type: 'json' };
+import civTable from '../data/civs.json' with { type: 'json' };
+import { clamp } from './math.js';
 
 /** Raw institution table from `data/institutions.json`. */
 export const INSTITUTION_RULES = table;
@@ -56,13 +60,50 @@ export function findCivInstitution(state, civId, kind) {
 }
 
 /**
+ * One step of an institution's themed bonus. `amount` in the table is the
+ * bonus per second; channels are food, faith, mood, morale, wood, stone, and
+ * wealth. Mutates world stores, tribe stock, or the tribe's people.
+ * @param {import('./state.js').SimState} state
+ * @param {{ civId: string }} row
+ * @param {Record<string, any>} inst
+ * @param {number} dt
+ */
+function applyInstitutionBonus(state, row, inst, dt) {
+  const b = inst.bonus;
+  if (!b || typeof b.channel !== 'string' || dt <= 0) return;
+  const amount = (Number(b.amount) || 0) * dt;
+  if (amount <= 0) return;
+  if (b.channel === 'food') {
+    state.food = clamp(state.food + amount, 0, 120);
+    return;
+  }
+  if (b.channel === 'faith') {
+    state.faith = clamp(state.faith + amount, 0, 100);
+    return;
+  }
+  const civ = Array.isArray(state.civs) ? state.civs.find((c) => c.id === row.civId) : null;
+  if (!civ) return;
+  if (b.channel === 'mood') {
+    for (const c of state.citizens) {
+      if (c.civId === row.civId) c.mood = clamp(c.mood + amount, 5, 100);
+    }
+  } else if (b.channel === 'morale') {
+    civ.morale = clamp(civ.morale + amount, civTable.morale.min, civTable.morale.max);
+  } else if (b.channel === 'wood' || b.channel === 'stone' || b.channel === 'wealth') {
+    civ.stock[b.channel] = clamp(civ.stock[b.channel] + amount, 0, civTable.stockMax);
+  }
+}
+
+/**
  * Found every institution the current age allows, once per tribe. Called
  * each step while playing; draws no RNG. Mutates `state.institutions`.
+ * A seat whose holder died passes to the next living member of the tribe.
  * @param {import('./state.js').SimState} state
  * @param {object[]} events
+ * @param {number} [dt]
  * @returns {object[]}
  */
-export function stepInstitutions(state, events) {
+export function stepInstitutions(state, events, dt = 0) {
   if (!Array.isArray(state.institutions)) state.institutions = [];
   if (state.phase !== 'playing' || !Array.isArray(state.civs)) return state.institutions;
   const have = new Set(state.institutions.map((row) => row.civId + '\n' + row.kind));
@@ -83,6 +124,20 @@ export function stepInstitutions(state, events) {
       have.add(key);
       events.push({ type: 'chronicle', text: civ.name + ' founds the ' + inst.label });
     }
+  }
+  for (const row of state.institutions) {
+    const next = holderFor(state, row.civId);
+    if (next && next !== row.holderId) {
+      row.holderId = next;
+      const inst = findInstitution(row.kind);
+      const civ = state.civs.find((c) => c.id === row.civId);
+      const heir = state.citizens.find((c) => c.id === next);
+      if (inst && civ && heir) {
+        events.push({ type: 'chronicle', text: civ.name + ': ' + heir.name + ' takes the seat of the ' + inst.label });
+      }
+    }
+    const instRow = findInstitution(row.kind);
+    if (instRow) applyInstitutionBonus(state, row, instRow, dt);
   }
   return state.institutions;
 }
