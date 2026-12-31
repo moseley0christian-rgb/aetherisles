@@ -9,6 +9,7 @@ import { stepSettlement } from './growth.js';
 import { stepInstitutions } from './institutions.js';
 import { followSkyResidents, stepSkyBlends, stepTrade, syncSkyUnlocks } from './trade.js';
 import { stepMeteors, stepRain } from './powers.js';
+import { stepTasks } from './tasks.js';
 import { recordHistory } from './history.js';
 import { cloneState, createInitialState } from './state.js';
 
@@ -58,6 +59,7 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
     events.push(...applied.events);
   }
   stepBlooms(next, dt, events);
+  stepTasks(next, dt, events);
   stepCitizens(next, dt, events);
   stepRain(next, dt);
   stepMeteors(next, dt, events);

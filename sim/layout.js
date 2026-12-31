@@ -14,6 +14,7 @@ import {
 } from './routes.js';
 import { mulberry32 } from './rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from './river.js';
+import { distToCanal } from './canals.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, layoutRadiusAt, radiusAt, slopeAt } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -113,7 +114,7 @@ function distToSpots(x, z, spots) {
 /**
  * @param {number} x
  * @param {number} z
- * @param {{ buildings: object[], fields: object[], forestSpots: object[], sites: object[], bridges: object[], roads?: object[] }} world
+ * @param {{ buildings: object[], fields: object[], forestSpots: object[], sites: object[], bridges: object[], roads?: object[], canals?: object[] }} world
  */
 export function buildingSiteOk(x, z, world) {
   const p = BUILDING_RULES.placement;
@@ -142,6 +143,9 @@ export function buildingSiteOk(x, z, world) {
     if (Math.hypot(bridge.x - x, bridge.z - z) < p.bridgeClearance) return false;
   }
   if (world.roads && world.roads.length && distToRoad(x, z, world.roads) < houseRoadClearance() - 1e-4) return false;
+  for (const canal of world.canals || []) {
+    if (distToCanal(x, z, canal) < (canal.halfWidth || 0) + p.riverClearance) return false;
+  }
   return true;
 }
 

@@ -102,6 +102,14 @@ describe('JSON save and load', () => {
     broken.state = JSON.parse(text).state;
     broken.state.institutions = {};
     assert.throws(() => loadState(JSON.stringify(broken)), /institutions must be an array/);
+    for (const key of ['tasks', 'canals', 'mines']) {
+      broken.state = JSON.parse(text).state;
+      delete broken.state[key];
+      assert.throws(() => loadState(JSON.stringify(broken)), new RegExp(key + ' must be an array'));
+    }
+    broken.state = JSON.parse(text).state;
+    delete broken.state.nextTaskId;
+    assert.throws(() => loadState(JSON.stringify(broken)), /nextTaskId must be a finite number/);
 
     const first = loadState(text);
     first.food = 1;

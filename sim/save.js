@@ -50,6 +50,7 @@ const FINITE_KEYS = [
   'sailTimer',
   'coloniesFounded',
   'tradeVoyages',
+  'nextTaskId',
 ];
 
 const ARRAY_KEYS = [
@@ -68,6 +69,9 @@ const ARRAY_KEYS = [
   'grownBuildings',
   'vessels',
   'tradeRoutes',
+  'tasks',
+  'canals',
+  'mines',
   'skyShrines',
   'eraMilestones',
   'skyIslesOpen',

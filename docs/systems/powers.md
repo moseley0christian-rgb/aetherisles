@@ -57,6 +57,10 @@ Inspire adds age progress, the same `progress` the clock fills, not citizen `age
 
 New Life spawns at most `spawnCitizens` (2) people while the roster is under `targetPopulation(era)` and `CITIZEN_CAP`, using `makeCitizen` and the citizen generator. Each new person emits a `birth` event. It also appends at most `spawnBlooms` (2) blooms while `blooms.length` is under `bloomCap` (28). Bloom positions are a seeded scatter inside the brush, clamped to the isle, with `y` from `groundHeight`. If neither citizens nor blooms can be added, the cast is rejected and Faith is not spent. Stone starts on the birth cap, so a Stone cast can still plant blooms.
 
+## God tasks
+
+Owner decision, 31 Dec 2026: the player also tells citizens what to do — dig a river, build a house, mine a mountain. These are task commands, not entries in `data/powers.json`. They use `{type:'task', kind, x, z}` and show in the Tools tab. See [Tasks](tasks.md) for the rules, the state they add, and the `[OWNER DECISION]` placeholders in `data/tasks.json`.
+
 ## Later
 
 Speed is not a power. The host runs more fixed `1/60` steps. See [Simulation](simulation.md). Further powers beyond this list, and any retune of the numbers in the table, are `[OWNER DECISION]`.

@@ -86,6 +86,10 @@ import { createRng } from './rng.js';
  * @property {number} sailTimer
  * @property {number} coloniesFounded
  * @property {number} tradeVoyages
+ * @property {object[]} tasks God tasks, oldest first. Finished tasks stay until trimmed.
+ * @property {number} nextTaskId Next id for a task, canal, or mine record.
+ * @property {object[]} canals Dug river channels.
+ * @property {object[]} mines Mine records opened by the Mine Mountain task.
  */
 
 /**
@@ -133,6 +137,10 @@ export function createInitialState(seed = CITIZEN_SEED) {
     pendingMeteors: [],
     history: [],
     nextHistorySeq: 1,
+    tasks: [],
+    nextTaskId: 1,
+    canals: [],
+    mines: [],
   };
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);

@@ -616,7 +616,8 @@ export function stepCitizens(state, dt, events) {
   const rng = { s: state.citizenRng | 0 };
   const phase = phaseForTod(state.tod);
   for (const c of state.citizens) {
-    if (c.state === 'ai') updateAI(state, rng, c, dt, phase);
+    // Citizens on a god task are walked by `sim/tasks.js`.
+    if (c.state === 'ai' && !c.taskId) updateAI(state, rng, c, dt, phase);
   }
   state.spawnTimer -= dt;
   const cap = targetPopulation(state.eraIndex);

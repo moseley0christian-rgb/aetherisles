@@ -10,6 +10,8 @@ import { createSettlementView } from './settlement-view.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
 import { distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { canalPoints } from '../sim/canals.js';
+import { TASK_RULES } from '../sim/constants.js';
 import { VISUAL_RIVER, nearestVisualRiver, riverCut } from './visual-river.js';
 import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
@@ -476,6 +478,34 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   });
   const riverMesh = makeRibbon(riverLine, (i) => riverHalfW(i) * 1.22, 0, waterMat, 1, 0.12, 0.02, 0.09);
   riverMesh.renderOrder = 2;
+  // Dug river channels and task site markers are drawn from sim state each frame.
+  const canalMeshes = [];
+  function ensureCanalMesh(canal) {
+    const pts = canalPoints(canal, 11);
+    const mesh = makeRibbon(pts, canal.halfWidth, 0, waterMat, 1, 0.12, 0.02, 0.1);
+    mesh.renderOrder = 2;
+    canalMeshes.push(mesh);
+    return mesh;
+  }
+  const taskPins = [];
+  function ensureTaskPin(i) {
+    while (taskPins.length <= i) {
+      const group = new THREE.Group();
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x8fdfff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.renderOrder = 5;
+      const fillMat = new THREE.MeshBasicMaterial({ color: 0x8fdfff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), fillMat);
+      fill.rotation.x = -Math.PI / 2;
+      fill.renderOrder = 4;
+      group.add(fill, ring);
+      group.visible = false;
+      scene.add(group);
+      taskPins.push({ group, fill, ring });
+    }
+    return taskPins[i];
+  }
   const wfMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
     uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uTint: { value: new THREE.Color('#c8f3e4') } },
@@ -1644,6 +1674,25 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     bloomOrb.instanceMatrix.needsUpdate = true;
     applyWear(st.structures, typeof st.eraIndex === 'number' ? st.eraIndex : shownEra);
     settlementView.present(st);
+    const canals = st.canals || [];
+    for (let i = 0; i < canals.length && i < 16; i++) if (!canalMeshes[i]) ensureCanalMesh(canals[i]);
+    const activeTasks = (st.tasks || []).filter((t) => t.status === 'gathering' || t.status === 'working');
+    for (let i = 0; i < 4; i++) {
+      const pin = i < activeTasks.length ? ensureTaskPin(i) : taskPins[i];
+      if (!pin) continue;
+      const task = activeTasks[i];
+      if (!task) { pin.group.visible = false; continue; }
+      const def = TASK_RULES.tasks[task.kind];
+      const r = def && def.siteRadius ? def.siteRadius : 4;
+      const frac = task.work > 0 ? Math.max(0.02, Math.min(1, task.progress / task.work)) : 0.02;
+      pin.group.visible = true;
+      pin.group.position.set(task.x, groundHeight(task.x, task.z) + 0.22, task.z);
+      pin.ring.scale.setScalar(r);
+      pin.fill.scale.setScalar(r * frac);
+      const col = task.kind === 'build_house' ? 0xffd88a : task.kind === 'mine_mountain' ? 0xd8c7a8 : 0x8fdfff;
+      pin.ring.material.color.setHex(col);
+      pin.fill.material.color.setHex(col);
+    }
     cloudMesh.rotation.y = elapsed * 0.0035;
     if (typeof st.skyBlend === 'number') {
       skyBlend = st.skyBlend;

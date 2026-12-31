@@ -61,7 +61,7 @@ The lists are the prototype’s. Duplicates are intentional (Stone has two Forag
 | Modern | Scientist, Engineer, Skyfarmer, Skyrider, Scholar, Artisan, Architect, Navigator, Healer, Painter, Astronomer, Merchant |
 | Future | Starwright, Skyrider, Engineer, Scientist, Architect, Artisan, Scholar, Skyfarmer, Liftwright, Healer, Mystic, Painter |
 
-`ROLE_INFO` maps each name to a work-spot key plus a “going” sentence and an “at” sentence. Spot keys: `forest`, `fields`, `water`, `build`, `altar`, `plaza`, `workshop`, `market`, `mine`, `lookout`, `harbor`, `skyport`, `rim`. A builder walks to a revealed house (three tries, preferring nearer). Everyone else walks to one of the three nearest spots in that pool, with a small jitter, then obstacle-resolved. Farmers and herders use the forest until age index 1.
+`ROLE_INFO` maps each name to a work-spot key plus a “going” sentence and an “at” sentence. Spot keys: `forest`, `fields`, `water`, `build`, `altar`, `plaza`, `workshop`, `market`, `mine`, `lookout`, `harbor`, `skyport`, `rim`. A builder walks to a revealed house (three tries, preferring nearer). Everyone else walks to one of the three nearest spots in that pool, with a small jitter, then obstacle-resolved. Farmers and herders use the forest until age index 1. A citizen marked with `taskId` by a god task is walked by `sim/tasks.js` instead and skips the routine AI until the task finishes. See [Tasks](tasks.md).
 
 Soldiers patrol the rim spots. Merchants “count coin” only as a sentence. There is no coin, no trade good, and no patrol that fights. Making a calling produce resources, and making coin a currency, are separate `[OWNER DECISION]`s. Subtitles that mention coin, armies, and sky galleons stay copy until those decisions.
 

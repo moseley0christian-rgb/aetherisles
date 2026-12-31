@@ -6,7 +6,7 @@ The seeded village of 66 houses is still the prototype layout (`createLayout`, w
 
 ## Terrain queries
 
-`slopeAt` in `sim/terrain.js` is rise over run from `groundHeight` at a fixed 0.8 step. `nearestRiverSample` and `riverSide` in `sim/river.js` read the river polyline. `distToRiver` is unchanged. Nothing in this path calls `Math.random` or the wall clock.
+`slopeAt` in `sim/terrain.js` is rise over run from `groundHeight` at a fixed 0.8 step. `nearestRiverSample` and `riverSide` in `sim/river.js` read the river polyline. `distToRiver` is unchanged. A dug river channel from the Dig River task also counts as water: a pad must keep the channel’s `halfWidth` plus `riverClearance` from its centreline (`sim/canals.js`). Nothing in this path calls `Math.random` or the wall clock.
 
 A house pad is rejected unless all of these hold (`placement` in `data/buildings.json`):
 

@@ -497,6 +497,14 @@ try {
   if (tabNames !== 'Miracles,Nature,Wrath,Tools') fail('power tabs were ' + tabNames);
   if (controls.lightning !== '16') fail('lightning faith cost label was ' + controls.lightning);
   if (controls.display === 'none') fail('power bar is hidden on the desktop layout');
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  const taskButtons = await evaluate(cdp, `Array.from(document.querySelectorAll('#powers .task-arm')).map((el) => {
+    const r = el.getBoundingClientRect();
+    return { kind: el.dataset.task, hidden: el.classList.contains('is-hidden'), box: r.width > 2 && r.height > 2, label: el.textContent };
+  })`);
+  if ((taskButtons || []).length !== 3 || taskButtons.some((row) => row.hidden || !row.box)) fail('Tools tab task buttons were ' + JSON.stringify(taskButtons));
+  else console.log('task buttons', taskButtons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
 
   async function simNow() {
     return evaluate(cdp, `({ speed: window.AuraSlice.values.speed(), brush: window.AuraSlice.values.brush(), armed: window.AuraSlice.values.armedPower() })`);

@@ -8,6 +8,7 @@ import ages from '../data/ages.json' with { type: 'json' };
 import constants from '../data/constants.json' with { type: 'json' };
 import eras from '../data/eras.json' with { type: 'json' };
 import powers from '../data/powers.json' with { type: 'json' };
+import tasks from '../data/tasks.json' with { type: 'json' };
 
 /** Fixed simulation step. The live frame loop drains this from an accumulator. */
 export const FIXED_DT = 1 / 60;
@@ -120,3 +121,49 @@ export const BRUSH_LIST = powers.brush.order;
  * }>>}
  */
 export const POWERS = powers.powers;
+
+/**
+ * God task powers. Rates, costs, quotas, and clearances are `[OWNER DECISION]`
+ * placeholders in `data/tasks.json`.
+ * @type {Readonly<{
+ *   order: string[],
+ *   maxActive: number,
+ *   maxFinished: number,
+ *   workerReach: number,
+ *   gatherVariance: number,
+ *   tasks: Record<string, {
+ *     label: string,
+ *     goal: string,
+ *     category: string,
+ *     hint: string,
+ *     startLine: string,
+ *     gatherLine: string,
+ *     readyLine: string,
+ *     doneLine: string,
+ *     going: string,
+ *     at: string,
+ *     siteRadius: number,
+ *     workers: number,
+ *     workRate: number,
+ *     work: number,
+ *     yieldPerWork?: number,
+ *     cost: Record<string, number>,
+ *     gatherRate: number,
+ *     length?: number,
+ *     halfWidth?: number,
+ *     rimMargin?: number,
+ *     riverClearance?: number,
+ *     buildingClearance?: number,
+ *     canalGap?: number,
+ *     taskClearance?: number,
+ *     foodPerSecond?: number,
+ *     padSearchRings?: number,
+ *     padSearchStep?: number,
+ *     pitClearance?: number
+ *   }>
+ * }>}
+ */
+export const TASK_RULES = tasks;
+
+/** Known god task kinds, in display order. */
+export const TASK_LIST = tasks.order;

@@ -6,7 +6,7 @@ import { createCitizens } from './citizens.js';
 import { createCivView } from './civ-view.js';
 import { createTradeView } from './trade-view.js';
 import { createFX } from './fx.js';
-import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
+import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST, TASK_LIST, TASK_RULES } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
 import { CITIZEN_ACTIONS } from '../sim/actions.js';
 import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
@@ -93,7 +93,7 @@ const ui = {
   clockChip: $('clock-chip'), clockText: $('clock-text'), dayText: $('day-text'), skyPill: $('sky-pill'), skyText: $('sky-text'),
   card: $('card'), orb: $('card-orb'), cardName: $('card-name'), cardRole: $('card-role'), cardStatus: $('card-status'),
   cardMoodFill: $('card-mood-fill'), cardMoodText: $('card-mood-text'), cardHint: $('card-hint'),
-  armed: $('armed'), armedText: $('armed-text'), chronicle: $('chronicle'), chronText: $('chron-text'),
+  armed: $('armed'), armedText: $('armed-text'), chronicle: $('chronicle'), chronText: $('chron-text'), taskStrip: $('task-strip'),
   chronToggle: $('chron-toggle'), chronLog: $('chron-log'), chronList: $('chron-list'), chronCount: $('chron-count'),
   assumeBtn: $('assume-btn'),
   toast: $('toast'), bigtoast: $('bigtoast'), bigKicker: document.querySelector('#bigtoast .bt-kicker'), bigTitle: document.querySelector('#bigtoast .bt-title'), bigSub: document.querySelector('#bigtoast .bt-sub'),
@@ -104,6 +104,10 @@ const categoryOf = {};
 const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff };
 let activeCategory = POWER_CATEGORIES[0] ? POWER_CATEGORIES[0].id : 'miracles';
 const POWER_KEYS = { bless: '1', harvest: '2', meteor: '3', rain: '4' };
+/** View-only god task armed by the Tools buttons; a tap queues one `task` command. */
+let armedTask = null;
+const taskEls = {};
+const taskChips = {};
 function showCategory(id) {
   activeCategory = id;
   document.querySelectorAll('#power-tabs [data-cat]').forEach((tab) => {
@@ -113,6 +117,11 @@ function showCategory(id) {
     const el = powerEls[name];
     if (!el) continue;
     el.root.classList.toggle('is-hidden', categoryOf[name] !== id);
+  }
+  for (const kind of TASK_LIST) {
+    const el = taskEls[kind];
+    if (!el) continue;
+    el.classList.toggle('is-hidden', el.dataset.cat !== id);
   }
 }
 function buildPowerbar() {
@@ -138,12 +147,35 @@ function buildPowerbar() {
     const key = POWER_KEYS[name] ? '<span class="pk">' + POWER_KEYS[name] + '</span>' : '';
     button.innerHTML = key + '<span class="pn">' + def.label + '</span><span class="pf">' + (def.faithCost || 0) + '</span><span class="pc"><i></i></span>';
     button.addEventListener('click', () => {
+      armedTask = null;
       if (categoryOf[name]) showCategory(categoryOf[name]);
       queue({ type: 'arm', power: name });
     });
     powers.appendChild(button);
       powerEls[name] = { root: button, fill: button.querySelector('.pc i') };
     }
+  }
+  const taskCat = TASK_LIST.length ? (TASK_RULES.tasks[TASK_LIST[0]].category || 'tools') : 'tools';
+  for (const kind of TASK_LIST) {
+    const def = TASK_RULES.tasks[kind];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'task-arm is-hidden';
+    button.dataset.task = kind;
+    button.dataset.cat = def.category || taskCat;
+    const costKeys = Object.keys(def.cost || {}).filter((key) => (def.cost[key] || 0) > 0);
+    const costText = costKeys.length ? costKeys.map((key) => def.cost[key] + key[0]).join(' ') : 'free';
+    button.title = costKeys.length ? 'Cost: ' + costKeys.map((key) => def.cost[key] + ' ' + key).join(', ') : 'No material cost';
+    button.innerHTML = '<span class="pn">' + def.label + '</span><span class="pf">' + costText + '</span>';
+    button.addEventListener('click', () => {
+      showCategory(def.category || taskCat);
+      if (armedTask === kind) { armedTask = null; showToast(def.label + ' set aside'); return; }
+      armedTask = kind;
+      if (sim.armedPower) queue({ type: 'arm', power: null });
+      showToast(def.hint);
+    });
+    powers.appendChild(button);
+    taskEls[kind] = button;
   }
   document.querySelectorAll('#speedbar [data-speed]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -157,7 +189,7 @@ function buildPowerbar() {
     button.addEventListener('click', () => queue({ type: 'setBrush', size: button.dataset.brush }));
   });
   const hand = $('hand-btn');
-  if (hand) hand.addEventListener('click', () => queue({ type: 'arm', power: null }));
+  if (hand) hand.addEventListener('click', () => { armedTask = null; queue({ type: 'arm', power: null }); });
   const gfx = $('gfx-select');
   if (gfx) {
     gfx.value = quality.pref || 'auto';
@@ -604,28 +636,50 @@ function paintAt(lx, ly, w, h) {
   queue({ type: 'cast', power: sim.armedPower, x: gp.x, z: gp.z });
   return true;
 }
+function taskAt(lx, ly, w, h) {
+  if (!armedTask || sim.phase !== 'playing' || paintLatched) return false;
+  const gp = groundPointAt(lx, ly, w, h);
+  if (!gp) return false;
+  paintLatched = true;
+  queue({ type: 'task', kind: armedTask, x: gp.x, z: gp.z });
+  return true;
+}
 function updateAimRing() {
-  if (!aimClient || sim.phase !== 'playing' || !sim.armedPower) {
+  if (!aimClient || sim.phase !== 'playing' || (!sim.armedPower && !armedTask)) {
     aimRing.visible = false;
     return;
   }
   const gp = groundPointAt(aimClient.x, aimClient.y, aimClient.w, aimClient.h);
   if (!gp) { aimRing.visible = false; return; }
-  const radius = powerRadius(sim.armedPower, sim.brush);
-  aimRing.scale.setScalar(radius > 0 ? radius : 2.2);
+  if (armedTask) {
+    const def = TASK_RULES.tasks[armedTask];
+    aimRing.scale.setScalar(def && def.siteRadius ? def.siteRadius : 4);
+    aimRing.material.color.setHex(0x8fdfff);
+  } else {
+    const radius = powerRadius(sim.armedPower, sim.brush);
+    aimRing.scale.setScalar(radius > 0 ? radius : 2.2);
+    aimRing.material.color.setHex(CATEGORY_COLOR[categoryOf[sim.armedPower]] || 0xffd98a);
+  }
   aimRing.position.set(gp.x, world.groundHeight(gp.x, gp.z) + 0.2, gp.z);
-  aimRing.material.color.setHex(CATEGORY_COLOR[categoryOf[sim.armedPower]] || 0xffd98a);
   aimRing.visible = true;
 }
 function handleTap(lx, ly, w, h, button) {
   if (sim.phase !== 'playing') return;
   if (button === 2) {
     if (sim.armedPower) queue({ type: 'arm', power: sim.armedPower });
-    else queue({ type: 'tap', x: 0, z: 0, button: 2 });
+    else if (armedTask) {
+      const def = TASK_RULES.tasks[armedTask];
+      armedTask = null;
+      showToast((def ? def.label : 'Task') + ' set aside');
+    } else queue({ type: 'tap', x: 0, z: 0, button: 2 });
     return;
   }
   if (sim.armedPower) {
     paintAt(lx, ly, w, h);
+    return;
+  }
+  if (armedTask) {
+    taskAt(lx, ly, w, h);
     return;
   }
   const hit = pickCitizen(lx, ly, w, h);
@@ -646,9 +700,12 @@ canvas.addEventListener('pointerdown', (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   if (pointers.size === 1) {
     dragInfo = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, button: e.button, painted: false };
-    if (sim.armedPower && e.button === 0) {
+    if ((sim.armedPower || armedTask) && e.button === 0) {
       const r = canvas.getBoundingClientRect();
-      if (paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) dragInfo.painted = true;
+      const hit = sim.armedPower
+        ? paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+        : taskAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      if (hit) dragInfo.painted = true;
     }
   } else if (pointers.size === 2) {
     dragInfo = null;
@@ -669,9 +726,12 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - dragInfo.lx, dy = e.clientY - dragInfo.ly;
   dragInfo.lx = e.clientX; dragInfo.ly = e.clientY;
   if (Math.hypot(e.clientX - dragInfo.sx, e.clientY - dragInfo.sy) > 7) dragInfo.moved = true;
-  if (dragInfo.moved && sim.armedPower && dragInfo.button !== 2) {
+  if (dragInfo.moved && (sim.armedPower || armedTask) && dragInfo.button !== 2) {
     const r = canvas.getBoundingClientRect();
-    if (paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) dragInfo.painted = true;
+    const hit = sim.armedPower
+      ? paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+      : taskAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    if (hit) dragInfo.painted = true;
   } else if (dragInfo.moved) orbitBy(dx, dy);
 });
 canvas.addEventListener('pointerleave', () => { aimClient = null; });
@@ -711,10 +771,10 @@ function readFrameCommands(frameDt) {
     if (cmd) edges.push(cmd);
     else if (sim.mode !== 'possess') showToast('Assume a life to ' + action.label.toLowerCase());
   }
-  if (input.pressed('bless')) { showCategory(categoryOf.bless || activeCategory); edges.push({ type: 'arm', power: 'bless' }); }
-  if (input.pressed('harvest')) { showCategory(categoryOf.harvest || activeCategory); edges.push({ type: 'arm', power: 'harvest' }); }
-  if (input.pressed('meteor')) { showCategory(categoryOf.meteor || activeCategory); edges.push({ type: 'arm', power: 'meteor' }); }
-  if (input.pressed('rain')) { showCategory(categoryOf.rain || activeCategory); edges.push({ type: 'arm', power: 'rain' }); }
+  if (input.pressed('bless')) { armedTask = null; showCategory(categoryOf.bless || activeCategory); edges.push({ type: 'arm', power: 'bless' }); }
+  if (input.pressed('harvest')) { armedTask = null; showCategory(categoryOf.harvest || activeCategory); edges.push({ type: 'arm', power: 'harvest' }); }
+  if (input.pressed('meteor')) { armedTask = null; showCategory(categoryOf.meteor || activeCategory); edges.push({ type: 'arm', power: 'meteor' }); }
+  if (input.pressed('rain')) { armedTask = null; showCategory(categoryOf.rain || activeCategory); edges.push({ type: 'arm', power: 'rain' }); }
   const mx = input.axis('moveX') || 0, my = input.axis('moveY') || 0;
   if (Math.abs(mx) + Math.abs(my) < 0.02) return { edges, move: null };
   if (sim.mode === 'possess' && sim.possessedId) {
@@ -749,6 +809,46 @@ function clockInfo(t) {
   if (h < 18) return { phase: 'golden', name: 'Golden Hour' };
   if (h < 20.5) return { phase: 'dusk', name: 'Dusk' };
   return { phase: 'night', name: 'Night' };
+}
+function updateTaskStrip() {
+  const strip = ui.taskStrip;
+  if (!strip) return;
+  const active = (sim.tasks || []).filter((t) => t.status === 'gathering' || t.status === 'working');
+  if (!active.length) {
+    if (strip.__n !== 0) { strip.replaceChildren(); strip.hidden = true; strip.__n = 0; }
+    return;
+  }
+  strip.hidden = false;
+  strip.__n = active.length;
+  const key = active.map((t) => t.id).join(',');
+  if (strip.__key !== key) {
+    strip.__key = key;
+    strip.replaceChildren();
+    for (const t of active) {
+      const def = TASK_RULES.tasks[t.kind];
+      if (!def) continue;
+      const chip = document.createElement('span');
+      chip.className = 'task-chip';
+      const name = document.createElement('b');
+      name.textContent = def.label;
+      const bar = document.createElement('span');
+      bar.className = 'task-bar';
+      const fill = document.createElement('i');
+      bar.appendChild(fill);
+      const st = document.createElement('small');
+      chip.append(name, bar, st);
+      strip.appendChild(chip);
+      taskChips[t.id] = { fill, st };
+    }
+  }
+  for (const t of active) {
+    const chip = taskChips[t.id];
+    if (!chip) continue;
+    const frac = t.work > 0 ? Math.max(0, Math.min(1, t.progress / t.work)) : 0;
+    const w = Math.round(frac * 100) + '%';
+    if (chip.fill.__w !== w) { chip.fill.__w = w; chip.fill.style.width = w; }
+    setText(chip.st, t.status === 'gathering' ? 'gathering' : Math.round(frac * 100) + '%');
+  }
 }
 function updateHud() {
   const play = sim.phase === 'playing' ? sim.mode : 'intro';
@@ -806,14 +906,21 @@ function updateHud() {
       ui.orb.style.boxShadow = '0 0 18px ' + glowCss + ', inset 0 -7px 10px rgba(0,0,0,.32)';
     }
   }
-  const armed = !!sim.armedPower;
+  if (sim.armedPower && armedTask) armedTask = null;
+  const armed = !!sim.armedPower || !!armedTask;
   if (ui.armed.__a !== armed) { ui.armed.__a = armed; ui.armed.classList.toggle('show', armed); }
   if (armed) {
-    const p = POWERS[sim.armedPower], cd = sim.cooldowns[sim.armedPower];
-    if (ui.armed.dataset.power !== sim.armedPower) ui.armed.dataset.power = sim.armedPower;
-    const cost = p.faithCost || 0;
-    const afford = cost > 0 ? ' · ' + cost + ' Faith' : '';
-    setText(ui.armedText, (cd > 0.05 ? p.label + ' recharging — hold to paint' : p.label + ' armed — tap or drag' + afford));
+    if (armedTask) {
+      const taskDefNow = TASK_RULES.tasks[armedTask];
+      if (ui.armed.dataset.power !== 'task') ui.armed.dataset.power = 'task';
+      setText(ui.armedText, (taskDefNow ? taskDefNow.label : 'Task') + ' armed — tap the ground');
+    } else {
+      const p = POWERS[sim.armedPower], cd = sim.cooldowns[sim.armedPower];
+      if (ui.armed.dataset.power !== sim.armedPower) ui.armed.dataset.power = sim.armedPower;
+      const cost = p.faithCost || 0;
+      const afford = cost > 0 ? ' · ' + cost + ' Faith' : '';
+      setText(ui.armedText, (cd > 0.05 ? p.label + ' recharging — hold to paint' : p.label + ' armed — tap or drag' + afford));
+    }
   }
   const hand = $('hand-btn');
   if (hand && hand.__on !== !armed) { hand.__on = !armed; hand.classList.toggle('on', !armed); }
@@ -837,6 +944,13 @@ function updateHud() {
     const poor = (def.faithCost || 0) > 0 && sim.faith + 1e-6 < def.faithCost;
     if (el.root.__poor !== poor) { el.root.__poor = poor; el.root.classList.toggle('poor', poor); }
   }
+  for (const kind of TASK_LIST) {
+    const el = taskEls[kind];
+    if (!el) continue;
+    const on = armedTask === kind;
+    if (el.__armed !== on) { el.__armed = on; el.classList.toggle('armed', on); }
+  }
+  updateTaskStrip();
 }
 function tickOverlays(dt) {
   if (toastTime > 0) { toastTime -= dt; if (toastTime <= 0) ui.toast.classList.remove('show'); }
@@ -864,6 +978,8 @@ function presentWorld(frameDt) {
     bridges: sim.bridges,
     grownBuildings: sim.grownBuildings,
     civs: sim.civs,
+    tasks: sim.tasks,
+    canals: sim.canals,
   });
   citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
   civView.present(sim, sim.elapsed);

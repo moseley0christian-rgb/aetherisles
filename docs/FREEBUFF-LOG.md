@@ -85,3 +85,13 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/actions.md`: new "Page controls" section; the "no page button" note is gone.
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
+
+## 2026-12-31 — PR [#51](https://github.com/moseley0christian-rgb/aetherisles/pull/51) — God task powers: dig a river, build a house, mine a mountain
+
+- `data/tasks.json`, `sim/tasks.js`, `sim/commands.js`, `sim/state.js`: the `{type:'task', kind, x, z}` command validates the site and starts one real task on `state.tasks` (`dig_river`, `build_house`, `mine_mountain`). `canals`, `mines`, and `nextTaskId` join the state, strict save checks, and save tests. Every rate, cost, and quota is a `[OWNER DECISION]` placeholder.
+- `sim/step.js`, `sim/citizens.js`: free AI main-isle citizens walk to the site and work; stock short of the cost is gathered first, then the cost is paid from real tribe stock. Chronicle lines mark start, gathering, and finish.
+- Results: `build_house` raises a real house (`sim/growth.js` `raiseHouseAt`); `mine_mountain` adds a mine record and yields real stone up to its quota; `dig_river` adds a canal record (`sim/canals.js`) that counts as water for building pads and adds real food each second. `sim/layout.js` checks canals for pads.
+- Page: three Tools-tab task buttons arm a task, tap or drag queues the command; `#task-strip` shows active task progress; `src/world.js` draws the site ring/fill and canal water.
+- `test/sim/tasks.test.js`: 7 tests for validation, each task's real result and stock move, progress state, determinism, and save round trip.
+- `docs/systems/{tasks,powers,simulation,building,citizens}.md`: task rules, numbers, and page controls.
+- Tests: full suite `node --test test/sim/*.test.js`: 128 pass, 0 fail. Browser smoke was not run locally (no Chrome); the page was not viewed.

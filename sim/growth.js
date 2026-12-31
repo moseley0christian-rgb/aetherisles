@@ -22,7 +22,16 @@ function worldOf(state) {
     sites: layout.sites,
     bridges: state.bridges || layout.bridges,
     roads: state.roads || layout.roads,
+    canals: state.canals || [],
   };
+}
+
+/**
+ * World view for a grown house pad test. Dug canals count as water.
+ * @param {import('./state.js').SimState} state
+ */
+export function houseWorldOf(state) {
+  return worldOf(state);
 }
 
 /**
@@ -118,6 +127,62 @@ function findPad(state, civ, rng) {
 
 function pMargin() {
   return 3.2;
+}
+
+/**
+ * Raise one house on a chosen pad. Used by the Build House task power once
+ * its site test has passed. The variant, tint, and road spur follow the same
+ * seeded stream as organic growth.
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {object} civ
+ * @param {{ s: number }} rng
+ * @returns {object|null} The grown building record, or null when the pad is not free.
+ */
+export function raiseHouseAt(state, x, z, civ, rng) {
+  const pad = { x, z };
+  if (!buildingSiteOk(pad.x, pad.z, worldOf(state))) return null;
+  const layout = createLayout();
+  const family = tierForEra(state.eraIndex);
+  const variant = rngNext(rng);
+  const tint = rngNext(rng);
+  const layoutIndex = layout.buildings.length + state.grownBuildings.length;
+  const building = {
+    id: 'grown-' + layoutIndex,
+    x: pad.x,
+    z: pad.z,
+    y: groundHeight(pad.x, pad.z),
+    rot: Math.atan2(civ.home.x - pad.x, civ.home.z - pad.z),
+    variant,
+    tint,
+    unlockEra: state.eraIndex,
+    era: state.eraIndex,
+    tier: family.tier,
+    tierId: family.id,
+    idx: layoutIndex,
+    layoutIndex,
+    civId: civ.id,
+    radius: BUILDING_RULES.placement.footprint,
+    grown: true,
+    skyIsle: -1,
+  };
+  state.grownBuildings.push(building);
+  state.structures.push({
+    id: state.nextStructureId++,
+    kind: 'building',
+    layoutIndex,
+    x: building.x,
+    z: building.z,
+    civId: civ.id,
+    integrity: 1,
+    collapsed: false,
+    grown: true,
+    tier: family.tier,
+    tierId: family.id,
+    upgradeLeft: 0,
+  });
+  return building;
 }
 
 /**
