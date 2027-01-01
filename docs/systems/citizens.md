@@ -1,6 +1,6 @@
 # Citizens and AI
 
-`sim/citizens.js` owns the roster, the daily walk, possession, births, and meteor casualties. `sim/roles.js` is the name list and the calling tables. A calling picks a walk target and two sentences. It does not produce food, faith, items, or buildings. Food is the global formula in [Resources](resources.md).
+`sim/citizens.js` owns the roster, the daily walk, possession, births, and meteor casualties. `sim/roles.js` is the name list and the calling tables. A calling picks a walk target and two sentences. It does not produce food, faith, items, or buildings. Food is the global formula in [Resources](resources.md). The owner decided on 31 Dec 2026 that callings must produce real resources, that citizens age and die of old age, and that food at 0 kills slowly; those rules are not built yet (`docs/decisions/0009-owner-decisions-31-dec-2026.md`).
 
 ## Roster
 
@@ -10,7 +10,7 @@ Boot spawns 18 citizens from `CITIZEN_SEED` (`7`), around the plaza. The first i
 
 | Field | Roll | What else writes it |
 | --- | --- | --- |
-| `age` | `floor(draw · 30 + 16)`, so 16 through 45 | Nothing. Age does not change work, birth, or death. Making age advance is `[OWNER DECISION]`. |
+| `age` | `floor(draw · 30 + 16)`, so 16 through 45 | Nothing yet. Age does not change work, birth, or death. Owner decision (31 Dec 2026): age advances, citizens die of old age, and newborns start at age 0. The rates are `[OWNER DECISION]` placeholders. |
 | `speed` | `2.0 + draw · 1.15` | The possessed walk uses `MOVE_SPEED` `8.4` instead. Sleeping AI multiplies `speed` by `0.8`. |
 | `mood` | `64 + draw · 22` | Drifts and jumps. See [Resources](resources.md). The HUD word Spirit is this number. |
 | `home` | `12 + draw·12` from the plaza, then obstacle-resolved | The sleep target. |
@@ -35,7 +35,7 @@ Boot spawns 18 citizens from `CITIZEN_SEED` (`7`), around the plaza. The first i
 
 Stone’s target equals the starting roster, so Stone does not birth. The 90 ceiling is `CITIZEN_CAP − 6`. The era formula never reaches it. Replacing this cap with organic growth is Phase 5. The replacement, including any ceiling, is `[OWNER DECISION]`. These specs leave the numbers as they are.
 
-A birth runs on a playing step when `food > 18`, the roster is under the current target, and `spawnTimer <= 0`. The timer starts at `4.5` and decreases on every step, including the intro, so it can already have expired when play begins. While the roster sits on the current target, the countdown stops at `0`. It does not drift negative. Under that target the countdown is unchanged, so a low-food block can still leave the timer negative, and a birth still happens on the step the timer is at or under `0`. Raising the cap, or dropping under it, with the timer already held at `0` births on that next playing step when food allows. The new citizen’s role is `pickRole(rosterLengthAfterThePush, eraIndex)`. The timer then becomes `5.0 + draw · 3.5`. The step emits a `birth` event. Low food blocks births. It does not kill. Starvation is `[OWNER DECISION]` and is not a rule.
+A birth runs on a playing step when `food > 18`, the roster is under the current target, and `spawnTimer <= 0`. The timer starts at `4.5` and decreases on every step, including the intro, so it can already have expired when play begins. While the roster sits on the current target, the countdown stops at `0`. It does not drift negative. Under that target the countdown is unchanged, so a low-food block can still leave the timer negative, and a birth still happens on the step the timer is at or under `0`. Raising the cap, or dropping under it, with the timer already held at `0` births on that next playing step when food allows. The new citizen’s role is `pickRole(rosterLengthAfterThePush, eraIndex)`. The timer then becomes `5.0 + draw · 3.5`. The step emits a `birth` event. Low food blocks births. It does not kill yet. Owner decision (31 Dec 2026): at food 0, citizens die slowly. The rate is a `[OWNER DECISION]` placeholder.
 
 Meteor is still the blast that uses `strikeAt`. It removes citizens on the main isle (`skyIsle < 0`) within the impact radius (base `6.5`, brush `M`). Someone farther out, but within `radius · 2.6`, who is not the possessed player, loses 28 mood (clamp 5..100). Lightning is the other god-power removal: it deletes main-isle citizens inside its smite radius and does not apply that fear ring. If the possessed citizen dies, `mode` returns to `'god'` and the selection clears. If the watched citizen dies, the selection clears and watch returns to `'god'`. Wars and disasters can also remove a citizen, after `casualtyEarliest` in `data/civs.json` and `data/disasters.json`. Those deaths use the same possessed-or-watched cleanup. The army is a militia squad, not a soldier calling. See [Civilizations](civilizations.md).
 
@@ -63,13 +63,13 @@ The lists are the prototype’s. Duplicates are intentional (Stone has two Forag
 
 `ROLE_INFO` maps each name to a work-spot key plus a “going” sentence and an “at” sentence. Spot keys: `forest`, `fields`, `water`, `build`, `altar`, `plaza`, `workshop`, `market`, `mine`, `lookout`, `harbor`, `skyport`, `rim`. A builder walks to a revealed house (three tries, preferring nearer). Everyone else walks to one of the three nearest spots in that pool, with a small jitter, then obstacle-resolved. Farmers and herders use the forest until age index 1.
 
-Soldiers patrol the rim spots. Merchants “count coin” only as a sentence. There is no coin, no trade good, and no patrol that fights. Making a calling produce resources, and making coin a currency, are separate `[OWNER DECISION]`s. Subtitles that mention coin, armies, and sky galleons stay copy until those decisions.
+Soldiers patrol the rim spots. Merchants “count coin” only as a sentence. There is no coin, no trade good, and no patrol that fights. Owner decision (31 Dec 2026): a calling sends the citizen to work wherever called, and that work directly changes food, faith, or the resource of the calling. Yields are `[OWNER DECISION]` placeholders. Coin still has no calling rule of its own. Subtitles that mention coin, armies, and sky galleons stay copy until those decisions.
 
 ## Persona
 
 `data/citizens.json` and `sim/persona.js` add four fields to every citizen without spending any RNG draw. `traits` holds two distinct ids from the trait table, chosen by a hash of `state.seed` and the citizen id. `needs` holds `food`, `shelter`, and `safety`, filled from `needStart`. `family` holds `partnerId`, `parentIds`, and `childIds`. `memory` holds recent entries, capped at `memoryLimit`; `remember` drops the oldest.
 
-At boot, `attachPersonas` runs after tribes are bound. Same-tribe adults are paired as partners in id order. A later citizen, such as a birth, pairs with an unpaired same-tribe adult when one exists; otherwise the citizen becomes a child of a deterministic same-tribe couple and both parents list the child. Sky-isle founders pair inside their own civ. Family ids are not cleared when a citizen dies: the dead id stays on the record and `findCitizen` returns `null`. `talk` adds a `talk` memory entry to both citizens, and a birth adds a `birth` entry. Nothing in the step reads traits, needs, or family for balance yet. The numbers in `data/citizens.json` are `[OWNER DECISION]` placeholders.
+At boot, `attachPersonas` runs after tribes are bound. Same-tribe adults are paired as partners in id order. A later citizen, such as a birth, pairs with an unpaired same-tribe adult when one exists; otherwise the citizen becomes a child of a deterministic same-tribe couple and both parents list the child. Sky-isle founders pair inside their own civ. Family ids are not cleared when a citizen dies: the dead id stays on the record and `findCitizen` returns `null`. `talk` adds a `talk` memory entry to both citizens, and a birth adds a `birth` entry. Nothing in the step reads traits, needs, or family for balance yet. Owner decision (31 Dec 2026): low needs lower mood and traits nudge action choice. The numbers in `data/citizens.json` are `[OWNER DECISION]` placeholders.
 
 ## The day
 
@@ -87,14 +87,14 @@ AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip l
 
 ## Possession
 
-`possess` sets that citizen’s `state` to `'player'`, forces `skyIsle` to `-1`, and samples `groundHeight` at their current `x, z`. They leave the AI loop. Whether a possessed citizen should keep any of their calling is `[OWNER DECISION]`. Today the calling is suspended for as long as `state` is `'player'`.
+`possess` sets that citizen’s `state` to `'player'`, forces `skyIsle` to `-1`, and samples `groundHeight` at their current `x, z`. They leave the AI loop. A possessed citizen waits for the player (owner decision, 31 Dec 2026): the calling is suspended for as long as `state` is `'player'`.
 
 `move` normalizes `dx, dy` and steps `MOVE_SPEED` (`8.4`) times `dt`. On the main isle the point is obstacle-resolved (radius `0.42`) and clamped with margin `2.2`. On a sky isle it uses `skyClampToIsland` with margin `1.8` and `skySurfaceAt` for `y`. A stick shorter than `0.01` does not move. After that step’s sky ease, every citizen with `skyIsle >= 0` samples `skySurfaceAt` again from the pose at the step’s final `skyBlend` and `elapsed`. A possessed citizen standing still follows the bobbing surface. `x` and `z` stay put until a move.
 
 `release` sets `state` back to `'ai'`, clears the routine, and sets the walk target to where they stand, unless they are on a sky isle. In that case `sendHome` parks them at the plaza approach `(plaza + (2.2, 1.8))`, obstacle-resolved, with `skyIsle` `-1`. `mode` becomes `'watch'`.
 
-`pick` watches a citizen without taking them out of AI. A right-click tap (`button === 2`) or a plain tap while watching returns the camera mode to `'god'`. The camera itself is the view. Whether possession becomes first person is `[OWNER DECISION]`. The sim has no camera.
+`pick` watches a citizen without taking them out of AI. A right-click tap (`button === 2`) or a plain tap while watching returns the camera mode to `'god'`. The camera itself is the view. The owner kept the close follow camera for now (31 Dec 2026). The sim has no camera.
 
 ## Later
 
-Roads are a preference, not a requirement. Issue `#17` records that in [Buildings](building.md). Inhabited sky isles are still open. How an army is represented beyond the militia squad is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is `[OWNER DECISION]`. Nothing here saves a citizen.
+Roads are a preference, not a requirement. Issue `#17` records that in [Buildings](building.md). Inhabited sky isles are still open. How an army is represented beyond the militia squad is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is on hold: the game is single player for now (owner decision, 31 Dec 2026). Nothing here saves a citizen.

@@ -31,7 +31,7 @@ The clock ticks every power’s cooldown down only while playing, and it ticks t
 
 ## Harvest
 
-Harvest adds a fixed 38 food at whatever point was tapped, provided the point is inside the isle edge. It does not read field meshes, farmer positions, or the 14 field records. The hint text says “tap the fields”. The rule does not. Wiring harvest to the fields would be a new rule and is `[OWNER DECISION]`.
+Harvest adds a fixed 38 food at whatever point was tapped, provided the point is inside the isle edge. It does not read field meshes, farmer positions, or the 14 field records. The hint text says “tap the fields”. The rule does not. Owner decision (31 Dec 2026): Harvest reads the field records. The yield per field is a `[OWNER DECISION]` placeholder, and the rule is not built yet.
 
 ## Meteor
 
@@ -59,4 +59,4 @@ New Life spawns at most `spawnCitizens` (2) people while the roster is under `ta
 
 ## Later
 
-Speed is not a power. The host runs more fixed `1/60` steps. See [Simulation](simulation.md). Further powers beyond this list, and any retune of the numbers in the table, are `[OWNER DECISION]`.
+Speed is not a power. The host runs more fixed `1/60` steps. See [Simulation](simulation.md). The owner asked for task powers (31 Dec 2026): the player tells citizens what to do (dig a river, build a house, mine a mountain). Citizens start a real task, collect the real materials it needs, and the player sees progress while they work. Each task is one command and one state change. Rates, costs, and yields are `[OWNER DECISION]` placeholders. Any retune of the numbers in the table is also `[OWNER DECISION]`. See `docs/decisions/0009-owner-decisions-31-dec-2026.md`.
