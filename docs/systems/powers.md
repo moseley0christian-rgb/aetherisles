@@ -61,4 +61,4 @@ New Life spawns at most `spawnCitizens` (2) people while the roster is under `ta
 
 ## Later
 
-Speed is not a power. The host runs more fixed `1/60` steps. See [Simulation](simulation.md). Further powers beyond this list, and any retune of the numbers in the table, are `[OWNER DECISION]`.
+Speed is not a power. The host runs more fixed `1/60` steps. See [Simulation](simulation.md). The owner asked for task powers (31 Dec 2026): the player tells citizens what to do (dig a river, build a house, mine a mountain). Citizens start a real task, collect the real materials it needs, and the player sees progress while they work. Each task is one command and one state change. Rates, costs, and yields are `[OWNER DECISION]` placeholders. Any retune of the numbers in the table is also `[OWNER DECISION]`. See `docs/decisions/0009-owner-decisions-31-dec-2026.md`.

@@ -63,7 +63,7 @@ On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (po
 
 ## Ages
 
-Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. They are not systems. Iron’s “coin & larger armies”, Sky Mastery’s “sky galleons”, and Future’s “arcologies” have no matching state. Which subtitle becomes a system, and in which age, is `[OWNER DECISION]`.
+Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. The owner decided on 31 Dec 2026 that all eleven subtitles become real systems, each in the age it describes (`docs/decisions/0009-owner-decisions-31-dec-2026.md`, which lists the planned system per age). Only the parts that already run are live today: the sky opens at Bronze, roads and militia squads exist from the civilization layer, and trade vessels exist. The rest lands in PRs. Their rates, yields, and costs stay `[OWNER DECISION]`.
 
 | Index | Name | Need | Subtitle |
 | ---: | --- | ---: | --- |

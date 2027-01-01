@@ -7,7 +7,7 @@
  */
 import actionsTable from '../data/actions.json' with { type: 'json' };
 import { applyCallingYield } from './callings.js';
-import { sendToWork, talk } from './citizens.js';
+import { sendToLeisure, sendToSleep, sendToWork, talk } from './citizens.js';
 
 /** Action rows from `data/actions.json`. */
 export const CITIZEN_ACTIONS = actionsTable.actions;
@@ -69,6 +69,14 @@ export function performAction(state, citizen, id, rng, events) {
       return { ok: true, applied: false, reason: 'no-one-nearby', action };
     }
     events.push({ type: 'chronicle', text: citizen.name + ' talks with ' + other.name });
+    return { ok: true, applied: true, reason: null, action };
+  }
+  if (action.effect === 'sleep') {
+    sendToSleep(state, rng, citizen);
+    return { ok: true, applied: true, reason: null, action };
+  }
+  if (action.effect === 'leisure') {
+    sendToLeisure(state, rng, citizen);
     return { ok: true, applied: true, reason: null, action };
   }
   return { ok: false, applied: false, reason: 'no-effect', action };

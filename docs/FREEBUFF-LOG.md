@@ -86,6 +86,32 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
 
+## 2026-12-31 — PR [#45](https://github.com/moseley0christian-rgb/aetherisles/pull/45) — Owner decisions from 31 Dec 2026
+
+- Added `docs/decisions/0009-owner-decisions-31-dec-2026.md` to record the owner's answers to the 24 open questions: possession open at every age, close follow camera kept, a possessed citizen waits for the player, `G` / `R` kept, sleep and leisure join the action list, every action gets a real effect, persona needs and traits affect behaviour, institutions pass to the next living member with a small bonus, a Save button, visible boats and airships, ageing and old-age death from age 0, callings that produce real resources, slow starvation at food 0, Harvest reads the fields, shrines removed, sky isles far from the main island, single player for now, and task god powers with real materials and visible progress. UE5 stays the long-term goal.
+- `docs/HANDOFF.md`, `docs/ROADMAP.md`: PRs #41–#44 recorded as merged (`a64447f`, `44928e3`, `06622f7`, `ec49958`). "What is next" points at ADR 0009 and the first rule pieces.
+- `docs/feature-inventory.md`, `docs/systems/actions.md`, `citizens.md`, `powers.md`, `trade.md`, `world.md`, `simulation.md`: open questions the owner answered now cite ADR 0009. No rule, number, or page file changed.
+- Tests: full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
+- Next: first rule piece from ADR 0009 — Harvest wired to the field records, with the yield placeholder in `data/powers.json`.
+
+## 2026-12-31 — PR [#45](https://github.com/moseley0christian-rgb/aetherisles/pull/45) (follow-up) — Follow-up owner answers: age subtitles and the god camera
+
+- The owner answered the two open questions from ADR 0009 on 31 Dec 2026. Q20: all eleven age subtitles become real systems, each in the age it describes. Q22: the god camera moves further, so the `168` focus clamp drops. The desktop chronicle default was not part of the reply and stays closed.
+- `docs/decisions/0009-owner-decisions-31-dec-2026.md`: records both answers and adds the planned system per age (Stone to Future) with `[OWNER DECISION]` numbers.
+- `docs/systems/resources.md`, `docs/systems/world.md`, `docs/systems/trade.md`, `docs/feature-inventory.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`: the open subtitle and camera-clamp questions now cite the answer; no rule, number, or page file changed.
+- Tests: docs only. Full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
+- Next: all remaining ADR 0009 rules land together in larger PRs: life rules, action effects, world and page, age systems, and god tasks.
+
+## 2026-12-31 — PR [#46](https://github.com/moseley0christian-rgb/aetherisles/pull/46) — AI sleep and leisure through quiet catalog actions
+
+- `data/actions.json`: added `sleep` and `leisure` as ready, quiet actions (`quiet: true`). Quiet actions add no chronicle line and get no page button or desktop key.
+- `sim/actions.js`: `performAction` now runs the `sleep` and `leisure` effects through `sendToSleep` and `sendToLeisure` in `sim/citizens.js`.
+- `sim/citizens.js`: the AI routine now sends work, sleep, and leisure all through `performAction`; the direct `pickTarget` call stays only as a fallback. Sleep and leisure targets, copies, waits, and RNG draws are unchanged.
+- `src/main.js`: the life bar and desktop keys list only ready, non-quiet actions, so the page controls stay `Work` / `Socialize` and `G` / `R`.
+- Added a test in `test/sim/actions.test.js` that the first AI sleep and leisure picks equal `performAction('sleep')` / `performAction('leisure')`, add no event, chronicle, or history row, and reproduce today's citizen state.
+- Updated `docs/systems/actions.md` and `docs/systems/citizens.md`.
+- Tests: 122 pass, 0 fail. Baseline on `main` (`ec49958`): 121 pass, 0 fail. The 1800-step quiet state hash stays `e738993f7508d273`.
+- Next: Harvest wired to the field records, with the yield placeholder in `data/powers.json`.
 ## 2026-12-31 — PR [#47](https://github.com/moseley0christian-rgb/aetherisles/pull/47) — Citizen life rules
 
 - `data/life.json`, `sim/life.js`: ageing, old-age death, births at age 0, slow starvation at food 0, and need drift. All new numbers are `[OWNER DECISION]` placeholders.

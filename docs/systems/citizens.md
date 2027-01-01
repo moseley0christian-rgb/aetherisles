@@ -97,7 +97,7 @@ At boot, `attachPersonas` runs after tribes are bound. Same-tribe adults are pai
 
 ## The day
 
-The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (Deep Night through Night) are a different labeling of the same `tod` in `src/main.js`, and they are not rules. The hour thresholds, wait ranges, speed scale, and sleep copy live in `data/routines.json` and load through `sim/routines.js`. The values in that file are the prototype's, moved out of `sim/citizens.js`; changing one is a pace change and is `[OWNER DECISION]`. On the main isle, the work phase picks its target through `performAction('work')` in `sim/actions.js`; sleep and leisure pick their targets directly. See [Actions](actions.md).
+The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (Deep Night through Night) are a different labeling of the same `tod` in `src/main.js`, and they are not rules. The hour thresholds, wait ranges, speed scale, and sleep copy live in `data/routines.json` and load through `sim/routines.js`. The values in that file are the prototype's, moved out of `sim/citizens.js`; changing one is a pace change and is `[OWNER DECISION]`. On the main isle, the work, sleep, and leisure phases pick their targets through `performAction` in `sim/actions.js` (`work`, `sleep`, `leisure`). Sleep and leisure are quiet catalog actions: no chronicle line and no page control. See [Actions](actions.md).
 
 | Hour | Phase | Wait once they arrive |
 | --- | --- | --- |
@@ -111,14 +111,14 @@ AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip l
 
 ## Possession
 
-`possess` sets that citizen’s `state` to `'player'`, forces `skyIsle` to `-1`, and samples `groundHeight` at their current `x, z`. They leave the AI loop. Whether a possessed citizen should keep any of their calling is `[OWNER DECISION]`. Today the calling is suspended for as long as `state` is `'player'`.
+`possess` sets that citizen’s `state` to `'player'`, forces `skyIsle` to `-1`, and samples `groundHeight` at their current `x, z`. They leave the AI loop. A possessed citizen waits for the player (owner decision, 31 Dec 2026): the calling is suspended for as long as `state` is `'player'`.
 
 `move` normalizes `dx, dy` and steps `MOVE_SPEED` (`8.4`) times `dt`. On the main isle the point is obstacle-resolved (radius `0.42`) and clamped with margin `2.2`. On a sky isle it uses `skyClampToIsland` with margin `1.8` and `skySurfaceAt` for `y`. A stick shorter than `0.01` does not move. After that step’s sky ease, every citizen with `skyIsle >= 0` samples `skySurfaceAt` again from the pose at the step’s final `skyBlend` and `elapsed`. A possessed citizen standing still follows the bobbing surface. `x` and `z` stay put until a move.
 
 `release` sets `state` back to `'ai'`, clears the routine, and sets the walk target to where they stand, unless they are on a sky isle. In that case `sendHome` parks them at the plaza approach `(plaza + (2.2, 1.8))`, obstacle-resolved, with `skyIsle` `-1`. `mode` becomes `'watch'`.
 
-`pick` watches a citizen without taking them out of AI. A right-click tap (`button === 2`) or a plain tap while watching returns the camera mode to `'god'`. The camera itself is the view. Whether possession becomes first person is `[OWNER DECISION]`. The sim has no camera.
+`pick` watches a citizen without taking them out of AI. A right-click tap (`button === 2`) or a plain tap while watching returns the camera mode to `'god'`. The camera itself is the view. The owner kept the close follow camera for now (31 Dec 2026). The sim has no camera.
 
 ## Later
 
-Roads are a preference, not a requirement. Issue `#17` records that in [Buildings](building.md). Inhabited sky isles are still open. How an army is represented beyond the militia squad is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is `[OWNER DECISION]`. Nothing here saves a citizen.
+Roads are a preference, not a requirement. Issue `#17` records that in [Buildings](building.md). Inhabited sky isles are still open. How an army is represented beyond the militia squad is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is on hold: the game is single player for now (owner decision, 31 Dec 2026). Nothing here saves a citizen.

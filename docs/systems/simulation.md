@@ -83,7 +83,7 @@ Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/
 
 ## Save and load
 
-`sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 1`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. The required fields include the history ledger (`history` and `nextHistorySeq`) and `institutions`. `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives.
+`sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 1`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. The required fields include the history ledger (`history` and `nextHistorySeq`) and `institutions`. `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives. Owner decision (31 Dec 2026): old saves stay rejected, and the page gets a Save button (not built yet).
 
 ## World history ledger
 
@@ -91,6 +91,6 @@ Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/
 
 ## Later
 
-Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
+Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The owner parked multiplayer on 31 Dec 2026: the game is single player for now. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
 
 Issue `#19` stores the speed and the brush on the state. It does not replace `FIXED_DT` with a wall-clock read. A multiplier above `5` is rejected.

@@ -145,6 +145,33 @@ describe('citizen actions', () => {
     assert.equal(stepped.state.history.some((row) => /takes up today's calling/.test(row.text)), false);
   });
 
+  it('routes the AI sleep and leisure phases through quiet catalog actions', () => {
+    for (const [tod, phase] of [[0.2, 'sleep'], [0.8, 'leisure']]) {
+      const state = playing(7);
+      state.tod = tod;
+      assert.equal(phaseForTod(state.tod), phase);
+      const action = findAction(phase);
+      assert.equal(action.ready, true);
+      assert.equal(action.quiet, true);
+      assert.equal(action.effect, phase);
+      assert.equal(canAct(state.citizens[0], phase).ok, true);
+      const direct = JSON.parse(JSON.stringify(state));
+      const sink = [];
+      const ran = performAction(direct, direct.citizens[0], phase, { s: state.citizenRng | 0 }, sink);
+      assert.equal(ran.applied, true);
+      assert.equal(sink.length, 0, phase + ' must add no event');
+      assert.equal(direct.citizens[0].routine, phase);
+      const stepped = stepSim(state, [], FIXED_DT);
+      const after = stepped.state.citizens[0];
+      assert.equal(after.routine, phase);
+      for (const key of ['tx', 'tz', 'going', 'at', 'status', 'wait']) {
+        assert.equal(after[key], direct.citizens[0][key], phase + ' ' + key);
+      }
+      assert.equal(stepped.events.some((ev) => ev.type === 'chronicle' && ev.text.includes(action.text)), false, phase + ' must add no chronicle line');
+      assert.equal(stepped.state.history.some((row) => row.text.includes(action.text)), false, phase + ' must add no history row');
+    }
+  });
+
   it('runs inside a step and repeats for the same seed', () => {
     const run = () => stepSim(possessing(7, 1), [{ type: 'act', citizenId: 1, action: 'work' }], FIXED_DT).state;
     const a = run();
