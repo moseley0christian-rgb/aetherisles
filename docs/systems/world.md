@@ -93,7 +93,7 @@ Sky-isle residents wander their own isle. Bless and meteor skip any citizen with
 
 Vessel costs and cargo numbers are `[OWNER DECISION]` placeholders in `data/trade.json`. See [Trade](trade.md).
 
-The god-camera focus has no `168` clamp (owner answer, 31 Dec 2026; `docs/decisions/0009-owner-decisions-31-dec-2026.md`). With the sky open the god camera pans freely to reach the far isles; before the sky opens it still stops at the main-isle edge. The god zoom range is `34..560` and the camera far plane is `1200`. When the sky opens, the view snaps to the first open isle. All of this lives in `src/main.js`. It is not a sim rule. The **Save** button in the god controls downloads the world as a save file; see [Simulation](simulation.md).
+The god-camera focus has no `168` clamp (owner answer, 31 Dec 2026; `docs/decisions/0009-owner-decisions-31-dec-2026.md`). With the sky open the god camera pans freely to reach the far isles; before the sky opens it still stops at the main-isle edge. The god zoom range stays `34..360` and the camera far plane stays `950`. When the sky opens, the view snaps to the first open isle. All of this lives in `src/main.js`. It is not a sim rule. The **Save** button in the god controls downloads the world as a save file; see [Simulation](simulation.md).
 
 ## Renderer look
 

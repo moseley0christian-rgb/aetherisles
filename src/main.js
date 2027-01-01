@@ -35,7 +35,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-camera.near = 0.25; camera.far = 1200;
+camera.near = 0.25; camera.far = 950;
 
 const bloom = await createBloom(renderer, scene, camera, quality.bloom);
 kit.setRender(() => bloom.render());
@@ -665,7 +665,7 @@ canvas.addEventListener('pointermove', (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2 && pinch.d0 > 0) {
     const ratio = pinch.d0 / Math.max(20, ptDist());
-    if (sim.mode === 'god') { cam.god.dist = clamp(pinch.cam0 * ratio, 34, 560); cam.userZoomed = true; }
+    if (sim.mode === 'god') { cam.god.dist = clamp(pinch.cam0 * ratio, 34, 360); cam.userZoomed = true; }
     else { cam.close.dist = clamp(pinch.cam0 * ratio, 2.8, 14); }
     return;
   }
@@ -697,7 +697,7 @@ canvas.addEventListener('wheel', (e) => {
   if (sim.phase !== 'playing') return;
   e.preventDefault();
   const k = 1 + clamp(e.deltaY, -180, 180) * 0.0011;
-  if (sim.mode === 'god') { cam.god.dist = clamp(cam.god.dist * k, 34, 560); cam.userZoomed = true; }
+  if (sim.mode === 'god') { cam.god.dist = clamp(cam.god.dist * k, 34, 360); cam.userZoomed = true; }
   else { cam.close.dist = clamp(cam.close.dist * k, 2.8, 14); }
 }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
