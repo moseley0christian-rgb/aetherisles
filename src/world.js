@@ -1789,7 +1789,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     clearFoliageNear(points, radius = 14) {
       const hide = new THREE.Matrix4().makeScale(0, 0, 0);
       for (const slot of foliageSlots) {
-        const near = points.some((p) => Math.hypot(p.x - slot.x, p.z - slot.z) < radius);
+        const near = points.some((p) => Math.hypot(p.x - slot.x, p.z - slot.z) < (Number.isFinite(p.r) ? p.r : radius));
         if (near === slot.hidden) continue;
         slot.hidden = near;
         const matrix = near ? hide : slot.matrix;

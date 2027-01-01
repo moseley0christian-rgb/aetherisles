@@ -90,6 +90,13 @@ import { createRng } from './rng.js';
  * @property {number} nextTaskId Next id for a task, canal, or mine record.
  * @property {object[]} canals Dug river channels.
  * @property {object[]} mines Mine records opened by the Mine Mountain task.
+ * @property {object[]} plantedForests Groves planted by the Plant Forest task.
+ * @property {object[]} clearedLand Circles cleared by the Clear Land task.
+ * @property {object[]} wells Wells dug by the Dig Well task.
+ * @property {object[]} farms Fields laid by the Build Farm task.
+ * @property {object[]} docks Docks raised by the Build Dock task.
+ * @property {object[]} temples Temples raised by the Build Temple task.
+ * @property {object[]} walls Walls raised by the Build Wall task.
  */
 
 /**
@@ -140,6 +147,13 @@ export function createInitialState(seed = CITIZEN_SEED) {
     nextTaskId: 1,
     canals: [],
     mines: [],
+    plantedForests: [],
+    clearedLand: [],
+    wells: [],
+    farms: [],
+    docks: [],
+    temples: [],
+    walls: [],
   };
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);

@@ -236,7 +236,18 @@ function chooseSpot(state, rng, c) {
   const ws = layout.workSpots;
   const info = ROLE_INFO[c.role] || ROLE_INFO.Forager;
   let pool = ws[info.spot] || ws.plaza;
-  if (info.spot === 'fields' && (state.eraIndex < 1 || !ws.fields || ws.fields.length === 0)) {
+  if (info.spot === 'forest') {
+    const planted = [];
+    for (const grove of state.plantedForests || []) {
+      for (const tree of grove.trees || []) planted.push(tree);
+    }
+    const cleared = state.clearedLand || [];
+    pool = (ws.forest || []).concat(planted).filter((spot) => !cleared.some((patch) => Math.hypot(patch.x - spot.x, patch.z - spot.z) < (patch.radius || 0)));
+  }
+  if (info.spot === 'fields') {
+    pool = (ws.fields || []).concat(state.farms || []);
+  }
+  if (info.spot === 'fields' && (state.eraIndex < 1 || !pool || pool.length === 0)) {
     pool = ws.forest.length ? ws.forest : ws.plaza;
   }
   if (!pool || !pool.length) pool = ws.plaza;

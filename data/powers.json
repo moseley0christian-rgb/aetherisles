@@ -16,9 +16,9 @@
   "baseline": ["bless", "harvest", "meteor", "rain"],
   "categories": [
     { "id": "miracles", "label": "Miracles", "powers": ["bless", "inspire", "calm"] },
-    { "id": "nature", "label": "Nature", "powers": ["harvest", "rain", "new_life", "shift_sky"] },
+    { "id": "nature", "label": "Nature", "powers": ["harvest", "rain", "new_life", "shift_sky", "magnet"] },
     { "id": "wrath", "label": "Wrath", "powers": ["lightning", "meteor", "quake", "blight"] },
-    { "id": "tools", "label": "Tools", "powers": ["magnet"] }
+    { "id": "tools", "label": "Tasks", "powers": [] }
   ],
   "brush": {
     "order": ["S", "M", "L"],

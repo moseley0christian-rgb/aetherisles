@@ -457,7 +457,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
   function clearNear(points, radius) {
     const hide = new THREE.Matrix4().makeScale(0, 0, 0);
     for (const plant of tallPlants) {
-      const near = points.some((p) => Math.hypot(p.x - plant.x, p.z - plant.z) < radius);
+      const near = points.some((p) => Math.hypot(p.x - plant.x, p.z - plant.z) < (Number.isFinite(p.r) ? p.r : radius));
       if (near === plant.hidden) continue;
       plant.hidden = near;
       const matrix = near ? hide : plant.matrix;

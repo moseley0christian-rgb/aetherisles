@@ -9,12 +9,12 @@
  * `[OWNER DECISION]` placeholder.
  */
 import { CIV_RULES, civById, wedgeOwner } from './civs.js';
-import { TASK_RULES } from './constants.js';
+import { ERAS, TASK_RULES } from './constants.js';
 import { canalPoints, distToCanal } from './canals.js';
 import { houseWorldOf, raiseHouseAt } from './growth.js';
 import { ALTAR, buildingSiteOk, createLayout, obstaclesFor, resolveObstacles } from './layout.js';
-import { BUILDING_RULES } from './routes.js';
-import { distToRiver } from './river.js';
+import { BUILDING_RULES, bridgeAtIndex, linkAnchors, nearestRoadPoint } from './routes.js';
+import { distToRiver, nearestRiverSample } from './river.js';
 import { rngNext } from './rng.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt } from './terrain.js';
 
@@ -29,7 +29,7 @@ const FOOD_CAP = 120;
 /**
  * @typedef {Object} TaskRecord
  * @property {number} id
- * @property {string} kind `dig_river`, `build_house`, or `mine_mountain`.
+ * @property {string} kind One of the kinds in `data/tasks.json`.
  * @property {number} x
  * @property {number} z
  * @property {number} rot Channel direction in radians (`dig_river` only).
@@ -50,6 +50,90 @@ const FOOD_CAP = 120;
  */
 export function taskDef(kind) {
   return TASK_RULES.tasks[kind] || null;
+}
+
+/**
+ * @param {SimState} state
+ * @param {string} kind
+ */
+export function taskUnlocked(state, kind) {
+  const def = taskDef(kind);
+  if (!def) return false;
+  const era = state && Number.isFinite(state.eraIndex) ? state.eraIndex : 0;
+  return era >= (def.minEra || 0);
+}
+
+/**
+ * @param {SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ */
+function treeNear(state, x, z, radius) {
+  const world = houseWorldOf(state);
+  for (const tree of world.forestSpots) {
+    if (Math.hypot(tree.x - x, tree.z - z) <= radius) return true;
+  }
+  for (const row of state.structures || []) {
+    if (row.kind !== 'tree' || row.collapsed) continue;
+    if (Math.hypot(row.x - x, row.z - z) <= radius) return true;
+  }
+  return false;
+}
+
+/**
+ * @param {object[]} list
+ * @param {number} x
+ * @param {number} z
+ * @param {number} gap
+ */
+function tooClose(list, x, z, gap) {
+  for (const row of list || []) {
+    if (Math.hypot(row.x - x, row.z - z) < gap) return true;
+  }
+  return false;
+}
+
+/**
+ * @param {SimState} state
+ * @param {string} kind
+ * @param {number} x
+ * @param {number} z
+ */
+function openSiteOk(state, kind, x, z) {
+  const def = taskDef(kind);
+  if (!buildingSiteOk(x, z, houseWorldOf(state))) return false;
+  if (kind === 'dig_well' && tooClose(state.wells, x, z, def.wellGap || 8)) return false;
+  if (kind === 'build_farm' && tooClose(state.farms, x, z, def.farmGap || 7)) return false;
+  if (kind === 'build_temple' && tooClose(state.temples, x, z, def.templeGap || 12)) return false;
+  if (kind === 'build_wall' && tooClose(state.walls, x, z, def.wallGap || 8)) return false;
+  return true;
+}
+
+/**
+ * @param {SimState} state
+ * @param {number} x
+ * @param {number} z
+ */
+function dockSiteOk(state, x, z) {
+  const def = taskDef('build_dock');
+  if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - (def.rimMargin || BUILDING_RULES.placement.rimMargin)) return false;
+  if (distToRiver(x, z) > (def.riverReach || 8)) return false;
+  if (tooClose(state.docks, x, z, def.dockGap || 10)) return false;
+  return true;
+}
+
+/**
+ * @param {SimState} state
+ * @param {number} x
+ * @param {number} z
+ */
+function bridgeSiteOk(state, x, z) {
+  const def = taskDef('build_bridge');
+  const sample = nearestRiverSample(x, z);
+  if (sample.dist > (sample.halfW || 0) + 2.4) return false;
+  if (tooClose(state.bridges, sample.x, sample.z, def.bridgeGap || 12)) return false;
+  return !!bridgeAtIndex(sample.index);
 }
 
 /**
@@ -125,6 +209,7 @@ export function taskFailure(state, kind, x, z) {
   const def = taskDef(kind);
   if (!def) return 'bad-kind';
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 'bad-point';
+  if (!taskUnlocked(state, kind)) return 'age';
   if (activeTasks(state).length >= TASK_RULES.maxActive) return 'busy';
   if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - (def.rimMargin || BUILDING_RULES.placement.rimMargin)) return 'edge';
   for (const task of state.tasks || []) {
@@ -132,7 +217,10 @@ export function taskFailure(state, kind, x, z) {
     if (Math.hypot(task.x - x, task.z - z) < def.taskClearance) return 'spot';
   }
   if (kind === 'dig_river') return canalSiteOk(state, kind, x, z) ? null : 'spot';
-  if (!buildingSiteOk(x, z, houseWorldOf(state))) return 'spot';
+  if (kind === 'clear_land') return treeNear(state, x, z, def.clearRadius || 7) ? null : 'spot';
+  if (kind === 'build_dock') return dockSiteOk(state, x, z) ? null : 'spot';
+  if (kind === 'build_bridge') return bridgeSiteOk(state, x, z) ? null : 'spot';
+  if (!openSiteOk(state, kind, x, z)) return 'spot';
   if (kind === 'mine_mountain') {
     for (const mine of state.mines || []) {
       if (Math.hypot(mine.x - x, mine.z - z) < def.pitClearance) return 'spot';
@@ -150,6 +238,10 @@ export function taskFailText(reason, kind) {
   const def = taskDef(kind);
   if (reason === 'busy') return 'The people already carry as many god tasks as they can hold';
   if (reason === 'edge') return "The task site lies beyond the isle's edge";
+  if (reason === 'age' && def) {
+    const era = ERAS[def.minEra || 0];
+    return (def.label || 'That task') + ' opens in the ' + (era ? era.name : 'later') + ' Age';
+  }
   if (reason === 'spot' && def && def.blockedText) return def.blockedText;
   return 'The people cannot start that task';
 }
@@ -183,7 +275,7 @@ export function startTask(state, kind, x, z, events) {
     if (left > 0) missing = true;
   }
   const id = state.nextTaskId++;
-  const rot = kind === 'dig_river' ? Math.atan2(z, x) + Math.PI / 2 : 0;
+  const rot = kind === 'dig_river' || kind === 'build_wall' ? Math.atan2(z, x) + Math.PI / 2 : 0;
   const yieldPerWork = def.yieldPerWork || 0;
   /** @type {TaskRecord} */
   const task = {
@@ -485,6 +577,92 @@ function finishTask(state, task, def, civ, events) {
     const mine = (state.mines || []).find((m) => m.taskId === task.id);
     if (mine) mine.remaining = 0;
     task.result = { mineId: mine ? mine.id : task.id, yielded: task.yielded };
+  } else if (task.kind === 'plant_forest') {
+    const trees = [];
+    const count = def.treeCount || 3;
+    const spread = def.spread || 2.4;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU + task.id * 0.2;
+      trees.push({ x: task.x + Math.cos(a) * spread, z: task.z + Math.sin(a) * spread });
+    }
+    const grove = { id: task.id, taskId: task.id, x: task.x, z: task.z, trees, civId: task.civId };
+    state.plantedForests.push(grove);
+    for (const tree of trees) {
+      state.structures.push({
+        id: state.nextStructureId++,
+        kind: 'tree',
+        layoutIndex: state.structures.length,
+        x: tree.x,
+        z: tree.z,
+        civId: task.civId,
+        integrity: 1,
+        collapsed: false,
+        grown: true,
+      });
+    }
+    if (civ) civ.stock.wood = Math.min(CIV_RULES.stockMax, (civ.stock.wood || 0) + (def.woodYield || 0));
+    task.result = { forestId: grove.id };
+  } else if (task.kind === 'clear_land') {
+    const radius = def.clearRadius || 7;
+    state.clearedLand.push({ id: task.id, taskId: task.id, x: task.x, z: task.z, radius, civId: task.civId });
+    for (const row of state.structures || []) {
+      if (row.kind !== 'tree' || row.collapsed) continue;
+      if (Math.hypot(row.x - task.x, row.z - task.z) <= radius) row.collapsed = true;
+    }
+    if (civ) civ.stock.wood = Math.min(CIV_RULES.stockMax, (civ.stock.wood || 0) + (def.woodYield || 0));
+    task.result = { clearedId: task.id };
+  } else if (task.kind === 'dig_well') {
+    state.wells.push({ id: task.id, taskId: task.id, x: task.x, z: task.z, civId: task.civId });
+    task.result = { wellId: task.id };
+  } else if (task.kind === 'build_farm') {
+    const farm = { id: task.id, taskId: task.id, x: task.x, z: task.z, rot: 0, civId: task.civId };
+    state.farms.push(farm);
+    state.structures.push({
+      id: state.nextStructureId++,
+      kind: 'field',
+      layoutIndex: state.structures.length,
+      x: farm.x,
+      z: farm.z,
+      civId: task.civId,
+      integrity: 1,
+      collapsed: false,
+      grown: true,
+    });
+    task.result = { farmId: farm.id };
+  } else if (task.kind === 'build_dock') {
+    state.docks.push({ id: task.id, taskId: task.id, x: task.x, z: task.z, civId: task.civId });
+    task.result = { dockId: task.id };
+  } else if (task.kind === 'build_road') {
+    const near = nearestRoadPoint(task.x, task.z, state.roads || []);
+    const from = near ? { id: 'join', x: near.x, z: near.z } : { id: task.civId || 'plaza', x: task.x, z: task.z };
+    const road = linkAnchors(from, { id: 'task-' + task.id, x: task.x, z: task.z }, (state.roads || []).length, state.bridges || []);
+    road.id = 'task-road-' + task.id;
+    state.roads.push(road);
+    task.result = { roadId: road.id };
+  } else if (task.kind === 'build_bridge') {
+    const sample = nearestRiverSample(task.x, task.z);
+    const bridge = bridgeAtIndex(sample.index);
+    if (bridge) {
+      bridge.id = 'task-bridge-' + task.id;
+      state.bridges.push(bridge);
+      task.result = { bridgeId: bridge.id };
+    } else {
+      task.result = { bridgeId: null };
+    }
+  } else if (task.kind === 'build_temple') {
+    state.temples.push({ id: task.id, taskId: task.id, x: task.x, z: task.z, civId: task.civId });
+    task.result = { templeId: task.id };
+  } else if (task.kind === 'build_wall') {
+    state.walls.push({
+      id: task.id,
+      taskId: task.id,
+      x: task.x,
+      z: task.z,
+      rot: task.rot,
+      length: def.length || 10,
+      civId: task.civId,
+    });
+    task.result = { wallId: task.id };
   }
   const who = civ ? civ.name : 'The people';
   events.push({ type: 'chronicle', text: who + ' ' + def.doneLine });
@@ -518,6 +696,16 @@ export function stepTasks(state, dt, events) {
   for (const canal of state.canals || []) {
     if (canal.done === false) continue;
     state.food = Math.min(FOOD_CAP, state.food + canalDef.foodPerSecond * dt);
+  }
+  const wellDef = TASK_RULES.tasks.dig_well;
+  for (const well of state.wells || []) {
+    void well;
+    state.food = Math.min(FOOD_CAP, state.food + (wellDef.foodPerSecond || 0) * dt);
+  }
+  const templeDef = TASK_RULES.tasks.build_temple;
+  for (const temple of state.temples || []) {
+    void temple;
+    state.faith = Math.min(100, state.faith + (templeDef.faithPerSecond || 0) * dt);
   }
   const tasks = state.tasks || [];
   if (!tasks.length) return;

@@ -5,6 +5,7 @@ import { createWorld } from './world.js';
 import { createCitizens } from './citizens.js';
 import { createCivView } from './civ-view.js';
 import { createAgeView } from './age-view.js';
+import { createWorksView } from './works-view.js';
 import { createTradeView } from './trade-view.js';
 import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST, TASK_LIST, TASK_RULES } from '../sim/constants.js';
@@ -48,6 +49,7 @@ world.refreshEra(0);
 const citizens = createCitizens({ scene, detail: quality.citizenDetail, art });
 const civView = createCivView({ scene, groundHeight: world.groundHeight });
 const ageView = createAgeView({ scene, groundHeight: world.groundHeight, art, trees: world.trees });
+const worksView = createWorksView({ scene, groundHeight: world.groundHeight, art });
 const tradeView = createTradeView({ scene, art });
 hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
@@ -111,7 +113,7 @@ const categoryOf = {};
 const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff };
 let activeCategory = POWER_CATEGORIES[0] ? POWER_CATEGORIES[0].id : 'miracles';
 const POWER_KEYS = { bless: '1', harvest: '2', meteor: '3', rain: '4' };
-/** View-only god task armed by the Tools buttons; a tap queues one `task` command. */
+/** View-only god task armed by the Tasks buttons; a tap queues one `task` command. */
 let armedTask = null;
 const taskEls = {};
 const taskChips = {};
@@ -128,7 +130,9 @@ function showCategory(id) {
   for (const kind of TASK_LIST) {
     const el = taskEls[kind];
     if (!el) continue;
-    el.classList.toggle('is-hidden', el.dataset.cat !== id);
+    const def = TASK_RULES.tasks[kind];
+    const locked = (Number.isFinite(sim.eraIndex) ? sim.eraIndex : 0) < ((def && def.minEra) || 0);
+    el.classList.toggle('is-hidden', el.dataset.cat !== id || locked);
   }
 }
 function buildPowerbar() {
@@ -176,6 +180,12 @@ function buildPowerbar() {
     button.innerHTML = '<span class="pn">' + def.label + '</span><span class="pf">' + costText + '</span>';
     button.addEventListener('click', () => {
       showCategory(def.category || taskCat);
+      const era = Number.isFinite(sim.eraIndex) ? sim.eraIndex : 0;
+      if (era < (def.minEra || 0)) {
+        const later = ERAS[def.minEra || 0];
+        showToast(def.label + ' opens in the ' + (later ? later.name : 'later') + ' Age');
+        return;
+      }
       if (armedTask === kind) { armedTask = null; showToast(def.label + ' set aside'); return; }
       armedTask = kind;
       if (sim.armedPower) queue({ type: 'arm', power: null });
@@ -729,12 +739,18 @@ function syncGodStick() {
     return;
   }
   let lift = dockBox && dockBox.height > 8 ? Math.ceil(window.innerHeight - dockBox.top + 12) : 18;
+  const life = document.getElementById('life-bar');
+  const lifeBox = life ? life.getBoundingClientRect() : null;
   if (stageBox && stageBox.height > 8) {
     const minLift = Math.ceil(window.innerHeight - stageBox.bottom + 8);
     const maxLift = Math.floor(window.innerHeight - stageBox.top - stickH - 6);
     lift = Math.max(minLift, 8);
     if (maxLift >= minLift) lift = Math.min(lift, maxLift);
     else lift = Math.max(8, Math.min(minLift, maxLift));
+  }
+  if (lifeBox && lifeBox.height > 8) {
+    const clearLife = Math.ceil(window.innerHeight - lifeBox.top + 8);
+    lift = Math.max(lift, clearLife);
   }
   document.documentElement.style.setProperty('--god-stick-bottom', lift + 'px');
 }
@@ -1085,6 +1101,13 @@ function updateHud() {
   for (const kind of TASK_LIST) {
     const el = taskEls[kind];
     if (!el) continue;
+    const def = TASK_RULES.tasks[kind];
+    const locked = (Number.isFinite(sim.eraIndex) ? sim.eraIndex : 0) < ((def && def.minEra) || 0);
+    if (el.__locked !== locked) {
+      el.__locked = locked;
+      el.classList.toggle('locked', locked);
+      el.classList.toggle('is-hidden', el.dataset.cat !== activeCategory || locked);
+    }
     const on = armedTask === kind;
     if (el.__armed !== on) { el.__armed = on; el.classList.toggle('armed', on); }
   }
@@ -1126,7 +1149,9 @@ function presentWorld(frameDt) {
   for (const kind of ['wonder', 'castle', 'cathedral', 'observatory', 'stack', 'crystal', 'lamp', 'arcology', 'star']) {
     for (const row of ageView.landmarks(kind)) landmarkPads.push(row);
   }
-  world.clearFoliageNear(landmarkPads, 26);
+  const cleared = (sim.clearedLand || []).map((patch) => ({ x: patch.x, z: patch.z, r: patch.radius || 7 }));
+  world.clearFoliageNear(landmarkPads.concat(cleared), 26);
+  worksView.present(sim);
   tradeView.present(sim);
   fx.presentMeteors(sim.pendingMeteors.map((m) => ({ x: m.x, z: m.z, u: 1 - m.remaining / METEOR_DELAY })));
   fx.update(frameDt, sim.elapsed, {

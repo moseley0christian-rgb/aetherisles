@@ -516,7 +516,7 @@ try {
   else console.log('speed controls', controls.speeds.map((row) => row.text).join(' '));
   if ((controls.brushes || []).join(',') !== 'S,M,L') fail('brush controls were ' + JSON.stringify(controls.brushes));
   const tabNames = (controls.tabs || []).map((row) => row.text).join(',');
-  if (tabNames !== 'Miracles,Nature,Wrath,Tools') fail('power tabs were ' + tabNames);
+  if (tabNames !== 'Miracles,Nature,Wrath,Tasks') fail('power tabs were ' + tabNames);
   if (controls.lightning !== '16') fail('lightning faith cost label was ' + controls.lightning);
   if (controls.display === 'none') fail('power bar is hidden on the desktop layout');
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
@@ -524,8 +524,12 @@ try {
     const r = el.getBoundingClientRect();
     return { kind: el.dataset.task, hidden: el.classList.contains('is-hidden'), box: r.width > 2 && r.height > 2, label: el.textContent };
   })`);
-  if ((taskButtons || []).length !== 3 || taskButtons.some((row) => row.hidden || !row.box)) fail('Tools tab task buttons were ' + JSON.stringify(taskButtons));
-  else console.log('task buttons', taskButtons.map((row) => row.kind).join(' '));
+  const stoneTasks = ['dig_river', 'build_house', 'mine_mountain', 'plant_forest', 'clear_land', 'dig_well'];
+  const shownTasks = (taskButtons || []).filter((row) => !row.hidden && row.box);
+  const hiddenLater = (taskButtons || []).filter((row) => row.hidden).map((row) => row.kind);
+  if (shownTasks.map((row) => row.kind).join(',') !== stoneTasks.join(',')) fail('Tasks tab buttons were ' + JSON.stringify(taskButtons));
+  else if (!hiddenLater.includes('build_farm') || !hiddenLater.includes('build_wall')) fail('later Tasks stayed visible in Stone — ' + JSON.stringify(hiddenLater));
+  else console.log('task buttons', shownTasks.map((row) => row.kind).join(' '));
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
 
   async function simNow() {
@@ -718,6 +722,28 @@ try {
   })()`);
   if (portraitHud.length) fail('god joystick overlaps ' + portraitHud.join(', '));
   if (!(portrait.boxes.dock && portrait.boxes.dock.height >= 24 && portrait.boxes.dock.width >= 40)) fail('phone dock toggle is not touch-sized');
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  await frames(cdp, 2);
+  const phoneTasks = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pane = document.getElementById('powers').getBoundingClientRect();
+    return {
+      pane: { left: pane.left, right: pane.right, top: pane.top, bottom: pane.bottom, height: pane.height },
+      paneOnScreen: pane.left >= -1 && pane.right <= vw + 1 && pane.top >= -1 && pane.bottom <= vh + 1 && pane.height > 40,
+      buttons: Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+        const r = el.getBoundingClientRect();
+        const onScreen = r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2;
+        const across = r.left >= -1 && r.right <= vw + 1 && r.width > 2 && r.height > 2;
+        return { kind: el.dataset.task, left: r.left, right: r.right, top: r.top, bottom: r.bottom, onScreen, across };
+      }),
+    };
+  })()`);
+  const phoneNeed = ['dig_river', 'build_house', 'mine_mountain', 'plant_forest', 'clear_land', 'dig_well'];
+  if (!phoneTasks.paneOnScreen || !phoneTasks.buttons.length || phoneNeed.some((kind) => !phoneTasks.buttons.some((row) => row.kind === kind && row.onScreen)) || phoneTasks.buttons.some((row) => !row.across)) fail('phone Tasks buttons are cut off — ' + JSON.stringify(phoneTasks));
+  else console.log('phone tasks', phoneTasks.buttons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+  await frames(cdp, 2);
   await saveShot(cdp, 'phone-portrait-390x844.png');
   console.log('phone', '390×844', 'god', Math.round(portrait.powerH.width) + '×' + Math.round(portrait.powerH.height));
   const focusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
@@ -912,6 +938,26 @@ try {
     return ['watch-btn', 'assume-btn', 'next-btn'].filter((id) => hit(stick, box(document.getElementById(id))));
   })()`);
   if (landHud.length) fail('landscape god joystick overlaps ' + landHud.join(', '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  await frames(cdp, 2);
+  const landTasks = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pane = document.getElementById('powers').getBoundingClientRect();
+    return {
+      paneOnScreen: pane.left >= -1 && pane.right <= vw + 1 && pane.top >= -1 && pane.bottom <= vh + 1 && pane.height > 24,
+      buttons: Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+        const r = el.getBoundingClientRect();
+        const onScreen = r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2;
+        const across = r.left >= -1 && r.right <= vw + 1 && r.width > 2 && r.height > 2;
+        return { kind: el.dataset.task, left: r.left, right: r.right, top: r.top, bottom: r.bottom, onScreen, across };
+      }),
+    };
+  })()`);
+  if (!landTasks.paneOnScreen || !landTasks.buttons.length || phoneNeed.some((kind) => !landTasks.buttons.some((row) => row.kind === kind && row.onScreen)) || landTasks.buttons.some((row) => !row.across)) fail('landscape Tasks buttons are cut off — ' + JSON.stringify(landTasks));
+  else console.log('landscape tasks', landTasks.buttons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+  await frames(cdp, 2);
   const landFocusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
   await evaluate(cdp, `(() => {
     const stick = document.querySelector('.ak-stick');

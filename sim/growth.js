@@ -13,12 +13,23 @@ const TAU = Math.PI * 2;
 /**
  * @param {import('./state.js').SimState} state
  */
+function cleared(state, x, z) {
+  for (const patch of state.clearedLand || []) {
+    if (Math.hypot(patch.x - x, patch.z - z) < (patch.radius || 0)) return true;
+  }
+  return false;
+}
+
 function worldOf(state) {
   const layout = createLayout();
+  const planted = [];
+  for (const grove of state.plantedForests || []) {
+    for (const tree of grove.trees || []) planted.push(tree);
+  }
   return {
     buildings: layout.buildings.concat(state.grownBuildings || []),
-    fields: layout.fields,
-    forestSpots: layout.forestSpots,
+    fields: layout.fields.concat(state.farms || []),
+    forestSpots: layout.forestSpots.concat(planted).filter((tree) => !cleared(state, tree.x, tree.z)),
     sites: layout.sites,
     bridges: state.bridges || layout.bridges,
     roads: state.roads || layout.roads,

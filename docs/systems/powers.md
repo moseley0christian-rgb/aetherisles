@@ -19,7 +19,7 @@ Area powers scale their radius by the brush. `S` is `0.62`, `M` is `1`, `L` is `
 | `meteor` | Meteor | Wrath | 7 | 0 | 6.5 | Appends a pending impact at the brush radius and increments `meteorCasts`. |
 | `quake` | Quake | Wrath | 7.5 | 15 | 18 | Pushes main-isle citizens outward by up to 5.2 and subtracts 14 mood. |
 | `blight` | Blight | Wrath | 6.5 | 12 | 14 | Mood `−20` inside the brush. Faith `−8` after the cost (floor 0). |
-| `magnet` | Magnet | Tools | 0.35 | 2 | 11 | Pulls main-isle citizens inside the brush toward the point, at most 4.8 per cast. |
+| `magnet` | Magnet | Nature | 0.35 | 2 | 11 | Pulls main-isle citizens inside the brush toward the point, at most 4.8 per cast. |
 
 Each cast also emits `fx`, `chronicle`, and `toast` events, plus `sound` and `flash` where the prototype played them. Those are view instructions. The page paints while a power is armed: a tap or a drag queues a cast, and the sim still rejects cooldown and Faith. Camera mode (`arm` with `null`, the Camera button) leaves drag as orbit.
 
@@ -61,7 +61,7 @@ New Life spawns at most `spawnCitizens` (2) people while the roster is under `ta
 
 ## God tasks
 
-Owner decision, 31 Dec 2026: the player also tells citizens what to do — dig a river, build a house, mine a mountain. These are task commands, not entries in `data/powers.json`. They use `{type:'task', kind, x, z}` and show in the Tools tab. See [Tasks](tasks.md) for the rules, the state they add, and the `[OWNER DECISION]` placeholders in `data/tasks.json`.
+Owner decision, 31 Dec 2026: the player also tells citizens what to do — dig a river, build a house, mine a mountain. These are task commands, not entries in `data/powers.json`. They use `{type:'task', kind, x, z}` and show in the Tasks tab. See [Tasks](tasks.md) for the rules, the state they add, and the `[OWNER DECISION]` placeholders in `data/tasks.json`.
 
 ## Later
 

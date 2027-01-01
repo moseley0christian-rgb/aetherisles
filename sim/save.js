@@ -9,8 +9,8 @@ import { BRUSH_LIST, POWER_LIST, SPEED_LIST } from './constants.js';
 /** Envelope marker on every save string. */
 export const SAVE_FORMAT = 'aetherisles-save';
 
-/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. Version 3 added god tasks. */
-export const SAVE_VERSION = 3;
+/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. Version 3 added god tasks. Version 4 added the later god-task works. */
+export const SAVE_VERSION = 4;
 
 const FINITE_KEYS = [
   'seed',
@@ -72,6 +72,13 @@ const ARRAY_KEYS = [
   'tasks',
   'canals',
   'mines',
+  'plantedForests',
+  'clearedLand',
+  'wells',
+  'farms',
+  'docks',
+  'temples',
+  'walls',
   'eraMilestones',
   'skyIslesOpen',
   'skyIsleBlend',
