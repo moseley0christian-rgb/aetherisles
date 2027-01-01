@@ -126,14 +126,19 @@ export function stepInstitutions(state, events, dt = 0) {
     }
   }
   for (const row of state.institutions) {
-    const next = holderFor(state, row.civId);
-    if (next && next !== row.holderId) {
-      row.holderId = next;
-      const inst = findInstitution(row.kind);
-      const civ = state.civs.find((c) => c.id === row.civId);
-      const heir = state.citizens.find((c) => c.id === next);
-      if (inst && civ && heir) {
-        events.push({ type: 'chronicle', text: civ.name + ': ' + heir.name + ' takes the seat of the ' + inst.label });
+    const holder = state.citizens.find((c) => c.id === row.holderId && c.civId === row.civId);
+    // Keep a living holder. Succession runs only when that citizen is gone,
+    // so a later office change is not overwritten every step.
+    if (!holder) {
+      const next = holderFor(state, row.civId);
+      if (next && next !== row.holderId) {
+        row.holderId = next;
+        const inst = findInstitution(row.kind);
+        const civ = state.civs.find((c) => c.id === row.civId);
+        const heir = state.citizens.find((c) => c.id === next);
+        if (inst && civ && heir) {
+          events.push({ type: 'chronicle', text: civ.name + ': ' + heir.name + ' takes the seat of the ' + inst.label });
+        }
       }
     }
     const instRow = findInstitution(row.kind);

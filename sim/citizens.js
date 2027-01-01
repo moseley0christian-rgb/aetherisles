@@ -402,7 +402,9 @@ function trySocialize(state, rng, c) {
   c.going = 'Looking for good company';
   c.at = 'Trading news with neighbours';
   c.status = c.at;
-  c.wait = 0;
+  // A finished talk uses the work wait. Leaving wait at 0 re-rolls socialize
+  // on the next step and can talk every frame while a neighbour stays close.
+  c.wait = waitForPhase('work', rngNext(rng));
   return true;
 }
 

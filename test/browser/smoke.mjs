@@ -441,8 +441,10 @@ try {
     // Harvest reads the field records. Frame the nearest field first so the
     // centre-of-canvas tap lands on real farmland, then return to the plaza.
     if (power === 'harvest') {
+      // Release leaves watch mode, where the close camera is not looking at a field.
+      await evaluate(cdp, `window.AuraSlice.actions.godView()`);
       await evaluate(cdp, `window.AuraSlice.actions.aimField()`);
-      await frames(cdp, 70);
+      await frames(cdp, 8);
     }
     await evaluate(cdp, `document.querySelector('.power[data-power="${power}"]').click()`);
     await frames(cdp, 2);

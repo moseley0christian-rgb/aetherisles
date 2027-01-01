@@ -425,6 +425,7 @@ describe('persona behaviour', () => {
     const social = run(highTraits);
     assert.ok(social.afterA.memory.some((row) => row.kind === 'talk' && row.withId === social.afterB.id), 'expected a talk memory');
     assert.equal(social.afterA.routine, social.afterA.role);
+    assert.ok(social.afterA.wait > 0, 'talk must start the work wait');
     assert.ok(social.afterA.mood > social.moodA, 'talk lifts the mood');
     assert.ok(social.afterB.mood > social.moodB, 'talk lifts the partner mood');
     assert.equal(social.events.some((ev) => ev.type === 'chronicle' && /talks with|looks for someone|takes up today's calling/.test(ev.text)), false);
@@ -483,6 +484,18 @@ describe('institutions pass the seat and add a themed bonus', () => {
     for (const row of stepped.state.institutions) {
       if (row.civId === 'reedmark') assert.equal(row.holderId, expected);
     }
+  });
+
+  it('leaves a living holder in the seat', () => {
+    let state = playing(7);
+    state = stepTimes(state, 1).state;
+    const seat = findCivInstitution(state, 'reedmark', INSTITUTIONS[0].id);
+    const other = state.citizens.find((c) => c.civId === 'reedmark' && c.id !== seat.holderId);
+    assert.ok(other);
+    seat.holderId = other.id;
+    const kept = stepTimes(state, 1).state;
+    const nextSeat = findCivInstitution(kept, 'reedmark', INSTITUTIONS[0].id);
+    assert.equal(nextSeat.holderId, other.id);
   });
 
   it('applies each stepped bonus to the real stores and the tribe', () => {

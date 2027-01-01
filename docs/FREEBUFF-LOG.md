@@ -98,3 +98,11 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/{citizens,powers,institutions,actions,resources}.md`: new sections for life, calling yields, institutions, and Harvest.
 - Tests: full suite `node --test test/sim/*.test.js` in the branch worktree: 147 pass, 0 fail. Browser smoke was not run locally (no Chrome); the branch frames a field before the Harvest cast in `test/browser/smoke.mjs`.
 - Next: merge PR #46 (quiet actions) first; both touch `sim/citizens.js` `chooseRoutine`.
+
+## 2026-12-31 — PR [#47](https://github.com/moseley0christian-rgb/aetherisles/pull/47) review fixes
+
+- Harvest smoke returns to god view, aims a field, and snaps the camera, so the centre tap lands on farmland. After release the page is in watch mode, and the close camera was still looking at the citizen.
+- A living institution holder keeps the seat. Succession runs only when that holder is gone.
+- A trait socialize sets the work wait, so a citizen does not talk again on the next step.
+- Tests after the review fixes: 148 pass, 0 fail. Browser smoke passed, including Harvest on a field.
+- Next: keep these rules when later PRs merge.

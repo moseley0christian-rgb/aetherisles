@@ -1060,7 +1060,18 @@ AS.exposeAction('gotoPad', (i = 0) => {
   for (const ev of placed.events || []) applyViewEvent(ev);
   return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
 });
+AS.exposeAction('godView', () => {
+  if (sim.phase !== 'playing' || sim.mode === 'possess') return false;
+  sim.mode = 'god';
+  sim.selectedId = 0;
+  sim.possessedId = 0;
+  return sim.mode;
+});
 AS.exposeAction('aimField', () => {
+  if (sim.phase === 'playing' && sim.mode !== 'possess') {
+    sim.mode = 'god';
+    sim.selectedId = 0;
+  }
   const fields = createLayout().fields;
   let best = null;
   let bd = Infinity;
@@ -1073,6 +1084,12 @@ AS.exposeAction('aimField', () => {
   cam.god.pitch = 1.1;
   cam.god.dist = 80;
   cam.userZoomed = true;
+  // Snap the view. The god camera otherwise lerps, and a centre tap can land
+  // before the field is under the middle of the canvas.
+  tmpFocus.set(best.x, world.groundHeight(best.x, best.z) + 1.6, best.z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
   return { x: best.x, z: best.z };
 });
 AS.exposeAction('centreGod', () => {
@@ -1081,6 +1098,10 @@ AS.exposeAction('centreGod', () => {
   cam.god.pitch = narrow ? 0.84 : 0.62;
   cam.god.dist = narrow ? 230 : 150;
   cam.userZoomed = false;
+  tmpFocus.set(cam.god.focus.x, world.groundHeight(cam.god.focus.x, cam.god.focus.z) + 1.6, cam.god.focus.z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
   return { x: cam.god.focus.x, z: cam.god.focus.z };
 });
 AS.exposeAction('snapCamera', () => { cam.init = false; });
