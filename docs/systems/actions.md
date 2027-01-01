@@ -32,10 +32,12 @@ While the player possesses a citizen, the page sends `{ type: 'act', citizenId, 
 - On desktop, `G` takes `work` and `R` takes `socialize`. The life bar is phone-only, so these keys are the desktop control. Outside possession they show the toast "Assume a life to work" or "Assume a life to socialize".
 - On a phone the action buttons sit in a second row of the life bar at the right, clear of the walking stick. A collapsed dock hides them with the rest of the dock.
 
-The key choice (`G` and `R`) is `[OWNER DECISION]`; the owner can pick other keys.
+The owner kept `G` and `R` on 31 Dec 2026.
 
 ## What is not here yet
 
-- The AI sleep and leisure phases still pick their targets directly in `sim/citizens.js`. Only the work phase goes through `performAction` today.
-- Possession and release already work at every age. Gating the handover to the final age, or adding first-person play, is `[OWNER DECISION]`.
-- The effects for `build`, `trade`, `steal`, `campaign`, and `vote` need their systems (building sites, prices, crime, elections) and owner-set numbers first.
+- The AI sleep and leisure phases still pick their targets directly in `sim/citizens.js`. Only the work phase goes through `performAction` today. The owner approved moving sleep and leisure into the action catalog as quiet actions (31 Dec 2026); the piece is not built yet.
+- Every action is meant to have a real effect (owner decision, 31 Dec 2026). `build`, `trade`, `steal`, `campaign`, and `vote` get their systems and effects one at a time; their numbers are `[OWNER DECISION]` placeholders.
+- Possession works at every age (owner decision, 31 Dec 2026). A possessed citizen waits for the player, and the camera keeps the close follow orbit (owner decisions, 31 Dec 2026).
+- AI work adds no chronicle line (owner decision, 31 Dec 2026).
+- See `docs/decisions/0009-owner-decisions-31-dec-2026.md`.
