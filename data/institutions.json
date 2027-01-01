@@ -1,17 +1,17 @@
 {
-  "_comment": "Civic institutions a tribe founds as the world advances. sim/institutions.js records each founding on state.institutions and announces it in the chronicle. No rule reads institutions for stock, morale, or war yet.",
-  "_ownerDecision": "[OWNER DECISION] The institution names, the age each one founds at, and the holder rule (the earliest living member of the tribe) are placeholders until the owner sets them.",
+  "_comment": "Civic institutions a tribe founds as the world advances. sim/institutions.js records each founding on state.institutions, announces it in the chronicle, passes a seat to the next living member of the tribe when the holder dies, and adds the body's small themed bonus each step. Bonus channels: food, faith, and mood (tribe members) or wood, stone, wealth, and morale (tribe).",
+  "_ownerDecision": "[OWNER DECISION] The institution names, the age each one founds at, the holder rule (earliest living member of the tribe, next living member on death), and every bonus channel and amount are placeholders until the owner sets them.",
   "institutions": [
-    { "id": "elder_circle", "label": "Elder Circle", "foundedEra": 0 },
-    { "id": "village_council", "label": "Village Council", "foundedEra": 1 },
-    { "id": "bronze_guilds", "label": "Bronze Guilds", "foundedEra": 2 },
-    { "id": "royal_mint", "label": "Royal Mint", "foundedEra": 3 },
-    { "id": "lyceum", "label": "Lyceum", "foundedEra": 4 },
-    { "id": "high_court", "label": "High Court", "foundedEra": 5 },
-    { "id": "academy", "label": "Academy", "foundedEra": 6 },
-    { "id": "parliament", "label": "Parliament", "foundedEra": 7 },
-    { "id": "sky_admiralty", "label": "Sky Admiralty", "foundedEra": 8 },
-    { "id": "assembly", "label": "Assembly", "foundedEra": 9 },
-    { "id": "arcology_council", "label": "Arcology Council", "foundedEra": 10 }
+    { "id": "elder_circle", "label": "Elder Circle", "foundedEra": 0, "bonus": { "channel": "mood", "amount": 0.02 } },
+    { "id": "village_council", "label": "Village Council", "foundedEra": 1, "bonus": { "channel": "food", "amount": 0.03 } },
+    { "id": "bronze_guilds", "label": "Bronze Guilds", "foundedEra": 2, "bonus": { "channel": "stone", "amount": 0.03 } },
+    { "id": "royal_mint", "label": "Royal Mint", "foundedEra": 3, "bonus": { "channel": "wealth", "amount": 0.03 } },
+    { "id": "lyceum", "label": "Lyceum", "foundedEra": 4, "bonus": { "channel": "faith", "amount": 0.015 } },
+    { "id": "high_court", "label": "High Court", "foundedEra": 5, "bonus": { "channel": "mood", "amount": 0.02 } },
+    { "id": "academy", "label": "Academy", "foundedEra": 6, "bonus": { "channel": "faith", "amount": 0.015 } },
+    { "id": "parliament", "label": "Parliament", "foundedEra": 7, "bonus": { "channel": "food", "amount": 0.03 } },
+    { "id": "sky_admiralty", "label": "Sky Admiralty", "foundedEra": 8, "bonus": { "channel": "wood", "amount": 0.04 } },
+    { "id": "assembly", "label": "Assembly", "foundedEra": 9, "bonus": { "channel": "mood", "amount": 0.02 } },
+    { "id": "arcology_council", "label": "Arcology Council", "foundedEra": 10, "bonus": { "channel": "food", "amount": 0.04 } }
   ]
 }

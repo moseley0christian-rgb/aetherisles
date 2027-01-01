@@ -1,5 +1,5 @@
 {
-  "_comment": "Citizen action catalog. Every action any citizen can take is listed here and goes through sim/actions.js. Every ready action has a real sim effect today. `page: false` actions are reached through desktop keys and the phone More panel instead of their own basic life-bar button. All rates, costs, and amounts below are [OWNER DECISION] placeholders until the owner sets them.",
+  "_comment": "Citizen action catalog. Every action any citizen can take is listed here and goes through sim/actions.js. Every ready action has a real sim effect today. `quiet` actions are AI routine phases: they add no chronicle line and get no page button or desktop key. `page: false` actions are reached through desktop keys and the phone More panel instead of their own basic life-bar button. All rates, costs, and amounts below are [OWNER DECISION] placeholders until the owner sets them.",
   "actions": [
     {
       "id": "work",
@@ -14,6 +14,22 @@
       "ready": true,
       "effect": "talk",
       "text": "looks for someone nearby to talk with"
+    },
+    {
+      "id": "sleep",
+      "label": "Sleep",
+      "ready": true,
+      "quiet": true,
+      "effect": "sleep",
+      "text": "goes home to rest"
+    },
+    {
+      "id": "leisure",
+      "label": "Leisure",
+      "ready": true,
+      "quiet": true,
+      "effect": "leisure",
+      "text": "takes a little leisure time"
     },
     {
       "id": "build",

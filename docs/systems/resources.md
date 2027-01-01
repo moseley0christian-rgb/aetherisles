@@ -24,7 +24,7 @@ food    = clamp(food + (income − consume)·dt, 0, 120)
 faith   = clamp(faith + (56 − faith)·0.012·dt + (raining ? 0.12·dt : 0), 0, 100)
 ```
 
-Faith eases toward 56. Rain adds a flat `0.12·dt` on top of that ease. Food can fall when consumption beats income. While `food < 16`, age progress from the clock runs at half rate. While `food <= 18`, births do not run (`food > 18` is the birth line). Nobody dies because food is low. Hunger death is `[OWNER DECISION]`.
+Faith eases toward 56. Rain adds a flat `0.12·dt` on top of that ease. Food can fall when consumption beats income. While `food < 16`, age progress from the clock runs at half rate. While `food <= 18`, births do not run (`food > 18` is the birth line). Nobody dies while food is above 0. At food 0 (an empty granary) slow starvation runs: one main-isle citizen dies per `starvation.secondsPerDeath` (placeholder 30 s) that a step begins empty; see [Citizens](citizens.md). Calling yields from `data/callings.json` also add to food and faith on each work action (placeholders).
 
 Instant edits, all clamped to the caps above:
 
@@ -63,7 +63,7 @@ On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (po
 
 ## Ages
 
-Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. They are not systems. Iron’s “coin & larger armies”, Sky Mastery’s “sky galleons”, and Future’s “arcologies” have no matching state. Which subtitle becomes a system, and in which age, is `[OWNER DECISION]`.
+Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. The owner decided on 31 Dec 2026 that all eleven subtitles become real systems, each in the age it describes (`docs/decisions/0009-owner-decisions-31-dec-2026.md`, which lists the planned system per age). Only the parts that already run are live today: the sky opens at Bronze, roads and militia squads exist from the civilization layer, and trade vessels exist. The rest lands in PRs. Their rates, yields, and costs stay `[OWNER DECISION]`.
 
 | Index | Name | Need | Subtitle |
 | ---: | --- | ---: | --- |
@@ -87,10 +87,11 @@ Faith gates a cast when that power’s `faithCost` is above 0. The baseline four
 
 ## Mood
 
-Each AI step eases mood toward 66, then clamps into 15..100. A value sitting at 5 becomes 15 on the next AI step, because the clamp is applied after the small ease:
+Each AI step eases mood toward a need-aware target from `sim/life.js`, then clamps into 15..100. The target is the prototype 66 when all three needs (`food`, `shelter`, `safety`) sit at or above `lowLine` (placeholder 30); each need below the line lowers the target, down to `66 − moodPenalty` (`28`) when all three are empty. Needs drift each step; see [Citizens](citizens.md). A value sitting at 5 becomes 15 on the next AI step, because the clamp is applied after the small ease:
 
 ```
-mood = clamp(mood + (66 − mood)·0.015·dt, 15, 100)
+target = 66 − moodPenalty · average(clamp((lowLine − need) / lowLine, 0, 1))
+mood   = clamp(mood + (target − mood)·0.015·dt, 15, 100)
 ```
 
 A possessed citizen skips AI, so a jump can leave them between 5 and 15 until release. Jumps themselves clamp to 5..100:
@@ -109,7 +110,7 @@ A possessed citizen skips AI, so a jump can leave them between 5 and 15 until re
 | Offer a bloom | +12 |
 | First shrine wake / a shrine already awake | +18 / +4 |
 
-Priests do not generate mood. The Spirit bar is this field. Spirit blooms are the pickups below, not the bar.
+Every calling’s work adds its yield from `data/callings.json`: mood for Herbalists, Healers, and Storytellers; faith for Priests, Mystics, Scribes, Scholars, Skywatchers, Astronomers, Scientists, and Starwrights; food, tribe stock, or tribe morale for the rest. Priests do not generate mood directly. The Spirit bar is this field. Spirit blooms are the pickups below, not the bar.
 
 ## Spirit blooms
 

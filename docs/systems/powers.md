@@ -2,16 +2,16 @@
 
 Twelve powers. The baseline four are Bless, Harvest, Meteor, and Rain. Their cooldowns and zero Faith cost are the prototype observations. Eight more were approved for issue `#19`. Tables are `POWER_LIST`, `BASELINE_POWER_LIST`, `POWER_CATEGORIES`, and `POWERS` in `sim/constants.js`, loaded from `data/powers.json`. Resolution is `sim/powers.js`. The player arms with `{type:'arm', power}` and casts with `{type:'cast', power, x, z}`. Arming stores `armedPower` and emits the hint. The page copies `armedPower` into the cast’s `power` field. The sim applies that field. A cast command is legal while nothing is armed.
 
-A cast checks, in order: `phase` is `'playing'`, the point is inside the isle edge (`radiusAt(atan2(z, x)) − 1.2`), that power’s cooldown is at most `0.02`, and `state.faith` covers `faithCost`. New Life also refuses when both the birth cap and the bloom cap are full. A point past the edge toasts “beyond the isle’s edge”. A cooling power toasts that it is gathering strength. Too little Faith toasts “Not enough Faith”. A full isle toasts that it cannot hold more life. Any of those returns the same state object. A successful cast sets the cooldown to the full `cd` immediately, deducts `faithCost` when it is above 0, then applies the effect. Meteor’s damage still waits out the delay. The baseline four have `faithCost: 0`, so the Faith check does not gate them.
+A cast checks, in order: `phase` is `'playing'`, the point is inside the isle edge (`radiusAt(atan2(z, x)) − 1.2`), that power’s cooldown is at most `0.02`, and `state.faith` covers `faithCost`. Harvest also refuses when no standing field record is inside its brush radius. New Life also refuses when both the birth cap and the bloom cap are full. A point past the edge toasts “beyond the isle’s edge”. A cooling power toasts that it is gathering strength. Too little Faith toasts “Not enough Faith”. A full isle toasts that it cannot hold more life. Harvest with no field in reach toasts “No fields are in reach — tap a field to call a Harvest”. Any of those returns the same state object with no cooldown and no store change. A successful cast sets the cooldown to the full `cd` immediately, deducts `faithCost` when it is above 0, then applies the effect. Meteor’s damage still waits out the delay. The baseline four have `faithCost: 0`, so the Faith check does not gate them.
 
-Area powers scale their radius by the brush. `S` is `0.62`, `M` is `1`, `L` is `1.48`, then the result clamps to `1.25..36`. `M` leaves Bless at 14 and Meteor at 6.5. Harvest, Rain, and Shift Sky are not area powers; the brush does not change them. `{type:'setBrush', size}` stores `S`, `M`, or `L` on the state. Anything else is `bad-brush`.
+Area powers scale their radius by the brush. `S` is `0.62`, `M` is `1`, `L` is `1.48`, then the result clamps to `1.25..36`. `M` leaves Bless at 14, Meteor at 6.5, and Harvest’s field reach at 9. Rain and Shift Sky are not area powers; the brush does not change them. `{type:'setBrush', size}` stores `S`, `M`, or `L` on the state. Anything else is `bad-brush`.
 
 | Power | Label | Category | Cooldown (s) | Faith | Base radius | What the cast writes |
 | --- | --- | --- | ---: | ---: | ---: | --- |
 | `bless` | Bless | Miracles | 4.2 | 0 | 14 | Mood `+24` on each main-isle citizen inside the brush radius. Faith `+8` (cap 100). Progress `+0.26`. |
 | `inspire` | Inspire | Miracles | 6.5 | 12 | 16 | Mood `+28` inside the brush. Progress `+0.64`. Citizen `age` does not change. |
 | `calm` | Calm | Miracles | 6 | 10 | 22 | Mood `+18` inside the brush. Faith `+6` after the cost (cap 100). |
-| `harvest` | Harvest | Nature | 5.5 | 0 | — | Food `+38` (cap 120). Faith `+2` (cap 100). Progress `+0.10`. |
+| `harvest` | Harvest | Nature | 5.5 | 0 | 9 (field reach) | Reads the field records in reach: Food `+12` per standing field, at most 6 fields (cap 120). Faith `+2` (cap 100). Progress `+0.10`. No field in reach is a cast failure. |
 | `rain` | Rain | Nature | 9 | 0 | — | `rainTime = max(rainTime, 15)`. Faith `+3` (cap 100). Progress `+0.12`. |
 | `new_life` | New Life | Nature | 8 | 20 | 6 | Up to 2 citizens and 2 spirit blooms, under the birth cap and bloom cap 28. |
 | `shift_sky` | Shift Sky | Nature | 11 | 8 | — | `tod` advances by `0.5`. A wrap adds 1 day. |
@@ -31,7 +31,9 @@ The clock ticks every power’s cooldown down only while playing, and it ticks t
 
 ## Harvest
 
-Harvest adds a fixed 38 food at whatever point was tapped, provided the point is inside the isle edge. It does not read field meshes, farmer positions, or the 14 field records. The hint text says “tap the fields”. The rule does not. Wiring harvest to the fields would be a new rule and is `[OWNER DECISION]`.
+Harvest reads the field records. It counts the standing `field` records on `state.structures` (`kind === 'field'`, `collapsed` false) within the brush radius of the tap: base `9` at brush `M`, scaled by `S`, `M`, or `L`. Food rises by `yieldPerField` (`12`) per field counted, up to `maxFields` (`6`), capped at 120. Faith rises by `faithGain` (`2`) and progress by `progress` (`0.10`); both are the prototype harvest numbers moved into `data/powers.json`. The chronicle names the fields gathered and the toast names the food gained.
+
+A cast with no field record in reach fails before any state change: no cooldown, no food, no progress, no `fx`, and the toast names the empty reach. The field records exist from boot; the field meshes show from age index 1 (Neolithic). `yieldPerField`, `maxFields`, and the field reach are `[OWNER DECISION]` placeholders in `data/powers.json`. Owner decision, 31 Dec 2026 (`docs/decisions/0009-owner-decisions-31-dec-2026.md`).
 
 ## Meteor
 
@@ -55,8 +57,8 @@ Inspire adds age progress, the same `progress` the clock fills, not citizen `age
 
 ## New Life
 
-New Life spawns at most `spawnCitizens` (2) people while the roster is under `targetPopulation(era)` and `CITIZEN_CAP`, using `makeCitizen` and the citizen generator. Each new person emits a `birth` event. It also appends at most `spawnBlooms` (2) blooms while `blooms.length` is under `bloomCap` (28). Bloom positions are a seeded scatter inside the brush, clamped to the isle, with `y` from `groundHeight`. If neither citizens nor blooms can be added, the cast is rejected and Faith is not spent. Stone starts on the birth cap, so a Stone cast can still plant blooms.
+New Life spawns at most `spawnCitizens` (2) people while the roster is under `targetPopulation(era)` and `CITIZEN_CAP`, using `makeCitizen` and the citizen generator. Each new person starts at age 0 and emits a `birth` event. It also appends at most `spawnBlooms` (2) blooms while `blooms.length` is under `bloomCap` (28). Bloom positions are a seeded scatter inside the brush, clamped to the isle, with `y` from `groundHeight`. If neither citizens nor blooms can be added, the cast is rejected and Faith is not spent. Stone starts on the birth cap, so a Stone cast can still plant blooms.
 
 ## Later
 
-Speed is not a power. The host runs more fixed `1/60` steps. See [Simulation](simulation.md). Further powers beyond this list, and any retune of the numbers in the table, are `[OWNER DECISION]`.
+Speed is not a power. The host runs more fixed `1/60` steps. See [Simulation](simulation.md). The owner asked for task powers (31 Dec 2026): the player tells citizens what to do (dig a river, build a house, mine a mountain). Citizens start a real task, collect the real materials it needs, and the player sees progress while they work. Each task is one command and one state change. Rates, costs, and yields are `[OWNER DECISION]` placeholders. Any retune of the numbers in the table is also `[OWNER DECISION]`. See `docs/decisions/0009-owner-decisions-31-dec-2026.md`.

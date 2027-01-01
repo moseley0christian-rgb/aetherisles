@@ -97,11 +97,29 @@ function lifeRoom(state) {
 }
 
 /**
+ * Field records in reach of a Harvest cast. Only standing fields count.
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ * @returns {Record<string, any>[]}
+ */
+export function harvestFields(state, x, z, radius) {
+  /** @type {Record<string, any>[]} */
+  const out = [];
+  for (const s of state.structures || []) {
+    if (s.kind !== 'field' || s.collapsed) continue;
+    if (Math.hypot(s.x - x, s.z - z) <= radius) out.push(s);
+  }
+  return out;
+}
+
+/**
  * @param {import('./state.js').SimState} state
  * @param {string} power
  * @param {number} x
  * @param {number} z
- * @returns {'inactive'|'edge'|'cooldown'|'faith'|'full'|null}
+ * @returns {'inactive'|'edge'|'cooldown'|'faith'|'full'|'no-fields'|null}
  */
 export function castFailure(state, power, x, z) {
   if (state.phase !== 'playing' || !POWERS[power]) return 'inactive';
@@ -110,6 +128,7 @@ export function castFailure(state, power, x, z) {
   if ((state.cooldowns[power] || 0) > 0.02) return 'cooldown';
   const cost = POWERS[power].faithCost || 0;
   if (cost > 0 && state.faith + 1e-6 < cost) return 'faith';
+  if (power === 'harvest' && harvestFields(state, x, z, powerRadius('harvest', state.brush)).length === 0) return 'no-fields';
   if (power === 'new_life' && !lifeRoom(state)) return 'full';
   return null;
 }
@@ -251,14 +270,20 @@ export function applyCast(state, power, x, z, events) {
     const mended = repairArea(state, x, z, radius, CIV_RULES.intervention.blessRepair);
     if (cured || mended) events.push({ type: 'chronicle', text: 'The blessing steadies wounded ground' + (cured ? ' and lifts the blight' : '') });
   } else if (power === 'harvest') {
-    state.food = clamp(state.food + 38, 0, 120);
-    state.faith = clamp(state.faith + 2, 0, 100);
-    gainProgress(state, 0.10, events);
+    // Harvest reads the field records in reach. No field in reach is a cast
+    // failure, so this branch always finds at least one.
+    const found = harvestFields(state, x, z, radius);
+    const capFields = Math.max(1, Number(def.maxFields) || found.length);
+    const used = found.slice(0, capFields);
+    const food = clamp((Number(def.yieldPerField) || 0) * used.length, 0, 120);
+    state.food = clamp(state.food + food, 0, 120);
+    state.faith = clamp(state.faith + (Number(def.faithGain) || 0), 0, 100);
+    gainProgress(state, Number(def.progress) || 0, events);
     events.push({ type: 'fx', kind: 'harvest', x, z });
     events.push({ type: 'sound', name: 'gather' });
     events.push({ type: 'flash', kind: 'harvest' });
-    events.push({ type: 'chronicle', text: 'Bountiful harvest — the granaries overflow' });
-    events.push({ type: 'toast', text: 'Harvest — food store rises' });
+    events.push({ type: 'chronicle', text: 'Bountiful harvest — ' + used.length + ' fields gathered, the granaries fill' });
+    events.push({ type: 'toast', text: 'Harvest — +' + Math.round(food) + ' food from ' + used.length + (used.length === 1 ? ' field' : ' fields') });
   } else if (power === 'meteor') {
     state.meteorCasts++;
     state.pendingMeteors.push({ x, z, remaining: METEOR_DELAY, radius: radius || METEOR_RADIUS });
@@ -320,7 +345,7 @@ export function applyCast(state, power, x, z, events) {
     const wantPeople = def.spawnCitizens || 0;
     const mainCount = () => state.citizens.filter((c) => c.skyIsle < 0).length;
     while (born < wantPeople && mainCount() < cap && mainCount() < CITIZEN_CAP) {
-      const c = makeCitizen(state, rng, { near: { x, z }, spread: Math.max(2.4, radius * 0.7) });
+      const c = makeCitizen(state, rng, { near: { x, z }, spread: Math.max(2.4, radius * 0.7), age: 0 });
       c.role = pickRole(state.citizens.length, state.eraIndex);
       c.status = 'Called into the world';
       c.routine = '';

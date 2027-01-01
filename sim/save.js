@@ -27,6 +27,7 @@ const FINITE_KEYS = [
   'meteorCasts',
   'meteorImpacts',
   'rainTime',
+  'starveTimer',
   'skyBlend',
   'skyShrineCount',
   'spawnTimer',

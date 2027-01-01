@@ -9,6 +9,7 @@ import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
 import { CITIZEN_ACTIONS } from '../sim/actions.js';
+import { createLayout } from '../sim/layout.js';
 import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
 import { METEOR_DELAY, gainProgress, powerRadius } from '../sim/powers.js';
 import { skyPosesFromBlends } from '../sim/sky.js';
@@ -48,8 +49,8 @@ const civView = createCivView({ scene, groundHeight: world.groundHeight });
 const tradeView = createTradeView({ scene, art });
 hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
-/** Ready actions from `data/actions.json`, and desktop keys for them (the life bar is phone-only). */
-const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready);
+/** Ready player actions from `data/actions.json` (quiet routine actions are AI-only), and desktop keys for them (the life bar is phone-only). */
+const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready && !action.quiet);
 /** Basic possession buttons in the phone life bar. */
 const PAGE_ACTIONS = READY_ACTIONS.filter((action) => action.page !== false);
 /** Extra ready actions behind the phone life bar's More panel; desktop uses their keys. */
@@ -814,7 +815,7 @@ function updateHud() {
   if (c) {
     const mine = sim.mode === 'possess' && sim.possessedId === c.id;
     if (ui.card.__poss !== mine) { ui.card.__poss = mine; ui.card.classList.toggle('possessed', mine); }
-    setText(ui.cardName, c.name); setText(ui.cardRole, c.role + ' · Age ' + c.age);
+    setText(ui.cardName, c.name); setText(ui.cardRole, c.role + ' · Age ' + Math.floor(c.age));
     let statusText;
     if (mine) {
       if (c.skyIsle >= 0) {
@@ -1101,6 +1102,50 @@ AS.exposeAction('gotoPad', (i = 0) => {
   sim = placed.state;
   for (const ev of placed.events || []) applyViewEvent(ev);
   return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
+});
+AS.exposeAction('godView', () => {
+  if (sim.phase !== 'playing' || sim.mode === 'possess') return false;
+  sim.mode = 'god';
+  sim.selectedId = 0;
+  sim.possessedId = 0;
+  return sim.mode;
+});
+AS.exposeAction('aimField', () => {
+  if (sim.phase === 'playing' && sim.mode !== 'possess') {
+    sim.mode = 'god';
+    sim.selectedId = 0;
+  }
+  const fields = createLayout().fields;
+  let best = null;
+  let bd = Infinity;
+  for (const f of fields) {
+    const d = Math.hypot(f.x - cam.god.focus.x, f.z - cam.god.focus.z);
+    if (d < bd) { bd = d; best = f; }
+  }
+  if (!best) return false;
+  cam.god.focus.set(best.x, 2, best.z);
+  cam.god.pitch = 1.1;
+  cam.god.dist = 80;
+  cam.userZoomed = true;
+  // Snap the view. The god camera otherwise lerps, and a centre tap can land
+  // before the field is under the middle of the canvas.
+  tmpFocus.set(best.x, world.groundHeight(best.x, best.z) + 1.6, best.z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
+  return { x: best.x, z: best.z };
+});
+AS.exposeAction('centreGod', () => {
+  const narrow = lastLayout.narrow;
+  cam.god.focus.set(narrow ? 0 : 4, 2, narrow ? 6 : 4);
+  cam.god.pitch = narrow ? 0.84 : 0.62;
+  cam.god.dist = narrow ? 230 : 150;
+  cam.userZoomed = false;
+  tmpFocus.set(cam.god.focus.x, world.groundHeight(cam.god.focus.x, cam.god.focus.z) + 1.6, cam.god.focus.z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
+  return { x: cam.god.focus.x, z: cam.god.focus.z };
 });
 AS.exposeAction('snapCamera', () => { cam.init = false; });
 

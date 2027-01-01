@@ -7,8 +7,9 @@
  * as an `[OWNER DECISION]` placeholder.
  */
 import actionsTable from '../data/actions.json' with { type: 'json' };
+import { applyCallingYield } from './callings.js';
 import { CIV_RULES, civById, relationBetween } from './civs.js';
-import { sendToWork, talk } from './citizens.js';
+import { sendToLeisure, sendToSleep, sendToWork, talk } from './citizens.js';
 import { tryGrow } from './growth.js';
 import { findInstitution } from './institutions.js';
 import { clamp } from './math.js';
@@ -19,7 +20,7 @@ import { rngNext } from './rng.js';
 export const CITIZEN_ACTIONS = actionsTable.actions;
 
 /** Effect names `performAction` knows how to run. */
-const EFFECTS = new Set(['work', 'talk', 'build', 'trade', 'steal', 'campaign', 'vote']);
+const EFFECTS = new Set(['work', 'talk', 'sleep', 'leisure', 'build', 'trade', 'steal', 'campaign', 'vote']);
 
 /** Stock keys a tribe can hold. */
 const STOCK_KEYS = new Set(['food', 'wood', 'stone', 'wealth']);
@@ -321,6 +322,9 @@ export function performAction(state, citizen, id, rng, events) {
   const action = /** @type {Record<string, any>} */ (check.action);
   if (action.effect === 'work') {
     sendToWork(state, rng, citizen);
+    // The calling's work changes food, faith, or the calling's resource.
+    // AI picks pass an empty event list, so this stays quiet.
+    applyCallingYield(state, citizen);
     events.push({ type: 'chronicle', text: citizen.name + ' ' + action.text + ' — ' + citizen.role });
     return { ok: true, applied: true, reason: null, action };
   }
@@ -331,6 +335,14 @@ export function performAction(state, citizen, id, rng, events) {
       return { ok: true, applied: false, reason: 'no-one-nearby', action };
     }
     events.push({ type: 'chronicle', text: citizen.name + ' talks with ' + other.name });
+    return { ok: true, applied: true, reason: null, action };
+  }
+  if (action.effect === 'sleep') {
+    sendToSleep(state, rng, citizen);
+    return { ok: true, applied: true, reason: null, action };
+  }
+  if (action.effect === 'leisure') {
+    sendToLeisure(state, rng, citizen);
     return { ok: true, applied: true, reason: null, action };
   }
   if (action.effect === 'build') return doBuild(state, citizen, action, rng, events);

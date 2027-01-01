@@ -7,6 +7,7 @@ import { stepCivs } from './civs.js';
 import { stepDisasters } from './disasters.js';
 import { stepSettlement } from './growth.js';
 import { stepInstitutions } from './institutions.js';
+import { stepLife } from './life.js';
 import { followSkyResidents, stepSkyBlends, stepTrade, syncSkyUnlocks } from './trade.js';
 import { stepMeteors, stepRain } from './powers.js';
 import { recordHistory } from './history.js';
@@ -44,6 +45,9 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
     next = applied.state;
     events.push(...applied.events);
   }
+  // The granary the step begins with: an empty granary left by the last step
+  // (for example after a meteor) counts for starvation before clock income.
+  const granaryAtStart = next.food;
   const mainPop = next.citizens.filter((c) => c.skyIsle < 0).length;
   const clock = stepClock(next, dt, { population: mainPop, raining: next.rainTime > 0 });
   next = clock.state;
@@ -59,10 +63,11 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   }
   stepBlooms(next, dt, events);
   stepCitizens(next, dt, events);
+  stepLife(next, dt, events, granaryAtStart);
   stepRain(next, dt);
   stepMeteors(next, dt, events);
   stepCivs(next, dt, events);
-  stepInstitutions(next, events);
+  stepInstitutions(next, events, dt);
   stepDisasters(next, dt, events);
   stepSettlement(next, dt, events);
   stepTrade(next, dt, events);
