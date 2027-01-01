@@ -695,21 +695,136 @@ try {
   await setViewport(cdp, 390, 844);
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);
+  await evaluate(cdp, `window.AuraSlice.actions.godView()`);
+  await frames(cdp, 4);
   const portrait = await layoutBoxes(cdp);
-  if (portrait.play === 'possess') fail('phone release did not leave possession — ' + portrait.play);
+  if (portrait.play !== 'god') fail('phone god view was ' + portrait.play);
   if (!portrait.collapsed || portrait.expanded !== 'false') fail('chronicle is not collapsed at 390×844');
   if (portrait.legacy !== 0) fail('legacy touch power buttons are still on screen');
-  if (portrait.boxes.stick) fail('walking stick is visible in god view');
+  if (!portrait.boxes.stick) fail('god view joystick is hidden on the phone');
+  if (!(portrait.boxes.stick.width >= 88 && portrait.boxes.stick.height >= 88)) fail('god joystick is not touch-sized');
   if (!portrait.boxes.life || portrait.assume !== 'Assume') fail('god view citizen pill was ' + portrait.assume);
   if (portrait.acts.some((a) => a.box)) fail('god view shows action buttons');
   if (!portrait.boxes.power) fail('power bar is hidden in phone god view');
   if (!(portrait.powerH && portrait.powerH.width >= 40 && portrait.powerH.height >= 40)) fail('power button is not touch-sized on a phone');
-  const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock'];
+  const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock', 'stick'];
   assertInside(portrait, 'portrait 390×844', godKeys);
   assertNoOverlap(portrait, 'portrait 390×844');
+  const portraitHud = await evaluate(cdp, `(() => {
+    function box(el) { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }
+    function hit(a, b) { return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom); }
+    const stick = box(document.querySelector('.ak-stick'));
+    return ['watch-btn', 'assume-btn', 'next-btn'].filter((id) => hit(stick, box(document.getElementById(id))));
+  })()`);
+  if (portraitHud.length) fail('god joystick overlaps ' + portraitHud.join(', '));
   if (!(portrait.boxes.dock && portrait.boxes.dock.height >= 24 && portrait.boxes.dock.width >= 40)) fail('phone dock toggle is not touch-sized');
   await saveShot(cdp, 'phone-portrait-390x844.png');
   console.log('phone', '390×844', 'god', Math.round(portrait.powerH.width) + '×' + Math.round(portrait.powerH.height));
+  const focusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    stick.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: cx, clientY: cy }));
+    stick.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: cx + 28, clientY: cy - 34 }));
+  })()`);
+  await frames(cdp, 24);
+  const focusAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    stick.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  })()`);
+  const pan = Math.hypot(focusAfter.x - focusBefore.x, focusAfter.z - focusBefore.z);
+  if (!(pan > 1.2)) fail('god joystick did not pan the camera — ' + pan.toFixed(2));
+  else console.log('joystick', 'portrait pan', pan.toFixed(2));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+  await evaluate(cdp, `document.querySelector('.power[data-power="bless"]').click()`);
+  await frames(cdp, 3);
+  const armedStick = await layoutBoxes(cdp);
+  if (armedStick.boxes.stick) fail('armed god power still shows the joystick');
+  await evaluate(cdp, `document.getElementById('hand-btn').click()`);
+  await frames(cdp, 3);
+  const disarmed = await layoutBoxes(cdp);
+  if (!disarmed.boxes.stick) fail('disarming the power did not restore the god joystick');
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  await evaluate(cdp, `document.querySelector('.task-arm[data-task="dig_river"]').click()`);
+  await frames(cdp, 3);
+  const armedTaskStick = await layoutBoxes(cdp);
+  if (armedTaskStick.boxes.stick) fail('armed god task still shows the joystick');
+  await evaluate(cdp, `document.getElementById('hand-btn').click()`);
+  await frames(cdp, 3);
+  const taskDisarmed = await layoutBoxes(cdp);
+  if (!taskDisarmed.boxes.stick) fail('disarming the task did not restore the god joystick');
+  await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+  await frames(cdp, 3);
+  const future = await evaluate(cdp, `(() => {
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.addProgress;
+    if (typeof fn !== 'function') return 'missing';
+    fn(80);
+    return 'ok';
+  })()`);
+  if (future !== 'ok') fail('Future addProgress hook was ' + future);
+  await until(cdp, (p) => /Sky Open · 4\/4/.test(p.sky), 'the far sky isles did not open', 12000);
+  for (let i = 0; i < 24; i++) {
+    const era = await evaluate(cdp, `window.AuraSlice.values.eraName()`);
+    if (era === 'Future') break;
+    await evaluate(cdp, `window.AuraSlice.actions.addProgress(40)`);
+    await frames(cdp, 2);
+  }
+  const eraNow = await evaluate(cdp, `window.AuraSlice.values.eraName()`);
+  if (eraNow !== 'Future') fail('Future did not arrive for the landmark check — ' + eraNow);
+  await frames(cdp, 8);
+  const marks = await evaluate(cdp, `(() => {
+    const kinds = ['wonder', 'castle', 'cathedral', 'observatory', 'stack', 'crystal', 'lamp', 'arcology', 'star'];
+    return kinds.map((kind) => {
+      const hit = window.AuraSlice.actions.lookLandmark(kind);
+      return hit && hit.key ? hit.key : '';
+    });
+  })()`);
+  if (marks.some((key) => !key)) fail('age landmarks missing — ' + JSON.stringify(marks));
+  else console.log('landmarks', marks.join(', '));
+  await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+  await frames(cdp, 3);
+  const skyIsle = { x: -220, z: 334, r: 27 };
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    stick.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: cx, clientY: cy }));
+  })()`);
+  let skyAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  for (let step = 0; step < 48; step++) {
+    const dx = skyIsle.x - skyAfter.x, dz = skyIsle.z - skyAfter.z;
+    if (Math.hypot(dx, dz) < skyIsle.r + 36) break;
+    const yaw = skyAfter.yaw;
+    const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
+    let mx = dx * rxD + dz * rzD;
+    let my = dx * fxD + dz * fzD;
+    const len = Math.hypot(mx, my) || 1;
+    mx /= len; my /= len;
+    await evaluate(cdp, `(() => {
+      const stick = document.querySelector('.ak-stick');
+      const r = stick.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const reach = r.width * 0.36;
+      stick.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: cx + (${mx}) * reach, clientY: cy - (${my}) * reach }));
+    })()`);
+    await frames(cdp, 10);
+    skyAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  }
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    stick.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  })()`);
+  const skyGap = Math.hypot(skyAfter.x - skyIsle.x, skyAfter.z - skyIsle.z);
+  const skyRadius = Math.hypot(skyAfter.x, skyAfter.z);
+  if (!(skyRadius > 220 && skyGap < skyIsle.r + 48)) {
+    fail('god joystick did not reach the far sky isle — r=' + skyRadius.toFixed(1) + ' gap=' + skyGap.toFixed(1));
+  } else console.log('joystick', 'sky isle', skyRadius.toFixed(1), 'gap', skyGap.toFixed(1));
+  await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+  await frames(cdp, 3);
 
   await evaluate(cdp, `document.querySelector('#speedbar [data-speed="0"]').click()`);
   await frames(cdp, 2);
@@ -779,14 +894,42 @@ try {
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);
   await setViewport(cdp, 844, 390);
+  await evaluate(cdp, `window.AuraSlice.actions.godView()`);
+  await frames(cdp, 4);
   const land = await layoutBoxes(cdp);
-  if (land.play === 'possess') fail('landscape did not return to god view');
+  if (land.play !== 'god') fail('landscape did not return to god view — ' + land.play);
   if (!land.collapsed) fail('landscape chronicle is not collapsed');
-  if (land.boxes.stick) fail('landscape god view shows the walking stick');
+  if (!land.boxes.stick) fail('landscape god view hides the joystick');
+  if (!(land.boxes.stick.width >= 64 && land.boxes.stick.height >= 64)) fail('landscape god joystick is not touch-sized');
   if (!land.boxes.power || !land.boxes.life) fail('landscape god view lost the power bar or citizen pill');
-  const landKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock'];
+  const landKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock', 'stick'];
   assertInside(land, 'landscape 844×390', landKeys);
   assertNoOverlap(land, 'landscape 844×390');
+  const landHud = await evaluate(cdp, `(() => {
+    function box(el) { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }
+    function hit(a, b) { return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom); }
+    const stick = box(document.querySelector('.ak-stick'));
+    return ['watch-btn', 'assume-btn', 'next-btn'].filter((id) => hit(stick, box(document.getElementById(id))));
+  })()`);
+  if (landHud.length) fail('landscape god joystick overlaps ' + landHud.join(', '));
+  const landFocusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    stick.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: cx, clientY: cy }));
+    stick.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: cx + 22, clientY: cy - 26 }));
+  })()`);
+  await frames(cdp, 24);
+  const landFocusAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    stick.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  })()`);
+  const landPan = Math.hypot(landFocusAfter.x - landFocusBefore.x, landFocusAfter.z - landFocusBefore.z);
+  if (!(landPan > 1.2)) fail('landscape god joystick did not pan the camera — ' + landPan.toFixed(2));
+  else console.log('joystick', 'landscape pan', landPan.toFixed(2));
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);
   const landHeld = await layoutBoxes(cdp);

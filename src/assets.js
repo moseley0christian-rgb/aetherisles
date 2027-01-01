@@ -26,6 +26,7 @@ const MODELS = [
   'house_thatch', 'house_cottage', 'house_hall', 'house_brick', 'house_aether',
   'bridge_wood', 'bridge_stone', 'harbor', 'skyport', 'boat', 'airship', 'roots', 'citizen',
   'prop_stall', 'prop_cart', 'prop_barrel', 'prop_crate', 'prop_bench', 'prop_lantern', 'prop_fence',
+  'wonder', 'castle', 'cathedral', 'observatory', 'smokestack', 'lift_crystal', 'lamp', 'arcology', 'living_star',
 ];
 
 function setProgress(ratio, label) {

@@ -191,3 +191,12 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 
 - PR #45 was squash-merged to `main` at `0a50162`. That commit was merged into `sim/god-tasks` with a merge commit. The conflicts were docs only: `docs/FREEBUFF-LOG.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`, and the system pages. The branch already held the implemented rules, so those pages keep the branch text. Status lines now say PR #45 is merged and that PR #51 contains #46–#50.
 - No rule, number, or page file changed in this merge.
+
+## 2027-01-01 — Age landmarks and the far-isle discs
+
+- Built landmarks for the age systems that had no mesh: Great Wonder, castle, cathedral, observatory, smokestack, lift crystal, lamp, arcology, and living star. Most pieces come from Kenney Castle Kit and Fantasy Town Kit (CC0). The living star, arcology, and modeled accents are original. `src/age-view.js` places them from the era and the wonder records, and steps a landmark aside when a house, tree, or the river already occupies the spot. No balance number changed.
+- The lower-world blobs and the high clouds sat in the same ring as the far sky isles, so they read as flat grey and teal discs around those isles. Both rings now stay under and around the main island. The lower world also hides once the camera leaves the main isle, because those blobs still read as discs from a far sky-isle view. Sky-isle mist planes are smaller.
+- `docs/FIXES.md` is not in this repository.
+- Phone god view now shows the same on-screen stick used for walking. It pans the god camera, scales with zoom and stick push, and stays clear of the dock. The stick hides while a power or task is armed, and possession keeps the walking stick. Once the sky opens, the pan clamp follows the isles that are open, so the stick can reach a far sky isle. Single-finger drag orbits a little farther per pixel. Two fingers pinch, twist, and pan.
+- Trees and tall jungle plants that stood on a landmark pad are hidden in the view, so an observatory, stack, or lift crystal is not buried in foliage. Landmarks sit on the outer side of each tribe home, clear of the house cluster. Landmark close-ups pull the god camera back and look down, so a house roof does not fill the phone frame. No rule number changed.
+- PR #51 merged to `main` at `20e6c9b`. PR #49's sky, shrine, camera, and Save work is already on `main`; the leftover `world/sky-and-page` commit only drops a blank line that `main` already lacks.

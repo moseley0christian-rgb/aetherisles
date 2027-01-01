@@ -56,6 +56,6 @@ All active entries add together. For example, at Iron a tribe gets the Neolithic
 
 ## What this does not do
 
-- The view still recolors houses and scales them by age as before (`src/world.js`). This layer adds no mesh, asset, or HUD panel.
+- The view still recolors houses and scales them by age (`src/world.js`). From Classical on, `src/age-view.js` also draws the landmark for each unlocked age system: a Great Wonder at each main-island tribe, then a castle and cathedral, an observatory, a smokestack, a lift crystal, plaza lamps, and a Future arcology with living stars. Those meshes are view only. They add no HUD panel and they do not change a rule.
 - It draws no RNG. Same seed, commands, and steps give the same state, and `state.tech` round-trips through JSON.
 - It does not change `sim/clock.js`, `data/ages.json`, `DAY_LENGTH`, the food and faith caps, or the prototype food and faith formulas.

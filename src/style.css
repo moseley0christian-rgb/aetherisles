@@ -316,4 +316,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
   .hand-btn { padding: 0 10px; }
   .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 168px); }
   body[data-play="possess"] .card { max-height: calc(100% - 64px); }
+  /* Landscape god view keeps a left column for the pan stick, clear of Watch / Assume / Next. */
+  body[data-play="god"] .life-bar,
+  body[data-play="god"] .powerbar,
+  body[data-play="god"] .dock { margin-left: 88px; width: calc(100% - 88px); }
 }

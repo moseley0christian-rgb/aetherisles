@@ -12,9 +12,10 @@ Press **Awaken the World**, or Enter / Space, on the intro. Sound starts after t
 
 | Action | Keyboard | Also |
 | --- | --- | --- |
-| Pan the isle, or walk while you possess someone | WASD or arrow keys | On-screen stick; gamepad left stick (axes 0 and 1) |
-| Orbit the camera | Drag | |
+| Pan the isle, or walk while you possess someone | WASD or arrow keys | On-screen stick in god view and while possessing; gamepad left stick (axes 0 and 1) |
+| Orbit the camera | Drag | Two-finger twist |
 | Zoom | Mouse wheel | Pinch |
+| Pan with two fingers | | Two-finger drag in god view |
 | Watch the next citizen | Tab or Q | Touch **Next**; gamepad button 4 |
 | Assume that life, or release it | E | Touch **Assume**; gamepad button 0 |
 | Gather, offer, talk, ride the skyway | F | Touch **Gather**; gamepad button 1. You must be possessing someone. |
