@@ -1,6 +1,6 @@
 # 0009. Owner decisions, 31 December 2026
 
-The owner answered 24 open questions on 31 Dec 2026. Two more answers arrived the same day: every age subtitle becomes a real system, and the god camera moves further. This record keeps the answers. It sets no balance numbers: every rate, yield, or price that the prototype does not already have stays a `[OWNER DECISION]` placeholder in `data/` until the owner sets it. Each rule below lands in a small pull request.
+The owner answered 24 open questions on 31 Dec 2026. Two more answers arrived the same day: every age subtitle becomes a real system, and the god camera moves further. This record keeps the answers. It sets no balance numbers: every rate, yield, or price that the prototype does not already have stays a `[OWNER DECISION]` placeholder in `data/` until the owner sets it. The owner later asked for the remaining rules to land in larger pull requests.
 
 ## Merging
 
