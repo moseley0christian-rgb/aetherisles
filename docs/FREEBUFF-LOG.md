@@ -186,3 +186,8 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Merged PRs #45–#50 into this branch so god tasks land last. Save version is `3` because the task fields are required. Version `2` saves are rejected with a clear error.
 - A citizen on a god task still drifts needs and mood. The task walk skipped the AI update, and that update is where those life rules run.
 - Assuming a life clears an armed god task, so the task banner does not stay up during possession. Phone Tools buttons are a little narrower so Mine Mountain stays reachable.
+
+## 2027-01-01 — Merge `main` after PR #45 into `sim/god-tasks`
+
+- PR #45 was squash-merged to `main` at `0a50162`. That commit was merged into `sim/god-tasks` with a merge commit. The conflicts were docs only: `docs/FREEBUFF-LOG.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`, and the system pages. The branch already held the implemented rules, so those pages keep the branch text. Status lines now say PR #45 is merged and that PR #51 contains #46–#50.
+- No rule, number, or page file changed in this merge.
