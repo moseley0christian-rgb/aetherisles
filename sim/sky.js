@@ -245,4 +245,3 @@ export function skyPadWorld(index, skyBlend, elapsed) {
   if (!def || !pose) return { x: 0, y: 0, z: 0 };
   return skyLocalToWorld(index, def.padLocal.x, def.padLocal.z, pose);
 }
-
