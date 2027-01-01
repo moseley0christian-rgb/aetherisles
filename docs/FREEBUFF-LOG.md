@@ -95,3 +95,8 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `test/sim/tasks.test.js`: 7 tests for validation, each task's real result and stock move, progress state, determinism, and save round trip.
 - `docs/systems/{tasks,powers,simulation,building,citizens}.md`: task rules, numbers, and page controls.
 - Tests: full suite `node --test test/sim/*.test.js`: 128 pass, 0 fail. Browser smoke was not run locally (no Chrome); the page was not viewed.
+
+## 2026-12-31 — PR [#51](https://github.com/moseley0christian-rgb/aetherisles/pull/51) review fixes
+
+- Possessing a task worker left `taskId` set. After release the citizen stayed marked, the AI skipped them, and they never rejoined the crew.
+- Tests after the review fix: see the pull request comment.

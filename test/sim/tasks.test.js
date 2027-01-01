@@ -220,6 +220,30 @@ describe('god task work', () => {
     assert.equal(done.citizens.some((c) => c.taskId === doneTask.id), false, 'workers stayed on the finished task');
   });
 
+  it('releases a worker who is possessed, and that citizen can work again after release', () => {
+    const base = rich(playing());
+    const spot = findSpot(base, 'build_house');
+    assert.ok(spot);
+    const start = applyCommand(base, { type: 'task', kind: 'build_house', x: spot.x, z: spot.z });
+    assert.equal(start.applied, true);
+    const assigned = run(start.state, 180, (state) => (state.tasks[0].workers || []).length > 0);
+    assert.ok(assigned.doneAt >= 0, 'no workers assigned');
+    const workerId = assigned.state.tasks[0].workers[0];
+    const possessed = applyCommand(assigned.state, { type: 'possess', citizenId: workerId });
+    assert.equal(possessed.applied, true);
+    const afterPossess = run(possessed.state, 2).state;
+    const held = afterPossess.citizens.find((c) => c.id === workerId);
+    assert.equal(held.state, 'player');
+    assert.equal(held.taskId, undefined);
+    assert.equal(afterPossess.tasks[0].workers.includes(workerId), false);
+    const released = applyCommand(afterPossess, { type: 'release' });
+    assert.equal(released.applied, true);
+    const afterRelease = run(released.state, 180).state;
+    const free = afterRelease.citizens.find((c) => c.id === workerId);
+    assert.equal(free.state, 'ai');
+    assert.ok(!free.taskId || afterRelease.tasks[0].workers.includes(workerId), 'released worker stayed marked and idle');
+  });
+
   it('mine mountain: real stone moves into stock while citizens work, up to the quota', () => {
     const base = rich(playing());
     const spot = findSpot(base, 'mine_mountain');

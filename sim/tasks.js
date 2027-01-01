@@ -235,12 +235,27 @@ function ensureMine(state, task) {
  * @param {TaskRecord} task
  * @param {object} def
  */
+function dropTask(c) {
+  if (!c || !c.taskId) return;
+  delete c.taskId;
+  if (c.routine === 'task') c.routine = '';
+  c.wait = 0;
+}
+
 function assignWorkers(state, task, def) {
   const cap = def.workers;
-  task.workers = task.workers.filter((id) => {
+  const kept = [];
+  for (const id of task.workers) {
     const c = findCitizen(state, id);
-    return !!c && c.state === 'ai' && c.skyIsle < 0 && c.taskId === task.id;
-  });
+    if (c && c.state === 'ai' && c.skyIsle < 0 && c.taskId === task.id) kept.push(id);
+    else if (c && c.taskId === task.id) dropTask(c);
+  }
+  task.workers = kept;
+  // A possessed, travelling, or otherwise unavailable citizen must not keep
+  // the task mark, or the AI skip in stepCitizens leaves them idle forever.
+  for (const c of state.citizens) {
+    if (c.taskId === task.id && !task.workers.includes(c.id)) dropTask(c);
+  }
   if (task.workers.length >= cap) return;
   const pool = [];
   for (const c of state.citizens) {
