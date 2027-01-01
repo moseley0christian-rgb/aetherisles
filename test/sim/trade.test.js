@@ -14,8 +14,8 @@ import {
   isleUnlockedAt,
   settleTrade,
   stockTotals,
-  TRADE_RULES,
 } from '../../sim/trade.js';
+import { ISLAND_DEFS } from '../../sim/sky.js';
 import { LAND_SCALE, layoutRadiusAt, radiusAt } from '../../sim/terrain.js';
 
 function playing(seed = 7) {
@@ -34,7 +34,19 @@ describe('sky isles, vessels, and trade', () => {
   it('widens the main isle by the owner land scale and keeps the layout rim', () => {
     assert.equal(LAND_SCALE, 1.5);
     assert.equal(radiusAt(0), layoutRadiusAt(0) * 1.5);
-    assert.equal(TRADE_RULES.godFocusClamp, 168);
+    assert.equal('godFocusClamp' in tradeTable, false);
+  });
+
+  it('sets every sky isle far from the main island, not above it', () => {
+    const rim = Math.max(...Array.from({ length: 180 }, (_, i) => radiusAt((i / 180) * Math.PI * 2)));
+    for (const def of ISLAND_DEFS) {
+      const gap = Math.hypot(def.x, def.z) - def.r - rim;
+      assert.ok(gap >= 100, def.name + ' sits only ' + gap.toFixed(1) + ' from the main-isle rim');
+    }
+    assert.ok(ISLAND_DEFS[0].x > 0 && ISLAND_DEFS[0].z < 0, 'Verdant Reach stays north-east');
+    assert.ok(ISLAND_DEFS[1].x < 0 && ISLAND_DEFS[1].z < 0, 'Mistveil Crag stays north-west');
+    assert.ok(ISLAND_DEFS[2].x < 0 && ISLAND_DEFS[2].z > 0, 'Emberdrift stays south-west');
+    assert.ok(ISLAND_DEFS[3].x > 0 && ISLAND_DEFS[3].z > 0, 'Halo Arch stays south-east');
   });
 
   it('opens sky isles one age at a time', () => {
@@ -136,9 +148,32 @@ describe('sky isles, vessels, and trade', () => {
     state = stepSim(state, [], FIXED_DT).state;
     assert.ok(state.vessels.length >= 1);
     const launched = stockTotals(state);
-    for (let i = 0; i < 800; i++) state = stepSim(state, [], FIXED_DT).state;
+    const first = state.vessels[0];
+    const x0 = first.x, z0 = first.z;
+    let moved = 0;
+    for (let i = 0; i < 800; i++) {
+      state = stepSim(state, [], FIXED_DT).state;
+      const now = state.vessels.find((v) => v.id === first.id);
+      if (now) moved = Math.max(moved, Math.hypot(now.x - x0, now.z - z0));
+    }
+    assert.ok(moved > 1, 'vessel did not travel: ' + moved);
     const later = stockTotals(cloneState(state));
     assert.ok(later.food + later.wood + later.stone + later.wealth <= launched.food + launched.wood + launched.stone + launched.wealth + 40);
     assert.ok(state.tradeVoyages >= 1);
+  });
+
+  it('flies airships toward the far sky isles as real travelling vessels', () => {
+    let state = playing();
+    toEra(state, 5);
+    state.sailTimer = 0;
+    state = stepSim(state, [], FIXED_DT).state;
+    const air = state.vessels.find((v) => v.kind === 'airship');
+    assert.ok(air, 'no airship launched toward a sky isle');
+    assert.ok(air.toIsle >= 0, 'airship target is a sky isle');
+    const x0 = air.x, z0 = air.z;
+    for (let i = 0; i < 60; i++) state = stepSim(state, [], FIXED_DT).state;
+    const now = state.vessels.find((v) => v.id === air.id);
+    assert.ok(now, 'airship vanished before arrival');
+    assert.ok(Math.hypot(now.x - x0, now.z - z0) > 1, 'airship did not move');
   });
 });

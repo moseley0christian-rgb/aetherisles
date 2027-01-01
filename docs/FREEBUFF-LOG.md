@@ -101,3 +101,93 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/resources.md`, `docs/systems/world.md`, `docs/systems/trade.md`, `docs/feature-inventory.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`: the open subtitle and camera-clamp questions now cite the answer; no rule, number, or page file changed.
 - Tests: docs only. Full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
 - Next: all remaining ADR 0009 rules land together in larger PRs: life rules, action effects, world and page, age systems, and god tasks.
+
+## 2026-12-31 — PR [#46](https://github.com/moseley0christian-rgb/aetherisles/pull/46) — AI sleep and leisure through quiet catalog actions
+
+- `data/actions.json`: added `sleep` and `leisure` as ready, quiet actions (`quiet: true`). Quiet actions add no chronicle line and get no page button or desktop key.
+- `sim/actions.js`: `performAction` now runs the `sleep` and `leisure` effects through `sendToSleep` and `sendToLeisure` in `sim/citizens.js`.
+- `sim/citizens.js`: the AI routine now sends work, sleep, and leisure all through `performAction`; the direct `pickTarget` call stays only as a fallback. Sleep and leisure targets, copies, waits, and RNG draws are unchanged.
+- `src/main.js`: the life bar and desktop keys list only ready, non-quiet actions, so the page controls stay `Work` / `Socialize` and `G` / `R`.
+- Added a test in `test/sim/actions.test.js` that the first AI sleep and leisure picks equal `performAction('sleep')` / `performAction('leisure')`, add no event, chronicle, or history row, and reproduce today's citizen state.
+- Updated `docs/systems/actions.md` and `docs/systems/citizens.md`.
+- Tests: 122 pass, 0 fail. Baseline on `main` (`ec49958`): 121 pass, 0 fail. The 1800-step quiet state hash stays `e738993f7508d273`.
+- Next: Harvest wired to the field records, with the yield placeholder in `data/powers.json`.
+## 2026-12-31 — PR [#47](https://github.com/moseley0christian-rgb/aetherisles/pull/47) — Citizen life rules
+
+- `data/life.json`, `sim/life.js`: ageing, old-age death, births at age 0, slow starvation at food 0, and need drift. All new numbers are `[OWNER DECISION]` placeholders.
+- `data/callings.json`, `sim/callings.js`, `sim/actions.js`: calling yields on `performAction('work')` change food, faith, or the calling's resource; AI work stays quiet.
+- `sim/persona.js`, `sim/citizens.js`, `data/citizens.json`: low needs lower the mood target; traits nudge work versus quiet socialize.
+- `sim/institutions.js`, `data/institutions.json`: a seat passes to the next living member of the tribe; each body adds a small themed bonus each step.
+- `sim/powers.js`, `data/powers.json`: Harvest reads standing field records in reach, adds `yieldPerField` per field (up to `maxFields`), and fails with `no-fields` when the brush covers no field.
+- `sim/state.js`, `sim/save.js`: `starveTimer` joins the state and the strict save checks.
+- `test/sim/life.test.js`: 26 tests for the new rules. `test/sim/stage2.test.js` and `test/sim/world-health.js` follow the new Harvest rule and fractional ages.
+- `docs/systems/{citizens,powers,institutions,actions,resources}.md`: new sections for life, calling yields, institutions, and Harvest.
+- Tests: full suite `node --test test/sim/*.test.js` in the branch worktree: 147 pass, 0 fail. Browser smoke was not run locally (no Chrome); the branch frames a field before the Harvest cast in `test/browser/smoke.mjs`.
+- Next: merge PR #46 (quiet actions) first; both touch `sim/citizens.js` `chooseRoutine`.
+
+## 2026-12-31 — PR [#47](https://github.com/moseley0christian-rgb/aetherisles/pull/47) review fixes
+
+- Harvest smoke returns to god view, aims a field, and snaps the camera, so the centre tap lands on farmland. After release the page is in watch mode, and the close camera was still looking at the citizen.
+- A living institution holder keeps the seat. Succession runs only when that holder is gone.
+- A trait socialize sets the work wait, so a citizen does not talk again on the next step.
+- Tests after the review fixes: 148 pass, 0 fail. Browser smoke passed, including Harvest on a field.
+- Next: keep these rules when later PRs merge.
+
+## 2026-12-31 — PR [#48](https://github.com/moseley0christian-rgb/aetherisles/pull/48) — Real effects for every citizen action
+
+- `data/actions.json`, `sim/actions.js`: `build`, `trade`, `steal`, `campaign`, and `vote` are ready and each changes real state: a new house paid from stock, goods and coin traded with a partner, food and coin stolen with a relation hit, and support, ballots, and office holders in the tribe's newest institution. Every number is a `[OWNER DECISION]` placeholder.
+- `sim/growth.js`: `tryGrow` takes optional `cost` and `ignorePop`; the default path and its draws are unchanged.
+- `src/main.js`, `src/style.css`, `index.html`: a `More` button in the phone life bar opens the five new actions; desktop keys `B`, `T`, `X`, `C`, `V` queue the same `act` command. `G` and `R` stay.
+- `test/sim/actions.test.js`: the old planned-action test is replaced by twelve tests for the five effects (stock moves, outcomes, possessed `act`, save round trip).
+- `docs/systems/{actions,building,civilizations,institutions,simulation}.md`: updated for the real effects.
+- Tests: full suite `node --test test/sim/*.test.js`: 127 pass, 0 fail. Browser smoke runs in CI only and was not run locally; the page was not viewed.
+- Next: the AI routine still picks `work` and `socialize`; persona nudges for the five new actions can follow.
+
+## 2026-12-31 — PR [#49](https://github.com/moseley0christian-rgb/aetherisles/pull/49) — Far sky isles, shrines removed, camera moves further, Save button
+
+- `data/islands.json`, `sim/sky.js`, `sim/place.js`, `sim/interact.js`: the four sky isles sit far from the main island (placeholder positions marked `[OWNER DECISION]`), not above it. The skyway pads still cycle between isles.
+- Shrines removed: `skyShrines`, `skyShrineCount`, and `pilgrimDone` leave `sim/state.js` and `sim/save.js`; shrine effects, events, HUD copy, meshes, and light leave `sim/interact.js`, `sim/sky.js`, `src/world.js`, and `src/main.js`. `SAVE_VERSION` is `2`; old saves are rejected with a clear error.
+- Camera: `godFocusClamp` 168 is dropped from `data/trade.json` and `src/main.js`; with the sky open the god camera pans freely to the far isles (zoom `34..560`, far plane `1200`), before the sky opens it stops at the main-isle edge. The sky-open view snaps to the first open isle.
+
+## 2026-12-31 — PR [#49](https://github.com/moseley0christian-rgb/aetherisles/pull/49) review fixes
+
+- ADR 0009 says the zoom limits stay. Restored god zoom `34..360` and the camera far plane `950`. The dropped `168` focus clamp is what lets the camera reach the far isles.
+- Save: `#save-btn` in the god controls row calls `sim/save.js` and downloads `aether-isles-day-<day>.json`; `AuraSlice.actions.save()` exposes it to the smoke check.
+- Vessels: confirmed real visible boats and airships that move along their sim routes; locked with tests.
+- Tests: full suite `node --test test/sim/*.test.js`: 123 pass, 0 fail. Shrine tests in `stage2`, `constants`, `content`, `save`, `trade`, and `world-health*` now follow the new rules. Browser smoke was not run locally (no Chrome); the page was not viewed.
+
+## 2026-12-31 — PR [#50](https://github.com/moseley0christian-rgb/aetherisles/pull/50) — Real systems for all eleven age subtitles
+
+- `data/technologies.json`, `sim/technology.js`: every age has a real system that switches on from its index on. Stone adds hearth mood and foraging food; Neolithic fields and village stock; Bronze metalwork yields; Iron coin and larger war squads; Classical ideas and a Great Wonder per tribe; Medieval defense and cathedral faith; Renaissance science and faster vessels; Industrial steel, factories, steam, and cargo; Sky Mastery lift crystals and larger airships; Modern energy, comfort, and flight; Future arcologies (housing cap 78 to 90) and living stars. Every number is a `[OWNER DECISION]` placeholder.
+- `sim/state.js`, `sim/step.js`, `sim/citizens.js`, `sim/civs.js`, `sim/trade.js`, `sim/powers.js`, `sim/save.js`: `state.tech` joins the state and strict save checks; `populationCap(state)` is the birth cap; step, war squads, raids, vessel speed and cargo, and New Life read the age effects.
+- `test/sim/technology.test.js`: 15 tests for the table, unlock by age, each age's real effect, determinism, and save round trip.
+- `docs/systems/technology.md`, `docs/systems/resources.md`: the eleven systems, effects, and placeholders.
+- Tests: full suite `node --test test/sim/*.test.js`: 136 pass, 0 fail. `data/ages.json` timing and `DAY_LENGTH` are unchanged.
+- Next: the view still only recolors and scales houses by age; wonders, smokestacks, and arcologies wait for an art pass.
+
+## 2026-12-31 — PR [#50](https://github.com/moseley0christian-rgb/aetherisles/pull/50) review merge
+
+- Merged PR #49 into this branch so the age systems land after the far sky isles, shrine removal, and Save button. `updateMood` keeps the life-rule need penalty and adds the age mood bonus. Save version stays `2`, shrines stay gone, and `state.tech` stays in the strict save check.
+- Tests after the merge: full suite `node --test test/sim/*.test.js`: 172 pass, 0 fail. Hands-off Future arrives around 24 minutes on three seeds. `data/ages.json` is unchanged.
+
+## 2026-12-31 — PR [#51](https://github.com/moseley0christian-rgb/aetherisles/pull/51) — God task powers: dig a river, build a house, mine a mountain
+
+- `data/tasks.json`, `sim/tasks.js`, `sim/commands.js`, `sim/state.js`: the `{type:'task', kind, x, z}` command validates the site and starts one real task on `state.tasks` (`dig_river`, `build_house`, `mine_mountain`). `canals`, `mines`, and `nextTaskId` join the state, strict save checks, and save tests. Every rate, cost, and quota is a `[OWNER DECISION]` placeholder.
+- `sim/step.js`, `sim/citizens.js`: free AI main-isle citizens walk to the site and work; stock short of the cost is gathered first, then the cost is paid from real tribe stock. Chronicle lines mark start, gathering, and finish.
+- Results: `build_house` raises a real house (`sim/growth.js` `raiseHouseAt`); `mine_mountain` adds a mine record and yields real stone up to its quota; `dig_river` adds a canal record (`sim/canals.js`) that counts as water for building pads and adds real food each second. `sim/layout.js` checks canals for pads.
+- Page: three Tools-tab task buttons arm a task, tap or drag queues the command; `#task-strip` shows active task progress; `src/world.js` draws the site ring/fill and canal water.
+- `test/sim/tasks.test.js`: tests for validation, each task's real result and stock move, progress state, determinism, and save round trip.
+- `docs/systems/{tasks,powers,simulation,building,citizens}.md`: task rules, numbers, and page controls.
+- Tests: full suite `node --test test/sim/*.test.js`: 128 pass, 0 fail. Browser smoke was not run locally (no Chrome); the page was not viewed.
+
+## 2026-12-31 — PR [#51](https://github.com/moseley0christian-rgb/aetherisles/pull/51) review fixes
+
+- Possessing a task worker left `taskId` set. After release the citizen stayed marked, the AI skipped them, and they never rejoined the crew.
+- Merged PRs #45–#50 into this branch so god tasks land last. Save version is `3` because the task fields are required. Version `2` saves are rejected with a clear error.
+- A citizen on a god task still drifts needs and mood. The task walk skipped the AI update, and that update is where those life rules run.
+- Assuming a life clears an armed god task, so the task banner does not stay up during possession. Phone Tools buttons are a little narrower so Mine Mountain stays reachable.
+
+## 2027-01-01 — Merge `main` after PR #45 into `sim/god-tasks`
+
+- PR #45 was squash-merged to `main` at `0a50162`. That commit was merged into `sim/god-tasks` with a merge commit. The conflicts were docs only: `docs/FREEBUFF-LOG.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`, and the system pages. The branch already held the implemented rules, so those pages keep the branch text. Status lines now say PR #45 is merged and that PR #51 contains #46–#50.
+- No rule, number, or page file changed in this merge.

@@ -77,55 +77,6 @@ export function placeAtSkyport(state, id) {
  * @param {number} id
  * @param {number} index
  */
-export function placeAtShrine(state, id, index) {
-  if (!state.skyOpen) return { state, error: 'sky closed' };
-  const next = cloneState(state);
-  const c = findCitizen(next, id);
-  if (!c) return { state: next, error: 'missing' };
-  const idx = Math.max(0, Math.min(ISLAND_DEFS.length - 1, Number(index) || 0));
-  if (!next.skyIslesOpen || !next.skyIslesOpen[idx]) return { state, error: 'isle closed' };
-  /** @type {object[]} */
-  const events = [];
-  if (c.skyIsle !== idx) {
-    next.possessedId = id;
-    next.mode = 'possess';
-    travelTo(next, idx, events, { debug: true });
-  }
-  const pose = poseOn(idx, next);
-  if (!pose) return { state: next, error: 'missing', events };
-  const sh = skyLocalToWorld(idx, ISLAND_DEFS[idx].shrineLocal.x, ISLAND_DEFS[idx].shrineLocal.z, pose);
-  const ctr = skyLocalToWorld(idx, 0, 0, pose);
-  let dx = ctr.x - sh.x;
-  let dz = ctr.z - sh.z;
-  const dl = Math.hypot(dx, dz) || 1;
-  dx /= dl;
-  dz /= dl;
-  const who = findCitizen(next, id);
-  const q = skyClampToIsland(idx, sh.x + dx * 2.8, sh.z + dz * 2.8, 2.0, pose);
-  who.skyIsle = idx;
-  who.x = q.x;
-  who.z = q.z;
-  who.y = skySurfaceAt(idx, who.x, who.z, pose);
-  who.lastX = who.x;
-  who.lastZ = who.z;
-  who.tx = who.x;
-  who.tz = who.z;
-  return {
-    state: next,
-    events,
-    x: who.x,
-    y: who.y,
-    z: who.z,
-    isle: idx,
-    dist: Math.hypot(who.x - sh.x, who.z - sh.z),
-  };
-}
-
-/**
- * @param {import('./state.js').SimState} state
- * @param {number} id
- * @param {number} index
- */
 export function placeAtPad(state, id, index) {
   if (!state.skyOpen) return { state, error: 'sky closed' };
   const closedIdx = Math.max(0, Math.min(ISLAND_DEFS.length - 1, Number(index) || 0));

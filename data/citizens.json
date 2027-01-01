@@ -1,20 +1,32 @@
 {
-  "_comment": "Citizen persona tables. Traits, needs, and recent memory are a framework for later systems. No rule reads them for balance yet.",
-  "_ownerDecision": "[OWNER DECISION] traitsPerCitizen, needStart, needMin, needMax, and memoryLimit are placeholders until the owner sets them.",
+  "_comment": "Citizen persona tables. Traits nudge action choice (work vs socialize odds and calling yield bonuses), and low needs lower mood. Every roll uses a hash of the world seed and the citizen id, so no citizen or society RNG stream moves.",
+  "_ownerDecision": "[OWNER DECISION] traitsPerCitizen, needStart, needMin, needMax, memoryLimit, socialChanceBase, socialChanceMax, trait work/socialize weights, and traitYieldBonus are placeholders until the owner sets them.",
   "traitsPerCitizen": 2,
   "traits": [
-    { "id": "steady", "label": "Steady" },
-    { "id": "curious", "label": "Curious" },
-    { "id": "kind", "label": "Kind" },
-    { "id": "bold", "label": "Bold" },
-    { "id": "careful", "label": "Careful" },
-    { "id": "devout", "label": "Devout" },
-    { "id": "crafty", "label": "Crafty" },
-    { "id": "restless", "label": "Restless" }
+    { "id": "steady", "label": "Steady", "work": 1.25, "socialize": 0.6 },
+    { "id": "curious", "label": "Curious", "work": 1, "socialize": 1.1 },
+    { "id": "kind", "label": "Kind", "work": 0.95, "socialize": 1.5 },
+    { "id": "bold", "label": "Bold", "work": 1.15, "socialize": 0.85 },
+    { "id": "careful", "label": "Careful", "work": 1.15, "socialize": 0.7 },
+    { "id": "devout", "label": "Devout", "work": 1.1, "socialize": 0.8 },
+    { "id": "crafty", "label": "Crafty", "work": 1.2, "socialize": 0.8 },
+    { "id": "restless", "label": "Restless", "work": 0.85, "socialize": 1.35 }
   ],
   "needs": ["food", "shelter", "safety"],
   "needStart": { "food": 50, "shelter": 50, "safety": 50 },
   "needMin": 0,
   "needMax": 100,
-  "memoryLimit": 8
+  "memoryLimit": 8,
+  "socialChanceBase": 0.08,
+  "socialChanceMax": 0.5,
+  "traitYieldBonus": {
+    "steady": { "food": 0.1 },
+    "curious": { "wealth": 0.15, "faith": 0.1 },
+    "kind": { "mood": 0.25 },
+    "bold": { "food": 0.15, "morale": 0.15 },
+    "careful": { "stone": 0.1, "wood": 0.1 },
+    "devout": { "faith": 0.25 },
+    "crafty": { "wood": 0.2, "stone": 0.2 },
+    "restless": { "wealth": 0.1 }
+  }
 }

@@ -398,6 +398,16 @@ try {
   const afterFrames = await readPage(cdp);
   if (afterFrames.era !== 'Stone') fail('era left Stone during the first frames: ' + afterFrames.era);
 
+  const saved = await evaluate(cdp, `(() => {
+    const btn = document.getElementById('save-btn');
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.save;
+    const out = typeof fn === 'function' ? fn() : null;
+    return { hasButton: !!btn, filename: out && out.filename, bytes: out && out.bytes };
+  })()`);
+  if (!saved.hasButton) fail('Save button is missing from the god controls');
+  if (!saved.filename || !saved.filename.endsWith('.json') || !(saved.bytes > 100)) fail('Save hook did not return a save file: ' + JSON.stringify(saved));
+  else console.log('save', saved.filename, saved.bytes + ' bytes');
+
   await evaluate(cdp, `(() => {
     const canvas = document.querySelector('#app canvas');
     const r = canvas.getBoundingClientRect();
@@ -438,6 +448,14 @@ try {
   else console.log('possess', possessed.card, 'then release');
 
   for (const power of ['bless', 'harvest', 'meteor', 'rain']) {
+    // Harvest reads the field records. Frame the nearest field first so the
+    // centre-of-canvas tap lands on real farmland, then return to the plaza.
+    if (power === 'harvest') {
+      // Release leaves watch mode, where the close camera is not looking at a field.
+      await evaluate(cdp, `window.AuraSlice.actions.godView()`);
+      await evaluate(cdp, `window.AuraSlice.actions.aimField()`);
+      await frames(cdp, 8);
+    }
     await evaluate(cdp, `document.querySelector('.power[data-power="${power}"]').click()`);
     await frames(cdp, 2);
     const armed = await readPage(cdp);
@@ -464,6 +482,10 @@ try {
         8000,
       );
       if (impacted) console.log('meteor impact', (impacted.chronLines || []).find((line) => /A star falls/.test(line)) || impacted.chron);
+    }
+    if (power === 'harvest') {
+      await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+      await frames(cdp, 70);
     }
   }
 
@@ -497,6 +519,14 @@ try {
   if (tabNames !== 'Miracles,Nature,Wrath,Tools') fail('power tabs were ' + tabNames);
   if (controls.lightning !== '16') fail('lightning faith cost label was ' + controls.lightning);
   if (controls.display === 'none') fail('power bar is hidden on the desktop layout');
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  const taskButtons = await evaluate(cdp, `Array.from(document.querySelectorAll('#powers .task-arm')).map((el) => {
+    const r = el.getBoundingClientRect();
+    return { kind: el.dataset.task, hidden: el.classList.contains('is-hidden'), box: r.width > 2 && r.height > 2, label: el.textContent };
+  })`);
+  if ((taskButtons || []).length !== 3 || taskButtons.some((row) => row.hidden || !row.box)) fail('Tools tab task buttons were ' + JSON.stringify(taskButtons));
+  else console.log('task buttons', taskButtons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
 
   async function simNow() {
     return evaluate(cdp, `({ speed: window.AuraSlice.values.speed(), brush: window.AuraSlice.values.brush(), armed: window.AuraSlice.values.armedPower() })`);

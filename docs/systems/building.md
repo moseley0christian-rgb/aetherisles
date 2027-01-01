@@ -6,7 +6,7 @@ The seeded village of 66 houses is still the prototype layout (`createLayout`, w
 
 ## Terrain queries
 
-`slopeAt` in `sim/terrain.js` is rise over run from `groundHeight` at a fixed 0.8 step. `nearestRiverSample` and `riverSide` in `sim/river.js` read the river polyline. `distToRiver` is unchanged. Nothing in this path calls `Math.random` or the wall clock.
+`slopeAt` in `sim/terrain.js` is rise over run from `groundHeight` at a fixed 0.8 step. `nearestRiverSample` and `riverSide` in `sim/river.js` read the river polyline. `distToRiver` is unchanged. A dug river channel from the Dig River task also counts as water: a pad must keep the channel’s `halfWidth` plus `riverClearance` from its centreline (`sim/canals.js`). Nothing in this path calls `Math.random` or the wall clock.
 
 A house pad is rejected unless all of these hold (`placement` in `data/buildings.json`):
 
@@ -69,6 +69,8 @@ For each island tribe, in roster order, a house is added when:
 The pad is a seeded search of `48` tries around the tribe’s home, then around houses that tribe already has. The first try that passes the terrain tests is the pad. The structure is appended with integrity `1` and `collapsed` false, so wars, raids, repair, and Bless still scar and mend it. Sky-isle civs grow houses on their own isle after it opens. The 96-house soft cap still counts main-isle houses only. The wider rim gives those tribes more legal pads.
 
 The birth cap `min(90, 18 + era · 6)` is not this ceiling. `popSoftCap` `90` only stops new houses. It does not change births.
+
+`tryGrow` also accepts `opts.cost` and `opts.ignorePop`. The `build` citizen action (`data/actions.json`, see [Actions](actions.md)) uses both: a house is raised at once through the same pad search, stock reserves, and soft caps, paid from the action table's `[OWNER DECISION]` cost, without the per-house population gate. Organic growth passes neither option, so its numbers, draws, and results do not change.
 
 The polish pass changed these growth knobs so organic houses, rather than the 66 seeded `unlockEra` plots, are the main expander. The soft cap stays 96.
 

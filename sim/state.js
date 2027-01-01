@@ -16,6 +16,7 @@ import { attachSocieties } from './civs.js';
 import { spawnPopulation } from './citizens.js';
 import { attachSettlement } from './growth.js';
 import { attachTrade } from './trade.js';
+import { createTechnologyState } from './technology.js';
 import { createLayout } from './layout.js';
 import { createRng } from './rng.js';
 
@@ -35,9 +36,6 @@ import { createRng } from './rng.js';
  * @property {number} tod Time of day in `[0, 1)`.
  * @property {number} day
  * @property {boolean} skyOpen
- * @property {boolean[]} skyShrines
- * @property {number} skyShrineCount
- * @property {boolean} pilgrimDone
  * @property {boolean[]} eraMilestones Quarter, half, and three-quarter lines for the current age.
  * @property {Record<string, number>} cooldowns Seconds left, one key per power.
  * @property {number} speed Host multiplier. `0` pauses. `1`, `2`, or `5` run that many fixed steps.
@@ -47,6 +45,7 @@ import { createRng } from './rng.js';
  * @property {number} meteorCasts
  * @property {number} meteorImpacts
  * @property {number} rainTime Seconds of rain left. Food and faith read this, not the effect clock.
+ * @property {number} starveTimer Seconds the granaries have stood empty. One main-isle citizen starves per threshold.
  * @property {number} skyBlend 0..1 opening blend. Isle poses read this.
  * @property {number} spawnTimer
  * @property {number} nextCitizenId
@@ -68,6 +67,7 @@ import { createRng } from './rng.js';
  * @property {object[]} civs
  * @property {object[]} relations
  * @property {object[]} institutions Civic bodies each tribe has founded, oldest first.
+ * @property {{ ideas: number, science: number, steel: number, crystals: number, energy: number, wonders: object[] }} tech Age technology stocks and raised wonders.
  * @property {object[]} structures
  * @property {object[]} squads
  * @property {object[]} disasters
@@ -86,6 +86,10 @@ import { createRng } from './rng.js';
  * @property {number} sailTimer
  * @property {number} coloniesFounded
  * @property {number} tradeVoyages
+ * @property {object[]} tasks God tasks, oldest first. Finished tasks stay until trimmed.
+ * @property {number} nextTaskId Next id for a task, canal, or mine record.
+ * @property {object[]} canals Dug river channels.
+ * @property {object[]} mines Mine records opened by the Mine Mountain task.
  */
 
 /**
@@ -109,9 +113,6 @@ export function createInitialState(seed = CITIZEN_SEED) {
     tod: INITIAL_TOD,
     day: INITIAL_DAY,
     skyOpen: false,
-    skyShrines: [false, false, false, false],
-    skyShrineCount: 0,
-    pilgrimDone: false,
     eraMilestones: [false, false, false],
     cooldowns: Object.fromEntries(POWER_LIST.map((name) => [name, 0])),
     speed: INITIAL_SPEED,
@@ -121,6 +122,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
     meteorCasts: 0,
     meteorImpacts: 0,
     rainTime: 0,
+    starveTimer: 0,
     skyBlend: 0,
     spawnTimer: 4.5,
     nextCitizenId: 1,
@@ -128,11 +130,16 @@ export function createInitialState(seed = CITIZEN_SEED) {
     selectedId: 0,
     possessedId: 0,
     institutions: [],
+    tech: createTechnologyState(),
     citizens: [],
     blooms: layout.blooms.map((b) => ({ id: b.id, x: b.x, z: b.z, y: b.y, active: true, timer: 0 })),
     pendingMeteors: [],
     history: [],
     nextHistorySeq: 1,
+    tasks: [],
+    nextTaskId: 1,
+    canals: [],
+    mines: [],
   };
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);

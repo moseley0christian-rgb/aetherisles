@@ -1,43 +1,81 @@
 # Citizen actions
 
-`data/actions.json` lists what any citizen can do. `sim/actions.js` is the shared doorway: `canAct` checks a citizen for an action, and `performAction` applies it. The AI work routine and the possessed citizen both go through `performAction`: the AI through `stepCitizens`, the player through the `{type:'act', citizenId, action}` command.
+`data/actions.json` lists what any citizen can do. `sim/actions.js` is the shared doorway: `canAct` checks a citizen for an action, and `performAction` applies it. The AI work routine and the possessed citizen both go through `performAction`: the AI through `stepCitizens`, the player through the `{type:'act', citizenId, action}` command. Every action in the table is ready and has a real effect on state.
 
 ## Actions in `data/actions.json`
 
-| Id | Label | Ready | Effect or dependency |
+| Id | Label | Page | Effect |
 | --- | --- | --- | --- |
-| `work` | Work | Yes | `sendToWork`: sends the citizen to the work spot for their calling. Sets `routine`, `tx`, `tz`, `going`, `at`, and `status`. Draws from the `citizenRng` stream. The AI work routine calls this action; the possessed citizen reaches it through `act`. A possessed citizen does not walk by itself, so the player still steers with `move`. |
-| `socialize` | Socialize | Yes | `talk`: uses the existing talk rule when another citizen on the same isle is strictly under `3.6` away. Both moods move by the existing values. |
-| `build` | Build | No | Waits on construction labour and building sites. |
-| `trade` | Trade | No | Waits on market prices and stockpiles. |
-| `steal` | Steal | No | Waits on crime and punishment. |
-| `campaign` | Campaign | No | Waits on elections and offices. |
-| `vote` | Vote | No | Waits on elections and offices. |
+| `work` | Work | `Work` button, `G` | `sendToWork`: sends the citizen to the work spot for their calling. Sets `routine`, `tx`, `tz`, `going`, `at`, and `status`. Draws from the `citizenRng` stream. Then `applyCallingYield` adds the calling’s yield from `data/callings.json` (see [Citizens](citizens.md)). The AI work routine calls this action; the possessed citizen reaches it through `act`. A possessed citizen does not walk by itself, so the player still steers with `move`. |
+| `socialize` | Socialize | `Socialize` button, `R` | `talk`: uses the existing talk rule when another citizen on the same isle is strictly under `3.6` away. Both moods move by the existing values. |
+| `sleep` | Sleep | Quiet, no button | `sendToSleep`: sends the citizen home to rest with the sleep copy and wait. No chronicle line, no page button, no desktop key. |
+| `leisure` | Leisure | Quiet, no button | `sendToLeisure`: sends the citizen to a market or plaza leisure spot with the leisure copy and wait. No chronicle line, no page button, no desktop key. |
+| `build` | Build | More panel, `B` | Builds a house for the citizen's tribe on a legal pad. Uses the `tryGrow` pad search, stock reserves, and soft caps in `sim/growth.js`. Pays `cost` from the tribe's real stock. Lifts the builder's mood. Fails with a toast when there is no open ground, the house cap is reached, or stock is short. |
+| `trade` | Trade | More panel, `T` | Swaps goods with another tribe on the same land. The trader's tribe gives `give.amount` of `give.good` and receives `get.amount` of `get.good`. Real stock moves between the two tribes. The pair's relation score warms by `relationGain`. Lifts the trader's mood. Fails with a toast when the trader has nothing to give, the stockpile is full, or no partner can clear the deal. The partner is a seeded `rngNext` pick. |
+| `steal` | Steal | More panel, `X` | Takes up to `food` and `wealth` from another tribe on the same land into the thief's tribe stock. The pair's relation score drops by `relationHit`, which can lead to war on a later diplomacy tick. Lifts the thief's mood. The victim is a seeded `rngNext` pick. Fails with a toast when no same-land tribe has anything to take. |
+| `campaign` | Campaign | More panel, `C` | Campaigns in the newest civic body the citizen's tribe has founded. Adds `support` to the row and records `campaignerId`. At `officeAt` support the campaigner becomes the row's `holderId`, support resets to `0`, and the office mood lift applies. Lifts the campaigner's mood. Fails with a toast until the tribe has a body (the first playing step founds the Stone body). |
+| `vote` | Vote | More panel, `V` | Votes in the newest civic body of the citizen's tribe. Adds one ballot to `row.votes` and lifts the voter's mood. At `quorum` ballots the current campaigner is confirmed in office (else the sitting holder, else the voter), ballots and support reset to `0`, and every living member of the tribe gets the office mood lift. Fails with a toast until the tribe has a body. |
 
-Planned actions set no numbers. `canAct` returns `not-ready`, and the command returns unapplied with a toast that names the missing system.
+## Placeholder numbers
 
-The player's `act` adds a chronicle line: `<name> takes up today's calling — <role>` for `work`, and `<name> talks with <other>` for `socialize`. The AI work routine passes an empty event list, so an AI work pick adds no chronicle or history line. AI and player draws and state changes are the same either way.
+Each of these is an `[OWNER DECISION]` placeholder in `data/actions.json` until the owner sets it:
+
+| Action | Keys | Default |
+| --- | --- | --- |
+| `build` | `cost` | food 2, wood 6, stone 2 |
+| `build` | `mood` | 4 |
+| `trade` | `give` / `get` | 2 wealth for 3 food |
+| `trade` | `relationGain` / `mood` | 2 / 2 |
+| `steal` | `food` / `wealth` | 2 / 1 |
+| `steal` | `relationHit` / `mood` | 6 / 2 |
+| `campaign` | `support` / `officeAt` | 1 / 3 |
+| `campaign` | `mood` / `officeMood` | 2 / 8 |
+| `vote` | `quorum` | 4 |
+| `vote` | `mood` / `officeMood` | 1 / 3 |
+
+Stock caps, reserves, and the soft caps are the existing values in `data/civs.json` and `data/buildings.json`. No prototype number changed.
+
+## Effects and failure
+
+Actions change real state and push a `chronicle` line plus a recent-memory entry (`remember` in `sim/persona.js`). A failed action pushes a `toast` and leaves the state alone; the `act` command returns the original state object.
+
+- `work`: `<name> takes up today's calling — <role>`.
+- `socialize`: `<name> talks with <other>`.
+- `build`: `<name> builds a house for the tribe — <tribe>`. Uses `tryGrow` with `opts.cost` from the action table and `opts.ignorePop`, so an action build skips the per-house population gate but keeps the pad search, reserves, 96-house soft cap, and population soft cap.
+- `trade`: `<name> trades at the market — <give> for <get> with <tribe>`.
+- `steal`: `<name> steals <food> food and <coin> coin from <tribe>`.
+- `campaign`: `<name> campaigns for the <body>`, or `<name> takes office in the <body> of <tribe>`.
+- `vote`: `<name> votes in the tribe's civic body — <body>`, or `<name> votes in the <body> — <winner> is confirmed in office`.
+
+`performAction` draws only from the `rng` it is handed. `trade` and `steal` each make one `rngNext` pick for the partner or victim; `build` uses the growth pad search rolls. `campaign` and `vote` draw no RNG. Campaign and vote state lives on the institution row (`support`, `campaignerId`, `votes`) and is plain JSON.
+
+The player's `act` adds a chronicle line: `<name> takes up today's calling — <role>` for `work`, and `<name> talks with <other>` for `socialize`. The AI work routine passes an empty event list, so an AI work pick adds no chronicle or history line. AI and player draws and state changes are the same either way, including the calling yield.
+
+Inside the work phase, traits can nudge an AI citizen’s action choice from work toward a quiet `socialize` pick (`trySocialize` in `sim/citizens.js`). That pick also passes an empty event list. It rolls on the seed-and-id hash with the step count, not on an RNG stream, and it succeeds only when someone is within talk reach. The chance comes from the trait weights in `data/citizens.json` and is a `[OWNER DECISION]` placeholder.
+
+Quiet actions (`sleep`, `leisure`) add no chronicle or history line, whoever takes them.
 
 ## The `act` command
 
 `validateCommand` accepts `{ type: 'act', citizenId, action }` when `citizenId` is finite and `action` is in the table. A non-finite id is `non-finite`; an unknown or missing action is `bad-action`.
 
-While playing, only the possessed citizen can act through this command. Any other target returns unapplied with the toast “Take an action as the citizen you possess”. `work` is also refused for a sky-isle resident, because main-isle work spots are off that isle. A successful `work` or `socialize` returns a new state and a chronicle event. A failed `socialize` (no one in reach) returns the same state with a toast.
+While playing, only the possessed citizen can act through this command. Any other target returns unapplied with the toast “Take an action as the citizen you possess”. `work` is also refused for a sky-isle resident, because main-isle work spots are off that isle. A successful action returns a new state with `citizenRng` advanced when the action drew, plus its events. A failed action returns the same state with its toast.
 
 ## Page controls
 
 While the player possesses a citizen, the page sends `{ type: 'act', citizenId, action }` for the possessed citizen:
 
-- On a phone, the life bar shows one button for each ready action in `data/actions.json` (`Work`, `Socialize`). The buttons are hidden in god and watch view, and the sim refuses an action with its toast when it cannot run.
-- On desktop, `G` takes `work` and `R` takes `socialize`. The life bar is phone-only, so these keys are the desktop control. Outside possession they show the toast "Assume a life to work" or "Assume a life to socialize".
+- On a phone, the life bar shows `Work` and `Socialize` as its two basic `.act-btn` buttons. A `More` button opens a small panel with `Build`, `Trade`, `Steal`, `Campaign`, and `Vote`. The panel closes after a pick. Quiet actions (`sleep`, `leisure`) get no button. All of them are hidden in god and watch view, and the sim refuses an action with its toast when it cannot run.
+- On desktop, the life bar is phone-only, so keys are the control: `G` work, `R` socialize, `B` build, `T` trade, `X` steal, `C` campaign, and `V` vote. Outside possession they show the toast "Assume a life to …".
 - On a phone the action buttons sit in a second row of the life bar at the right, clear of the walking stick. A collapsed dock hides them with the rest of the dock.
 
-The owner kept `G` and `R` on 31 Dec 2026.
+The owner kept `G` and `R` on 31 Dec 2026. The five new letters are `[OWNER DECISION]`; the owner can pick other keys. The five new actions carry `"page": false` in `data/actions.json`, which keeps them in the More panel instead of the basic row.
 
 ## What is not here yet
 
-- The AI sleep and leisure phases still pick their targets directly in `sim/citizens.js`. Only the work phase goes through `performAction` today. The owner approved moving sleep and leisure into the action catalog as quiet actions (31 Dec 2026); the piece is not built yet.
-- Every action is meant to have a real effect (owner decision, 31 Dec 2026). `build`, `trade`, `steal`, `campaign`, and `vote` get their systems and effects one at a time; their numbers are `[OWNER DECISION]` placeholders.
+- The AI work, sleep, and leisure phases all go through `performAction` today. `sleep` and `leisure` are quiet catalog actions: no chronicle line and no page control. The work phase can also take a trait-nudged quiet `socialize` pick.
+- The AI routine still picks only `work`, `sleep`, `leisure`, and the trait-nudged `socialize`. It does not choose the five new actions on its own yet; the player and the shared doorway reach them.
 - Possession works at every age (owner decision, 31 Dec 2026). A possessed citizen waits for the player, and the camera keeps the close follow orbit (owner decisions, 31 Dec 2026).
 - AI work adds no chronicle line (owner decision, 31 Dec 2026).
+- The numbers above stay placeholders until the owner sets them.
 - See `docs/decisions/0009-owner-decisions-31-dec-2026.md`.

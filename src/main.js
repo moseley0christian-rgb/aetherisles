@@ -6,13 +6,14 @@ import { createCitizens } from './citizens.js';
 import { createCivView } from './civ-view.js';
 import { createTradeView } from './trade-view.js';
 import { createFX } from './fx.js';
-import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST } from '../sim/constants.js';
+import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST, TASK_LIST, TASK_RULES } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
 import { CITIZEN_ACTIONS } from '../sim/actions.js';
-import { placeAtPad, placeAtShrine, placeAtSkyport, placeNear } from '../sim/place.js';
+import { createLayout } from '../sim/layout.js';
+import { placeAtPad, placeAtSkyport, placeNear } from '../sim/place.js';
 import { METEOR_DELAY, gainProgress, powerRadius } from '../sim/powers.js';
-import { skyPosesFromBlends } from '../sim/sky.js';
-import { TRADE_RULES } from '../sim/trade.js';
+import { ISLAND_DEFS, skyPosesFromBlends } from '../sim/sky.js';
+import { saveState } from '../sim/save.js';
 import { createInitialState } from '../sim/state.js';
 import { stepHost, stepSim } from '../sim/step.js';
 import { detectQuality, writeGraphicsPref } from './quality.js';
@@ -48,9 +49,13 @@ const civView = createCivView({ scene, groundHeight: world.groundHeight });
 const tradeView = createTradeView({ scene, art });
 hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
-/** Ready actions from `data/actions.json`, and desktop keys for them (the life bar is phone-only). */
-const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready);
-const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR' };
+/** Ready player actions from `data/actions.json` (quiet routine actions are AI-only), and desktop keys for them (the life bar is phone-only). */
+const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready && !action.quiet);
+/** Basic possession buttons in the phone life bar. */
+const PAGE_ACTIONS = READY_ACTIONS.filter((action) => action.page !== false);
+/** Extra ready actions behind the phone life bar's More panel; desktop uses their keys. */
+const MORE_ACTIONS = READY_ACTIONS.filter((action) => action.page === false);
+const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR', build: 'KeyB', trade: 'KeyT', steal: 'KeyX', campaign: 'KeyC', vote: 'KeyV' };
 const actionInputs = {};
 for (const action of READY_ACTIONS) {
   if (ACTION_KEYS[action.id]) actionInputs['action-' + action.id] = { keys: [ACTION_KEYS[action.id]] };
@@ -93,7 +98,7 @@ const ui = {
   clockChip: $('clock-chip'), clockText: $('clock-text'), dayText: $('day-text'), skyPill: $('sky-pill'), skyText: $('sky-text'),
   card: $('card'), orb: $('card-orb'), cardName: $('card-name'), cardRole: $('card-role'), cardStatus: $('card-status'),
   cardMoodFill: $('card-mood-fill'), cardMoodText: $('card-mood-text'), cardHint: $('card-hint'),
-  armed: $('armed'), armedText: $('armed-text'), chronicle: $('chronicle'), chronText: $('chron-text'),
+  armed: $('armed'), armedText: $('armed-text'), chronicle: $('chronicle'), chronText: $('chron-text'), taskStrip: $('task-strip'),
   chronToggle: $('chron-toggle'), chronLog: $('chron-log'), chronList: $('chron-list'), chronCount: $('chron-count'),
   assumeBtn: $('assume-btn'),
   toast: $('toast'), bigtoast: $('bigtoast'), bigKicker: document.querySelector('#bigtoast .bt-kicker'), bigTitle: document.querySelector('#bigtoast .bt-title'), bigSub: document.querySelector('#bigtoast .bt-sub'),
@@ -104,6 +109,10 @@ const categoryOf = {};
 const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff };
 let activeCategory = POWER_CATEGORIES[0] ? POWER_CATEGORIES[0].id : 'miracles';
 const POWER_KEYS = { bless: '1', harvest: '2', meteor: '3', rain: '4' };
+/** View-only god task armed by the Tools buttons; a tap queues one `task` command. */
+let armedTask = null;
+const taskEls = {};
+const taskChips = {};
 function showCategory(id) {
   activeCategory = id;
   document.querySelectorAll('#power-tabs [data-cat]').forEach((tab) => {
@@ -113,6 +122,11 @@ function showCategory(id) {
     const el = powerEls[name];
     if (!el) continue;
     el.root.classList.toggle('is-hidden', categoryOf[name] !== id);
+  }
+  for (const kind of TASK_LIST) {
+    const el = taskEls[kind];
+    if (!el) continue;
+    el.classList.toggle('is-hidden', el.dataset.cat !== id);
   }
 }
 function buildPowerbar() {
@@ -138,12 +152,35 @@ function buildPowerbar() {
     const key = POWER_KEYS[name] ? '<span class="pk">' + POWER_KEYS[name] + '</span>' : '';
     button.innerHTML = key + '<span class="pn">' + def.label + '</span><span class="pf">' + (def.faithCost || 0) + '</span><span class="pc"><i></i></span>';
     button.addEventListener('click', () => {
+      armedTask = null;
       if (categoryOf[name]) showCategory(categoryOf[name]);
       queue({ type: 'arm', power: name });
     });
     powers.appendChild(button);
       powerEls[name] = { root: button, fill: button.querySelector('.pc i') };
     }
+  }
+  const taskCat = TASK_LIST.length ? (TASK_RULES.tasks[TASK_LIST[0]].category || 'tools') : 'tools';
+  for (const kind of TASK_LIST) {
+    const def = TASK_RULES.tasks[kind];
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'task-arm is-hidden';
+    button.dataset.task = kind;
+    button.dataset.cat = def.category || taskCat;
+    const costKeys = Object.keys(def.cost || {}).filter((key) => (def.cost[key] || 0) > 0);
+    const costText = costKeys.length ? costKeys.map((key) => def.cost[key] + key[0]).join(' ') : 'free';
+    button.title = costKeys.length ? 'Cost: ' + costKeys.map((key) => def.cost[key] + ' ' + key).join(', ') : 'No material cost';
+    button.innerHTML = '<span class="pn">' + def.label + '</span><span class="pf">' + costText + '</span>';
+    button.addEventListener('click', () => {
+      showCategory(def.category || taskCat);
+      if (armedTask === kind) { armedTask = null; showToast(def.label + ' set aside'); return; }
+      armedTask = kind;
+      if (sim.armedPower) queue({ type: 'arm', power: null });
+      showToast(def.hint);
+    });
+    powers.appendChild(button);
+    taskEls[kind] = button;
   }
   document.querySelectorAll('#speedbar [data-speed]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -157,7 +194,7 @@ function buildPowerbar() {
     button.addEventListener('click', () => queue({ type: 'setBrush', size: button.dataset.brush }));
   });
   const hand = $('hand-btn');
-  if (hand) hand.addEventListener('click', () => queue({ type: 'arm', power: null }));
+  if (hand) hand.addEventListener('click', () => { armedTask = null; queue({ type: 'arm', power: null }); });
   const gfx = $('gfx-select');
   if (gfx) {
     gfx.value = quality.pref || 'auto';
@@ -252,7 +289,10 @@ function updateCamera(dt) {
     cam.pos.copy(tmpPos); cam.look.copy(tmpLook);
   } else if (sim.mode === 'god') {
     const g = cam.god;
-    tmpFocus.set(g.focus.x, world.groundHeight(g.focus.x, g.focus.z) + 1.6, g.focus.z);
+    // Aim at the sky-isle surface when the focus sits over one, else the ground.
+    const skyIndex = world.skyIsleIndexAt(g.focus.x, g.focus.z);
+    const focusY = skyIndex >= 0 ? world.skySurfaceAt(skyIndex, g.focus.x, g.focus.z) : world.groundHeight(g.focus.x, g.focus.z);
+    tmpFocus.set(g.focus.x, focusY + 1.6, g.focus.z);
     orbitOffset(g.yaw, g.pitch, g.dist, tmpPos).add(tmpFocus);
     tmpLook.copy(tmpFocus); fovTarget = narrow ? 62 : 48;
     const k = 1 - Math.exp(-dt * 5.4);
@@ -398,7 +438,6 @@ const FLASH = {
   blight: ['#c9b6ff', 0.22],
   sky: ['#a9f4ff', 0.22],
   'sky-soft': ['#a9f4ff', 0.2],
-  shrine: ['#bfe9ff', 0.22],
   offer: ['#ffe3ad', 0.2],
 };
 function playFx(ev) {
@@ -426,10 +465,6 @@ function playFx(ev) {
   } else if (ev.kind === 'sky-arrive') {
     fx.addRing(ev.x, ev.y + 0.35, ev.z, 0.6, 5.0, 0x8ff4ff, 0.85);
     fx.burst(ev.x, ev.y + 1.3, ev.z, fx.PAL.sky, 30, { speed: 3.6, up: 3.6, life: 1.4, gravity: -0.5, spread: 0.9 });
-  } else if (ev.kind === 'shrine-new') fx.celebrate(ev.x, ev.y, ev.z, ev.accent);
-  else if (ev.kind === 'shrine-old') {
-    fx.addRing(ev.x, ev.y + 0.5, ev.z, 0.5, 3.6, ev.accent, 0.75);
-    fx.burst(ev.x, ev.y + 1.4, ev.z, fx.PAL.sky, 18, { speed: 2.4, up: 2.4, life: 1.1, gravity: -0.4, spread: 0.4 });
   } else if (ev.kind === 'offer') {
     fx.bless(ev.altarX, ev.altarZ);
     fx.addRing(ev.x, ev.y + 0.4, ev.z, 0.5, 3.0, 0xffd98a, 0.7);
@@ -441,15 +476,19 @@ function openSky() {
   fx.skyReveal(world.islandWorldPositions());
   if (sim.mode === 'god') {
     const narrow = lastLayout.narrow;
-    cam.god.focus.set(0, 8, narrow ? 4 : 0);
-    cam.god.yaw = 0;
-    cam.god.pitch = narrow ? 0.84 : 0.64;
-    cam.god.dist = narrow ? 340 : 190;
+    const openIndex = (sim.skyIslesOpen || []).findIndex(Boolean);
+    const def = ISLAND_DEFS[openIndex >= 0 ? openIndex : 0] || ISLAND_DEFS[0];
+    // The sky isles sit far out from the main island. Snap the view to the
+    // first one; the god camera pans freely from there with the sky open.
+    cam.god.focus.set(def.x, 8, def.z);
+    cam.god.yaw = Math.atan2(def.x, def.z);
+    cam.god.pitch = narrow ? 0.82 : 0.62;
+    cam.god.dist = narrow ? 300 : 220;
     cam.userZoomed = false;
   }
   playSound('sky'); flash('#a9f4ff', 0.36);
-  bigToast('The Sky Opens', 'Four floating isles descend — the northern Skyport awakens', 'sky', 4.6, 'Bronze Age');
-  say('The sky opens — step into a life and walk to the Skyport to visit four new sky isles');
+  bigToast('The Sky Opens', 'Four floating isles rise far beyond the coast — the Skyport awakens', 'sky', 4.6, 'Bronze Age');
+  say('The sky opens — far isles rise beyond the coast. Pan to them, or assume a life and ride the Skyport');
 }
 function applyEraEvent(ev) {
   world.refreshEra(ev.eraIndex);
@@ -547,6 +586,14 @@ function actCommand(actionId) {
   if (sim.phase !== 'playing' || sim.mode !== 'possess' || !sim.possessedId) return null;
   return { type: 'act', citizenId: sim.possessedId, action: actionId };
 }
+function setMoreOpen(open) {
+  const panel = $('act-more-panel');
+  const toggle = $('act-more-btn');
+  if (!panel || !toggle) return;
+  panel.hidden = !open;
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  toggle.textContent = open ? 'Less' : 'More';
+}
 function bindLifeBar() {
   const watch = $('watch-btn');
   const assume = $('assume-btn');
@@ -556,11 +603,12 @@ function bindLifeBar() {
   if (assume) assume.addEventListener('click', () => { const cmd = assumeCommand(); if (cmd) queue(cmd); });
   if (next) next.addEventListener('click', () => { const cmd = cycleCommand(); if (cmd) queue(cmd); });
   if (gather) gather.addEventListener('click', () => { if (sim.phase === 'playing' && sim.mode === 'possess') queue({ type: 'interact' }); });
-  // One button per ready action from `data/actions.json`. The phone life bar shows
-  // them only while the player possesses a citizen.
+  // One button per basic ready action from `data/actions.json`. The phone life bar shows
+  // them only while the player possesses a citizen. The other ready actions sit in the
+  // More panel so the basic row stays narrow on a phone.
   const lifeBar = $('life-bar');
   if (lifeBar) {
-    for (const action of READY_ACTIONS) {
+    for (const action of PAGE_ACTIONS) {
       const button = document.createElement('button');
       button.type = 'button';
       button.id = 'act-' + action.id;
@@ -569,6 +617,36 @@ function bindLifeBar() {
       button.textContent = action.label;
       button.addEventListener('click', () => { const cmd = actCommand(action.id); if (cmd) queue(cmd); });
       lifeBar.appendChild(button);
+    }
+    if (MORE_ACTIONS.length) {
+      const panel = document.createElement('div');
+      panel.id = 'act-more-panel';
+      panel.className = 'act-more-panel';
+      panel.hidden = true;
+      for (const action of MORE_ACTIONS) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'act-more-' + action.id;
+        button.className = 'act-more-action';
+        button.dataset.action = action.id;
+        button.textContent = action.label;
+        button.addEventListener('click', () => {
+          const cmd = actCommand(action.id);
+          if (cmd) queue(cmd);
+          setMoreOpen(false);
+        });
+        panel.appendChild(button);
+      }
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.id = 'act-more-btn';
+      more.className = 'act-more-btn';
+      more.setAttribute('aria-expanded', 'false');
+      more.setAttribute('aria-controls', 'act-more-panel');
+      more.textContent = 'More';
+      more.addEventListener('click', () => setMoreOpen(panel.hidden));
+      lifeBar.appendChild(more);
+      lifeBar.appendChild(panel);
     }
   }
 }
@@ -604,35 +682,59 @@ function paintAt(lx, ly, w, h) {
   queue({ type: 'cast', power: sim.armedPower, x: gp.x, z: gp.z });
   return true;
 }
+function taskAt(lx, ly, w, h) {
+  if (!armedTask || sim.phase !== 'playing' || paintLatched) return false;
+  const gp = groundPointAt(lx, ly, w, h);
+  if (!gp) return false;
+  paintLatched = true;
+  queue({ type: 'task', kind: armedTask, x: gp.x, z: gp.z });
+  return true;
+}
 function updateAimRing() {
-  if (!aimClient || sim.phase !== 'playing' || !sim.armedPower) {
+  if (!aimClient || sim.phase !== 'playing' || (!sim.armedPower && !armedTask)) {
     aimRing.visible = false;
     return;
   }
   const gp = groundPointAt(aimClient.x, aimClient.y, aimClient.w, aimClient.h);
   if (!gp) { aimRing.visible = false; return; }
-  const radius = powerRadius(sim.armedPower, sim.brush);
-  aimRing.scale.setScalar(radius > 0 ? radius : 2.2);
+  if (armedTask) {
+    const def = TASK_RULES.tasks[armedTask];
+    aimRing.scale.setScalar(def && def.siteRadius ? def.siteRadius : 4);
+    aimRing.material.color.setHex(0x8fdfff);
+  } else {
+    const radius = powerRadius(sim.armedPower, sim.brush);
+    aimRing.scale.setScalar(radius > 0 ? radius : 2.2);
+    aimRing.material.color.setHex(CATEGORY_COLOR[categoryOf[sim.armedPower]] || 0xffd98a);
+  }
   aimRing.position.set(gp.x, world.groundHeight(gp.x, gp.z) + 0.2, gp.z);
-  aimRing.material.color.setHex(CATEGORY_COLOR[categoryOf[sim.armedPower]] || 0xffd98a);
   aimRing.visible = true;
 }
 function handleTap(lx, ly, w, h, button) {
   if (sim.phase !== 'playing') return;
   if (button === 2) {
     if (sim.armedPower) queue({ type: 'arm', power: sim.armedPower });
-    else queue({ type: 'tap', x: 0, z: 0, button: 2 });
+    else if (armedTask) {
+      const def = TASK_RULES.tasks[armedTask];
+      armedTask = null;
+      showToast((def ? def.label : 'Task') + ' set aside');
+    } else queue({ type: 'tap', x: 0, z: 0, button: 2 });
     return;
   }
   if (sim.armedPower) {
     paintAt(lx, ly, w, h);
     return;
   }
+  if (armedTask) {
+    taskAt(lx, ly, w, h);
+    return;
+  }
   const hit = pickCitizen(lx, ly, w, h);
   if (hit) { queue({ type: 'pick', citizenId: hit.id }); return; }
   const gp = groundPointAt(lx, ly, w, h);
   if (!gp || sim.mode === 'possess') return;
-  const q = world.clampToIsland(gp.x, gp.z, 7);
+  // With the sky open the god camera moves further, so a tap may set the focus
+  // far from the main isle. Watch-mode taps still land on the main isle.
+  const q = sim.mode === 'god' && sim.skyOpen ? { x: gp.x, z: gp.z } : world.clampToIsland(gp.x, gp.z, 7);
   if (sim.mode === 'watch') {
     queue({ type: 'tap', x: q.x, z: q.z });
     cam.god.focus.set(q.x, 2, q.z);
@@ -646,9 +748,12 @@ canvas.addEventListener('pointerdown', (e) => {
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   if (pointers.size === 1) {
     dragInfo = { id: e.pointerId, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), moved: false, button: e.button, painted: false };
-    if (sim.armedPower && e.button === 0) {
+    if ((sim.armedPower || armedTask) && e.button === 0) {
       const r = canvas.getBoundingClientRect();
-      if (paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) dragInfo.painted = true;
+      const hit = sim.armedPower
+        ? paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+        : taskAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+      if (hit) dragInfo.painted = true;
     }
   } else if (pointers.size === 2) {
     dragInfo = null;
@@ -669,9 +774,12 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - dragInfo.lx, dy = e.clientY - dragInfo.ly;
   dragInfo.lx = e.clientX; dragInfo.ly = e.clientY;
   if (Math.hypot(e.clientX - dragInfo.sx, e.clientY - dragInfo.sy) > 7) dragInfo.moved = true;
-  if (dragInfo.moved && sim.armedPower && dragInfo.button !== 2) {
+  if (dragInfo.moved && (sim.armedPower || armedTask) && dragInfo.button !== 2) {
     const r = canvas.getBoundingClientRect();
-    if (paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)) dragInfo.painted = true;
+    const hit = sim.armedPower
+      ? paintAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height)
+      : taskAt(e.clientX - r.left, e.clientY - r.top, r.width, r.height);
+    if (hit) dragInfo.painted = true;
   } else if (dragInfo.moved) orbitBy(dx, dy);
 });
 canvas.addEventListener('pointerleave', () => { aimClient = null; });
@@ -711,10 +819,10 @@ function readFrameCommands(frameDt) {
     if (cmd) edges.push(cmd);
     else if (sim.mode !== 'possess') showToast('Assume a life to ' + action.label.toLowerCase());
   }
-  if (input.pressed('bless')) { showCategory(categoryOf.bless || activeCategory); edges.push({ type: 'arm', power: 'bless' }); }
-  if (input.pressed('harvest')) { showCategory(categoryOf.harvest || activeCategory); edges.push({ type: 'arm', power: 'harvest' }); }
-  if (input.pressed('meteor')) { showCategory(categoryOf.meteor || activeCategory); edges.push({ type: 'arm', power: 'meteor' }); }
-  if (input.pressed('rain')) { showCategory(categoryOf.rain || activeCategory); edges.push({ type: 'arm', power: 'rain' }); }
+  if (input.pressed('bless')) { armedTask = null; showCategory(categoryOf.bless || activeCategory); edges.push({ type: 'arm', power: 'bless' }); }
+  if (input.pressed('harvest')) { armedTask = null; showCategory(categoryOf.harvest || activeCategory); edges.push({ type: 'arm', power: 'harvest' }); }
+  if (input.pressed('meteor')) { armedTask = null; showCategory(categoryOf.meteor || activeCategory); edges.push({ type: 'arm', power: 'meteor' }); }
+  if (input.pressed('rain')) { armedTask = null; showCategory(categoryOf.rain || activeCategory); edges.push({ type: 'arm', power: 'rain' }); }
   const mx = input.axis('moveX') || 0, my = input.axis('moveY') || 0;
   if (Math.abs(mx) + Math.abs(my) < 0.02) return { edges, move: null };
   if (sim.mode === 'possess' && sim.possessedId) {
@@ -728,11 +836,10 @@ function readFrameCommands(frameDt) {
     const sp = 16 + cam.god.dist * 0.2;
     cam.god.focus.x += (rxD * mx + fxD * my) * sp * frameDt;
     cam.god.focus.z += (rzD * mx + fzD * my) * sp * frameDt;
-    if (sim.skyOpen) {
-      const fx0 = cam.god.focus.x, fz0 = cam.god.focus.z, rr = Math.hypot(fx0, fz0);
-      const clampR = TRADE_RULES.godFocusClamp;
-      if (rr > clampR) { cam.god.focus.x = (fx0 / rr) * clampR; cam.god.focus.z = (fz0 / rr) * clampR; }
-    } else {
+    // Owner answer 31 Dec 2026: the god camera moves further. With the sky
+    // open it pans freely to reach the far sky isles; before the sky opens
+    // it still stops at the main-isle edge.
+    if (!sim.skyOpen) {
       const q = world.clampToIsland(cam.god.focus.x, cam.god.focus.z, 5);
       cam.god.focus.x = q.x; cam.god.focus.z = q.z;
     }
@@ -750,9 +857,52 @@ function clockInfo(t) {
   if (h < 20.5) return { phase: 'dusk', name: 'Dusk' };
   return { phase: 'night', name: 'Night' };
 }
+function updateTaskStrip() {
+  const strip = ui.taskStrip;
+  if (!strip) return;
+  const active = (sim.tasks || []).filter((t) => t.status === 'gathering' || t.status === 'working');
+  if (!active.length) {
+    if (strip.__n !== 0) { strip.replaceChildren(); strip.hidden = true; strip.__n = 0; }
+    return;
+  }
+  strip.hidden = false;
+  strip.__n = active.length;
+  const key = active.map((t) => t.id).join(',');
+  if (strip.__key !== key) {
+    strip.__key = key;
+    strip.replaceChildren();
+    for (const t of active) {
+      const def = TASK_RULES.tasks[t.kind];
+      if (!def) continue;
+      const chip = document.createElement('span');
+      chip.className = 'task-chip';
+      const name = document.createElement('b');
+      name.textContent = def.label;
+      const bar = document.createElement('span');
+      bar.className = 'task-bar';
+      const fill = document.createElement('i');
+      bar.appendChild(fill);
+      const st = document.createElement('small');
+      chip.append(name, bar, st);
+      strip.appendChild(chip);
+      taskChips[t.id] = { fill, st };
+    }
+  }
+  for (const t of active) {
+    const chip = taskChips[t.id];
+    if (!chip) continue;
+    const frac = t.work > 0 ? Math.max(0, Math.min(1, t.progress / t.work)) : 0;
+    const w = Math.round(frac * 100) + '%';
+    if (chip.fill.__w !== w) { chip.fill.__w = w; chip.fill.style.width = w; }
+    setText(chip.st, t.status === 'gathering' ? 'gathering' : Math.round(frac * 100) + '%');
+  }
+}
 function updateHud() {
   const play = sim.phase === 'playing' ? sim.mode : 'intro';
   if (document.body.dataset.play !== play) document.body.dataset.play = play;
+  // A god task is a god-view arm. Possession puts the task aside so the
+  // banner does not stay up while the player is living a citizen's life.
+  if (sim.mode === 'possess') armedTask = null;
   if (ui.assumeBtn) setText(ui.assumeBtn, sim.mode === 'possess' ? 'Release' : 'Assume');
   const era = ERAS[sim.eraIndex];
   setText(ui.eraName, era.name); setText(ui.eraSub, era.sub);
@@ -765,22 +915,21 @@ function updateHud() {
   setText(ui.dayText, 'Day ' + sim.day);
   if (ui.skyPill.__open !== sim.skyOpen) { ui.skyPill.__open = sim.skyOpen; ui.skyPill.classList.toggle('open', sim.skyOpen); }
   const openCount = (sim.skyIslesOpen || []).filter(Boolean).length;
-  setText(ui.skyText, sim.skyOpen ? 'Sky Open · ' + openCount + '/' + world.islands.length + ' · shrines ' + sim.skyShrineCount + '/' + world.islands.length : 'Sky Dormant');
+  setText(ui.skyText, sim.skyOpen ? 'Sky Open · ' + openCount + '/' + world.islands.length : 'Sky Dormant');
   const c = selectedCitizen();
   if (ui.card.__show !== !!c) { ui.card.__show = !!c; ui.card.classList.toggle('show', !!c); }
   if (c) {
     const mine = sim.mode === 'possess' && sim.possessedId === c.id;
     if (ui.card.__poss !== mine) { ui.card.__poss = mine; ui.card.classList.toggle('possessed', mine); }
-    setText(ui.cardName, c.name); setText(ui.cardRole, c.role + ' · Age ' + c.age);
+    setText(ui.cardName, c.name); setText(ui.cardRole, c.role + ' · Age ' + Math.floor(c.age));
     let statusText;
     if (mine) {
       if (c.skyIsle >= 0) {
         const i = c.skyIsle, def = world.islands[i].userData.def;
-        const sh = world.skyShrineWorld(i), pad = world.skyPadWorld(i);
-        const dSh = Math.hypot(c.x - sh.x, c.z - sh.z), dPad = Math.hypot(c.x - pad.x, c.z - pad.z);
-        if (dSh <= 4.4) statusText = sim.skyShrines[i] ? 'Beside the shining ' + def.name + ' shrine' : 'At the ' + def.name + ' shrine — Interact to awaken it';
-        else if (dPad <= 4.2) statusText = 'On the skyway pad — Interact to travel to ' + world.islands[(i + 1) % world.islands.length].userData.def.name;
-        else statusText = 'Exploring ' + def.name + ' · shrine ' + Math.round(dSh) + 'm · pad ' + Math.round(dPad) + 'm';
+        const pad = world.skyPadWorld(i);
+        const dPad = Math.hypot(c.x - pad.x, c.z - pad.z);
+        if (dPad <= 4.2) statusText = 'On the skyway pad — Interact to step to the next isle';
+        else statusText = 'Exploring ' + def.name + ' · pad ' + Math.round(dPad) + 'm';
       } else {
         const sp = world.sites.skyport, dSp = Math.hypot(c.x - sp.x, c.z - sp.z);
         if (sim.carried > 0) statusText = 'Carrying ' + sim.carried + ' spirit bloom' + (sim.carried > 1 ? 's' : '') + ' — offer them at the altar';
@@ -792,7 +941,7 @@ function updateHud() {
     const mood = Math.round(c.mood); ui.cardMoodFill.style.width = mood + '%'; setText(ui.cardMoodText, String(mood));
     const hint = mine
       ? (c.skyIsle >= 0
-        ? '<b>Move</b> with WASD or the stick<br><b>Interact</b> at the shrine crystal and the glowing skyway pad<br><b>Assume</b> again to return to watching'
+        ? '<b>Move</b> with WASD or the stick<br><b>Interact</b> at the glowing skyway pad<br><b>Assume</b> again to return to watching'
         : '<b>Move</b> with WASD or the stick<br><b>Gather / Interact</b> at blooms, the altar and the northern Skyport<br><b>Assume</b> again to return to watching')
       : '<b>Assume</b> to step into ' + c.name + '\u2019s life<br><b>Next</b> meets another citizen · tap the ground to return';
     if (ui.cardHint.__h !== hint) { ui.cardHint.__h = hint; ui.cardHint.innerHTML = hint; }
@@ -806,14 +955,21 @@ function updateHud() {
       ui.orb.style.boxShadow = '0 0 18px ' + glowCss + ', inset 0 -7px 10px rgba(0,0,0,.32)';
     }
   }
-  const armed = !!sim.armedPower;
+  if (sim.armedPower && armedTask) armedTask = null;
+  const armed = !!sim.armedPower || !!armedTask;
   if (ui.armed.__a !== armed) { ui.armed.__a = armed; ui.armed.classList.toggle('show', armed); }
   if (armed) {
-    const p = POWERS[sim.armedPower], cd = sim.cooldowns[sim.armedPower];
-    if (ui.armed.dataset.power !== sim.armedPower) ui.armed.dataset.power = sim.armedPower;
-    const cost = p.faithCost || 0;
-    const afford = cost > 0 ? ' · ' + cost + ' Faith' : '';
-    setText(ui.armedText, (cd > 0.05 ? p.label + ' recharging — hold to paint' : p.label + ' armed — tap or drag' + afford));
+    if (armedTask) {
+      const taskDefNow = TASK_RULES.tasks[armedTask];
+      if (ui.armed.dataset.power !== 'task') ui.armed.dataset.power = 'task';
+      setText(ui.armedText, (taskDefNow ? taskDefNow.label : 'Task') + ' armed — tap the ground');
+    } else {
+      const p = POWERS[sim.armedPower], cd = sim.cooldowns[sim.armedPower];
+      if (ui.armed.dataset.power !== sim.armedPower) ui.armed.dataset.power = sim.armedPower;
+      const cost = p.faithCost || 0;
+      const afford = cost > 0 ? ' · ' + cost + ' Faith' : '';
+      setText(ui.armedText, (cd > 0.05 ? p.label + ' recharging — hold to paint' : p.label + ' armed — tap or drag' + afford));
+    }
   }
   const hand = $('hand-btn');
   if (hand && hand.__on !== !armed) { hand.__on = !armed; hand.classList.toggle('on', !armed); }
@@ -837,6 +993,13 @@ function updateHud() {
     const poor = (def.faithCost || 0) > 0 && sim.faith + 1e-6 < def.faithCost;
     if (el.root.__poor !== poor) { el.root.__poor = poor; el.root.classList.toggle('poor', poor); }
   }
+  for (const kind of TASK_LIST) {
+    const el = taskEls[kind];
+    if (!el) continue;
+    const on = armedTask === kind;
+    if (el.__armed !== on) { el.__armed = on; el.classList.toggle('armed', on); }
+  }
+  updateTaskStrip();
 }
 function tickOverlays(dt) {
   if (toastTime > 0) { toastTime -= dt; if (toastTime <= 0) ui.toast.classList.remove('show'); }
@@ -864,6 +1027,8 @@ function presentWorld(frameDt) {
     bridges: sim.bridges,
     grownBuildings: sim.grownBuildings,
     civs: sim.civs,
+    tasks: sim.tasks,
+    canals: sim.canals,
   });
   citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
   civView.present(sim, sim.elapsed);
@@ -933,6 +1098,23 @@ function ensurePossessed() {
   noteCamera();
   return !!sim.possessedId;
 }
+function saveGame() {
+  if (sim.phase !== 'playing') { showToast('Awaken the world before saving'); return null; }
+  let text;
+  try { text = saveState(sim); } catch (err) { showToast('Save failed — the world could not be saved'); return null; }
+  const filename = 'aether-isles-day-' + sim.day + '.json';
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = filename; link.style.display = 'none';
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) { /* the download is optional; the hook still returns the save */ }
+  showToast('World saved — ' + filename);
+  return { filename, bytes: text.length };
+}
+const saveBtn = $('save-btn');
+if (saveBtn) saveBtn.addEventListener('click', () => saveGame());
 function begin() { if (sim.phase === 'intro') queue({ type: 'begin' }); }
 $('begin').addEventListener('click', begin);
 window.addEventListener('keydown', (e) => {
@@ -958,9 +1140,7 @@ AS.expose('progress', () => sim.progress);
 AS.expose('progressPct', () => progressPct());
 AS.expose('skyOpen', () => sim.skyOpen);
 AS.expose('skyBlend', () => sim.skyBlend);
-AS.expose('skyShrineCount', () => sim.skyShrineCount);
-AS.expose('skyShrines', () => sim.skyShrines.slice());
-AS.expose('pilgrimDone', () => sim.pilgrimDone);
+AS.expose('skyIslesOpen', () => (sim.skyIslesOpen || []).slice());
 AS.expose('possessedSky', () => { const c = currentCitizen(); return c ? c.skyIsle : -1; });
 AS.expose('selectedRole', () => { const c = currentCitizen(); return c ? c.role : ''; });
 AS.expose('food', () => sim.food);
@@ -1043,14 +1223,6 @@ AS.exposeAction('travelSky', (to) => {
   const c = possessedCitizen();
   return c ? c.skyIsle : -1;
 });
-AS.exposeAction('gotoShrine', (i = 0) => {
-  if (!ensurePossessed()) return false;
-  const placed = placeAtShrine(sim, sim.possessedId, Number(i) || 0);
-  if (placed.error) return placed;
-  sim = placed.state;
-  for (const ev of placed.events || []) applyViewEvent(ev);
-  return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
-});
 AS.exposeAction('gotoPad', (i = 0) => {
   if (!ensurePossessed()) return false;
   const placed = placeAtPad(sim, sim.possessedId, Number(i) || 0);
@@ -1059,7 +1231,52 @@ AS.exposeAction('gotoPad', (i = 0) => {
   for (const ev of placed.events || []) applyViewEvent(ev);
   return { x: placed.x, y: placed.y, z: placed.z, isle: placed.isle, dist: placed.dist };
 });
+AS.exposeAction('godView', () => {
+  if (sim.phase !== 'playing' || sim.mode === 'possess') return false;
+  sim.mode = 'god';
+  sim.selectedId = 0;
+  sim.possessedId = 0;
+  return sim.mode;
+});
+AS.exposeAction('aimField', () => {
+  if (sim.phase === 'playing' && sim.mode !== 'possess') {
+    sim.mode = 'god';
+    sim.selectedId = 0;
+  }
+  const fields = createLayout().fields;
+  let best = null;
+  let bd = Infinity;
+  for (const f of fields) {
+    const d = Math.hypot(f.x - cam.god.focus.x, f.z - cam.god.focus.z);
+    if (d < bd) { bd = d; best = f; }
+  }
+  if (!best) return false;
+  cam.god.focus.set(best.x, 2, best.z);
+  cam.god.pitch = 1.1;
+  cam.god.dist = 80;
+  cam.userZoomed = true;
+  // Snap the view. The god camera otherwise lerps, and a centre tap can land
+  // before the field is under the middle of the canvas.
+  tmpFocus.set(best.x, world.groundHeight(best.x, best.z) + 1.6, best.z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
+  return { x: best.x, z: best.z };
+});
+AS.exposeAction('centreGod', () => {
+  const narrow = lastLayout.narrow;
+  cam.god.focus.set(narrow ? 0 : 4, 2, narrow ? 6 : 4);
+  cam.god.pitch = narrow ? 0.84 : 0.62;
+  cam.god.dist = narrow ? 230 : 150;
+  cam.userZoomed = false;
+  tmpFocus.set(cam.god.focus.x, world.groundHeight(cam.god.focus.x, cam.god.focus.z) + 1.6, cam.god.focus.z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
+  return { x: cam.god.focus.x, z: cam.god.focus.z };
+});
 AS.exposeAction('snapCamera', () => { cam.init = false; });
+AS.exposeAction('save', () => saveGame());
 
 loadAudioAssets();
 updateHud();

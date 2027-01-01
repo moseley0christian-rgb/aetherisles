@@ -1,0 +1,543 @@
+/**
+ * God task powers. The player tells citizens what to do — dig a river, build
+ * a house, mine a mountain. One command starts one task and changes state
+ * once: the task record is appended and any materials already in the tribe's
+ * stock are set aside. Citizens then walk to the site, gather what is missing
+ * from real stock, work, and leave a real result in state.
+ *
+ * Every rate, cost, quota, and clearance lives in `data/tasks.json` as an
+ * `[OWNER DECISION]` placeholder.
+ */
+import { CIV_RULES, civById, wedgeOwner } from './civs.js';
+import { TASK_RULES } from './constants.js';
+import { canalPoints, distToCanal } from './canals.js';
+import { houseWorldOf, raiseHouseAt } from './growth.js';
+import { ALTAR, buildingSiteOk, createLayout, obstaclesFor, resolveObstacles } from './layout.js';
+import { BUILDING_RULES } from './routes.js';
+import { distToRiver } from './river.js';
+import { rngNext } from './rng.js';
+import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt } from './terrain.js';
+
+const TAU = Math.PI * 2;
+/** Prototype global food cap from `sim/clock.js`. */
+const FOOD_CAP = 120;
+
+/**
+ * @typedef {import('./state.js').SimState} SimState
+ */
+
+/**
+ * @typedef {Object} TaskRecord
+ * @property {number} id
+ * @property {string} kind `dig_river`, `build_house`, or `mine_mountain`.
+ * @property {number} x
+ * @property {number} z
+ * @property {number} rot Channel direction in radians (`dig_river` only).
+ * @property {'gathering'|'working'|'done'|'failed'} status
+ * @property {number} progress Work done so far, in work units.
+ * @property {number} work Work units the task needs.
+ * @property {number} yieldPerWork Stone per work unit (`mine_mountain` only).
+ * @property {number} quota Total stone the mine yields (`mine_mountain` only).
+ * @property {number} yielded Stone delivered to stock so far (`mine_mountain` only).
+ * @property {Record<string, number>} materials Materials still to gather.
+ * @property {number[]} workers Citizen ids on this task.
+ * @property {string|null} civId Tribe that owns the site.
+ * @property {object|null} result What the finished task left in state.
+ */
+
+/**
+ * @param {string} kind
+ */
+export function taskDef(kind) {
+  return TASK_RULES.tasks[kind] || null;
+}
+
+/**
+ * @param {string} status
+ */
+function isActive(status) {
+  return status === 'gathering' || status === 'working';
+}
+
+/**
+ * @param {SimState} state
+ * @param {number} id
+ */
+function findCitizen(state, id) {
+  if (!id) return null;
+  for (const c of state.citizens) if (c.id === id) return c;
+  return null;
+}
+
+/**
+ * Tasks the citizens are still working on.
+ * @param {SimState} state
+ */
+export function activeTasks(state) {
+  return (state.tasks || []).filter((task) => isActive(task.status));
+}
+
+/**
+ * @param {TaskRecord} task 0..1
+ */
+export function taskProgress(task) {
+  if (!task || !(task.work > 0)) return 0;
+  return Math.max(0, Math.min(1, task.progress / task.work));
+}
+
+/**
+ * @param {SimState} state
+ * @param {string} kind
+ * @param {number} x
+ * @param {number} z
+ */
+function canalSiteOk(state, kind, x, z) {
+  const def = TASK_RULES.tasks[kind];
+  const rot = Math.atan2(z, x) + Math.PI / 2;
+  const pts = canalPoints({ x, z, rot, length: def.length });
+  const layout = createLayout();
+  const buildings = layout.buildings.concat(state.grownBuildings || []);
+  const gap = def.halfWidth + def.buildingClearance;
+  for (const p of pts) {
+    if (Math.hypot(p.x, p.z) > radiusAt(Math.atan2(p.z, p.x)) - def.rimMargin) return false;
+    if (distToRiver(p.x, p.z) < def.riverClearance) return false;
+    if (Math.hypot(p.x - PLAZA.x, p.z - PLAZA.z) < gap) return false;
+    if (Math.hypot(p.x - TREE_POS.x, p.z - TREE_POS.z) < gap) return false;
+    if (Math.hypot(p.x - ALTAR.x, p.z - ALTAR.z) < gap) return false;
+    for (const b of buildings) if (Math.hypot(p.x - b.x, p.z - b.z) < gap) return false;
+    for (const s of layout.sites) if (Math.hypot(p.x - s.x, p.z - s.z) - s.r < gap) return false;
+    for (const f of layout.fields) if (Math.hypot(p.x - f.x, p.z - f.z) < gap) return false;
+    for (const canal of state.canals || []) if (distToCanal(p.x, p.z, canal) < def.halfWidth + def.canalGap) return false;
+  }
+  return true;
+}
+
+/**
+ * Why a task command would not start, or `null` when it can. Reasons:
+ * `bad-kind`, `busy` (too many active tasks), `edge`, `spot`.
+ * @param {SimState} state
+ * @param {string} kind
+ * @param {number} x
+ * @param {number} z
+ * @returns {string|null}
+ */
+export function taskFailure(state, kind, x, z) {
+  const def = taskDef(kind);
+  if (!def) return 'bad-kind';
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return 'bad-point';
+  if (activeTasks(state).length >= TASK_RULES.maxActive) return 'busy';
+  if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - (def.rimMargin || BUILDING_RULES.placement.rimMargin)) return 'edge';
+  for (const task of state.tasks || []) {
+    if (!isActive(task.status)) continue;
+    if (Math.hypot(task.x - x, task.z - z) < def.taskClearance) return 'spot';
+  }
+  if (kind === 'dig_river') return canalSiteOk(state, kind, x, z) ? null : 'spot';
+  if (!buildingSiteOk(x, z, houseWorldOf(state))) return 'spot';
+  if (kind === 'mine_mountain') {
+    for (const mine of state.mines || []) {
+      if (Math.hypot(mine.x - x, mine.z - z) < def.pitClearance) return 'spot';
+    }
+  }
+  return null;
+}
+
+/**
+ * Short toast copy for a refused task command.
+ * @param {string} reason
+ * @param {string} kind
+ */
+export function taskFailText(reason, kind) {
+  const def = taskDef(kind);
+  if (reason === 'busy') return 'The people already carry as many god tasks as they can hold';
+  if (reason === 'edge') return "The task site lies beyond the isle's edge";
+  if (reason === 'spot' && def && def.blockedText) return def.blockedText;
+  return 'The people cannot start that task';
+}
+
+/**
+ * Start one task on a copy of the state. The caller has already checked
+ * `taskFailure`. Any materials already in the tribe's stock are set aside at
+ * once; the rest are gathered before work begins.
+ * @param {SimState} state
+ * @param {string} kind
+ * @param {number} x
+ * @param {number} z
+ * @param {object[]} events
+ * @returns {TaskRecord}
+ */
+export function startTask(state, kind, x, z, events) {
+  const def = TASK_RULES.tasks[kind];
+  const civId = wedgeOwner(state, x, z);
+  const civ = civById(state, civId) || state.civs.find((c) => c.location === 'main-island') || null;
+  const cost = def.cost || {};
+  /** @type {Record<string, number>} */
+  const materials = {};
+  let missing = false;
+  for (const key of Object.keys(cost)) {
+    const want = cost[key] || 0;
+    if (want <= 0) continue;
+    const have = civ ? Math.max(0, Math.min(civ.stock[key] || 0, want)) : 0;
+    if (civ && have > 0) civ.stock[key] = (civ.stock[key] || 0) - have;
+    const left = want - have;
+    materials[key] = left;
+    if (left > 0) missing = true;
+  }
+  const id = state.nextTaskId++;
+  const rot = kind === 'dig_river' ? Math.atan2(z, x) + Math.PI / 2 : 0;
+  const yieldPerWork = def.yieldPerWork || 0;
+  /** @type {TaskRecord} */
+  const task = {
+    id,
+    kind,
+    x,
+    z,
+    rot,
+    status: missing ? 'gathering' : 'working',
+    progress: 0,
+    work: def.work,
+    yieldPerWork,
+    quota: def.work * yieldPerWork,
+    yielded: 0,
+    materials,
+    workers: [],
+    civId: civ ? civ.id : null,
+    result: null,
+  };
+  state.tasks.push(task);
+  if (kind === 'mine_mountain' && task.status === 'working') ensureMine(state, task);
+  const who = civ ? civ.name : 'The people';
+  events.push({ type: 'chronicle', text: who + ' ' + def.startLine });
+  if (missing) events.push({ type: 'chronicle', text: who + ' ' + def.gatherLine });
+  return task;
+}
+
+/**
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ */
+function ensureMine(state, task) {
+  if ((state.mines || []).some((mine) => mine.taskId === task.id)) return;
+  const quota = task.quota;
+  state.mines.push({
+    id: task.id,
+    taskId: task.id,
+    x: task.x,
+    z: task.z,
+    civId: task.civId,
+    quota,
+    yielded: 0,
+    remaining: quota,
+  });
+}
+
+/**
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ * @param {object} def
+ */
+function dropTask(c) {
+  if (!c || !c.taskId) return;
+  delete c.taskId;
+  if (c.routine === 'task') c.routine = '';
+  c.wait = 0;
+}
+
+function assignWorkers(state, task, def) {
+  const cap = def.workers;
+  const kept = [];
+  for (const id of task.workers) {
+    const c = findCitizen(state, id);
+    if (c && c.state === 'ai' && c.skyIsle < 0 && c.taskId === task.id) kept.push(id);
+    else if (c && c.taskId === task.id) dropTask(c);
+  }
+  task.workers = kept;
+  // A possessed, travelling, or otherwise unavailable citizen must not keep
+  // the task mark, or the AI skip in stepCitizens leaves them idle forever.
+  for (const c of state.citizens) {
+    if (c.taskId === task.id && !task.workers.includes(c.id)) dropTask(c);
+  }
+  if (task.workers.length >= cap) return;
+  const pool = [];
+  for (const c of state.citizens) {
+    if (c.state !== 'ai' || c.skyIsle >= 0 || c.taskId) continue;
+    pool.push({ c, d: Math.hypot(c.x - task.x, c.z - task.z) });
+  }
+  pool.sort((a, b) => a.d - b.d || a.c.id - b.c.id);
+  for (const row of pool) {
+    if (task.workers.length >= cap) break;
+    const c = row.c;
+    c.taskId = task.id;
+    c.routine = 'task';
+    c.going = def.going;
+    c.at = def.at;
+    c.status = def.going;
+    c.wait = 0;
+    task.workers.push(c.id);
+  }
+}
+
+/**
+ * Walk one worker toward the site. Returns true when the worker is close
+ * enough to work.
+ * @param {TaskRecord} task
+ * @param {object} def
+ * @param {Record<string, any>} c
+ * @param {number} dt
+ * @param {{ x: number, z: number, r: number }[]} obstacles
+ */
+function moveWorker(task, def, c, dt, obstacles) {
+  c.tx = task.x;
+  c.tz = task.z;
+  const dx = task.x - c.x;
+  const dz = task.z - c.z;
+  const dist = Math.hypot(dx, dz);
+  const reach = TASK_RULES.workerReach;
+  if (dist > reach) {
+    const step = Math.min(dist, c.speed * dt);
+    const nx = c.x + (dx / dist) * step;
+    const nz = c.z + (dz / dist) * step;
+    const p = resolveObstacles(nx, nz, 0.42, obstacles);
+    const q = clampToIsland(p.x, p.z, 2.4);
+    c.x = q.x;
+    c.z = q.z;
+    c.y = groundHeight(c.x, c.z);
+    c.targetHeading = Math.atan2(dx, dz);
+    let diff = c.targetHeading - c.heading;
+    while (diff > Math.PI) diff -= TAU;
+    while (diff < -Math.PI) diff += TAU;
+    c.heading += diff * Math.min(1, dt * 7);
+    c.status = def.going;
+    return false;
+  }
+  c.status = def.at;
+  return true;
+}
+
+/**
+ * Gather missing materials into the tribe's real stock. The stock is capped
+ * by the civilization stock ceiling. Once every missing key is covered, the
+ * cost is deducted and work begins.
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ * @param {object} def
+ * @param {object} civ
+ * @param {number} onsite
+ * @param {number} dt
+ * @param {object[]} events
+ */
+function gather(state, task, def, civ, onsite, dt, events) {
+  const rng = { s: state.citizenRng | 0 };
+  const cap = CIV_RULES.stockMax;
+  for (const key of Object.keys(task.materials)) {
+    const left = task.materials[key];
+    if (left <= 0) continue;
+    const variance = 1 + TASK_RULES.gatherVariance * (rngNext(rng) - 0.5);
+    const gain = def.gatherRate * onsite * dt * variance;
+    civ.stock[key] = Math.max(0, Math.min(cap, (civ.stock[key] || 0) + gain));
+  }
+  state.citizenRng = rng.s;
+  for (const key of Object.keys(task.materials)) {
+    if ((civ.stock[key] || 0) + 1e-9 < task.materials[key]) return;
+  }
+  for (const key of Object.keys(task.materials)) {
+    const left = task.materials[key];
+    civ.stock[key] = Math.max(0, (civ.stock[key] || 0) - left);
+    task.materials[key] = 0;
+  }
+  task.status = 'working';
+  if (task.kind === 'mine_mountain') ensureMine(state, task);
+  events.push({ type: 'chronicle', text: civ.name + ' ' + def.readyLine });
+}
+
+/**
+ * Advance work. The mine turns work directly into real stone in the tribe's
+ * stock, up to its quota. Other tasks fill their work meter and then finish.
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ * @param {object} def
+ * @param {object} civ
+ * @param {number} onsite
+ * @param {number} dt
+ * @param {object[]} events
+ */
+function advanceWork(state, task, def, civ, onsite, dt, events) {
+  const step = def.workRate * onsite * dt;
+  if (task.kind === 'mine_mountain') {
+    const cap = CIV_RULES.stockMax;
+    const want = Math.min(step * task.yieldPerWork, task.quota - task.yielded);
+    const before = Math.max(0, civ.stock.stone || 0);
+    const after = Math.min(cap, before + want);
+    const actual = after - before;
+    civ.stock.stone = after;
+    task.yielded += actual;
+    const mine = (state.mines || []).find((m) => m.taskId === task.id);
+    if (task.yielded + 1e-9 >= task.quota) {
+      task.yielded = task.quota;
+      if (mine) {
+        mine.yielded = task.quota;
+        mine.remaining = 0;
+      }
+      finishTask(state, task, def, civ, events);
+      return;
+    }
+    if (mine) {
+      mine.yielded = task.yielded;
+      mine.remaining = Math.max(0, task.quota - task.yielded);
+    }
+    task.progress = task.yieldPerWork > 0 ? task.yielded / task.yieldPerWork : 0;
+    return;
+  }
+  const left = Math.max(0, task.work - task.progress);
+  task.progress += Math.min(left, step);
+  if (task.progress + 1e-9 >= task.work) finishTask(state, task, def, civ, events);
+}
+
+/**
+ * @param {SimState} state
+ * @param {number} id
+ */
+function findCitizenRef(state, id) {
+  for (const c of state.citizens) if (c.id === id) return c;
+  return null;
+}
+
+/**
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ */
+function releaseWorkers(state, task) {
+  for (const id of task.workers) {
+    const c = findCitizenRef(state, id);
+    if (!c) continue;
+    if (c.taskId === task.id) {
+      delete c.taskId;
+      c.routine = '';
+      c.wait = 0;
+      c.tx = c.x;
+      c.tz = c.z;
+      c.status = 'Back to the day';
+    }
+  }
+  task.workers = [];
+}
+
+/**
+ * Pick the tapped pad, or the nearest legal pad around it.
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ * @param {object} def
+ */
+function taskHousePad(state, task, def) {
+  const world = houseWorldOf(state);
+  if (buildingSiteOk(task.x, task.z, world)) return { x: task.x, z: task.z };
+  const rings = def.padSearchRings;
+  const step = def.padSearchStep;
+  const angles = def.padSearchAngles;
+  const rim = BUILDING_RULES.placement.rimMargin;
+  for (let r = 1; r <= rings; r++) {
+    for (let k = 0; k < angles; k++) {
+      const a = (k / angles) * TAU + task.id * 0.37;
+      const x = task.x + Math.cos(a) * step * r;
+      const z = task.z + Math.sin(a) * step * r;
+      if (Math.hypot(x, z) > radiusAt(Math.atan2(z, x)) - rim) continue;
+      if (buildingSiteOk(x, z, world)) return { x, z };
+    }
+  }
+  return null;
+}
+
+/**
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ * @param {object} def
+ * @param {object} civ
+ * @param {object[]} events
+ */
+function finishTask(state, task, def, civ, events) {
+  task.progress = task.work;
+  task.status = 'done';
+  if (task.kind === 'build_house') {
+    const pad = civ ? taskHousePad(state, task, def) : null;
+    let built = null;
+    if (pad && civ) {
+      const rng = { s: state.growthRng | 0 };
+      built = raiseHouseAt(state, pad.x, pad.z, civ, rng);
+      state.growthRng = rng.s;
+    }
+    task.result = built
+      ? { built: true, layoutIndex: built.layoutIndex, x: built.x, z: built.z }
+      : { built: false };
+  } else if (task.kind === 'dig_river') {
+    const canal = {
+      id: task.id,
+      taskId: task.id,
+      x: task.x,
+      z: task.z,
+      rot: task.rot,
+      length: def.length,
+      halfWidth: def.halfWidth,
+      civId: task.civId,
+      done: true,
+    };
+    state.canals.push(canal);
+    task.result = { canalId: canal.id };
+  } else if (task.kind === 'mine_mountain') {
+    const mine = (state.mines || []).find((m) => m.taskId === task.id);
+    if (mine) mine.remaining = 0;
+    task.result = { mineId: mine ? mine.id : task.id, yielded: task.yielded };
+  }
+  const who = civ ? civ.name : 'The people';
+  events.push({ type: 'chronicle', text: who + ' ' + def.doneLine });
+  releaseWorkers(state, task);
+}
+
+/**
+ * @param {SimState} state
+ */
+function trimFinished(state) {
+  let finished = 0;
+  for (const task of state.tasks) if (!isActive(task.status)) finished++;
+  while (finished > TASK_RULES.maxFinished) {
+    const i = state.tasks.findIndex((task) => !isActive(task.status));
+    if (i < 0) break;
+    state.tasks.splice(i, 1);
+    finished--;
+  }
+}
+
+/**
+ * One fixed step of the task layer. Call before `stepCitizens`: workers on a
+ * task move here, and the citizen AI skips them.
+ * @param {SimState} state
+ * @param {number} dt
+ * @param {object[]} events
+ */
+export function stepTasks(state, dt, events) {
+  if (state.phase !== 'playing') return;
+  const canalDef = TASK_RULES.tasks.dig_river;
+  for (const canal of state.canals || []) {
+    if (canal.done === false) continue;
+    state.food = Math.min(FOOD_CAP, state.food + canalDef.foodPerSecond * dt);
+  }
+  const tasks = state.tasks || [];
+  if (!tasks.length) return;
+  const obstacles = obstaclesFor(state.eraIndex);
+  for (const task of tasks) {
+    if (!isActive(task.status)) continue;
+    const def = taskDef(task.kind);
+    if (!def) continue;
+    assignWorkers(state, task, def);
+    const civ = civById(state, task.civId);
+    if (!civ) continue;
+    let onsite = 0;
+    for (const id of task.workers) {
+      const c = findCitizenRef(state, id);
+      if (!c) continue;
+      if (moveWorker(task, def, c, dt, obstacles)) onsite++;
+    }
+    if (onsite === 0) continue;
+    if (task.status === 'gathering') gather(state, task, def, civ, onsite, dt, events);
+    else advanceWork(state, task, def, civ, onsite, dt, events);
+  }
+  trimFinished(state);
+}

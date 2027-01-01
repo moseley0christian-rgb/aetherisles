@@ -9,8 +9,8 @@ import { BRUSH_LIST, POWER_LIST, SPEED_LIST } from './constants.js';
 /** Envelope marker on every save string. */
 export const SAVE_FORMAT = 'aetherisles-save';
 
-/** Envelope version. Bump when a save shape change needs a migration. */
-export const SAVE_VERSION = 1;
+/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. Version 3 added god tasks. */
+export const SAVE_VERSION = 3;
 
 const FINITE_KEYS = [
   'seed',
@@ -27,8 +27,8 @@ const FINITE_KEYS = [
   'meteorCasts',
   'meteorImpacts',
   'rainTime',
+  'starveTimer',
   'skyBlend',
-  'skyShrineCount',
   'spawnTimer',
   'nextCitizenId',
   'nextHistorySeq',
@@ -50,6 +50,7 @@ const FINITE_KEYS = [
   'sailTimer',
   'coloniesFounded',
   'tradeVoyages',
+  'nextTaskId',
 ];
 
 const ARRAY_KEYS = [
@@ -68,7 +69,9 @@ const ARRAY_KEYS = [
   'grownBuildings',
   'vessels',
   'tradeRoutes',
-  'skyShrines',
+  'tasks',
+  'canals',
+  'mines',
   'eraMilestones',
   'skyIslesOpen',
   'skyIsleBlend',
@@ -76,6 +79,7 @@ const ARRAY_KEYS = [
 
 const PHASES = ['intro', 'playing'];
 const MODES = ['god', 'watch', 'possess'];
+const TECH_STOCK_KEYS = ['ideas', 'science', 'steel', 'crystals', 'energy'];
 
 /**
  * Check the fields a saved state must carry. Returns a short reason, or
@@ -98,9 +102,12 @@ export function validateSaveState(state) {
   if (!SPEED_LIST.includes(row.speed)) return 'speed must be one of ' + SPEED_LIST.join(', ');
   if (!BRUSH_LIST.includes(row.brush)) return 'brush must be one of ' + BRUSH_LIST.join(', ');
   if (row.armedPower !== null && !POWER_LIST.includes(row.armedPower)) return 'armedPower must be null or a known power';
-  if (!row.skyShrines.every((flag) => typeof flag === 'boolean')) return 'skyShrines must be booleans';
+  if (!row.tech || typeof row.tech !== 'object' || Array.isArray(row.tech)) return 'tech must be an object';
+  for (const key of TECH_STOCK_KEYS) {
+    if (typeof row.tech[key] !== 'number' || !Number.isFinite(row.tech[key])) return 'tech.' + key + ' must be a finite number';
+  }
+  if (!Array.isArray(row.tech.wonders)) return 'tech.wonders must be an array';
   if (typeof row.skyOpen !== 'boolean') return 'skyOpen must be a boolean';
-  if (typeof row.pilgrimDone !== 'boolean') return 'pilgrimDone must be a boolean';
   if (!row.cooldowns || typeof row.cooldowns !== 'object' || Array.isArray(row.cooldowns)) return 'cooldowns must be an object';
   for (const name of POWER_LIST) {
     const cd = row.cooldowns[name];

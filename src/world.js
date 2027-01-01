@@ -10,6 +10,8 @@ import { createSettlementView } from './settlement-view.js';
 import { clamp, lerp, sstep } from '../sim/math.js';
 import { mulberry32 } from '../sim/rng.js';
 import { distToRiver, riverFrame, riverHalfW } from '../sim/river.js';
+import { canalPoints } from '../sim/canals.js';
+import { TASK_RULES } from '../sim/constants.js';
 import { VISUAL_RIVER, nearestVisualRiver, riverCut } from './visual-river.js';
 import { ISLAND_DEFS } from '../sim/sky.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt, rawHeight } from '../sim/terrain.js';
@@ -476,6 +478,34 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   });
   const riverMesh = makeRibbon(riverLine, (i) => riverHalfW(i) * 1.22, 0, waterMat, 1, 0.12, 0.02, 0.09);
   riverMesh.renderOrder = 2;
+  // Dug river channels and task site markers are drawn from sim state each frame.
+  const canalMeshes = [];
+  function ensureCanalMesh(canal) {
+    const pts = canalPoints(canal, 11);
+    const mesh = makeRibbon(pts, canal.halfWidth, 0, waterMat, 1, 0.12, 0.02, 0.1);
+    mesh.renderOrder = 2;
+    canalMeshes.push(mesh);
+    return mesh;
+  }
+  const taskPins = [];
+  function ensureTaskPin(i) {
+    while (taskPins.length <= i) {
+      const group = new THREE.Group();
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x8fdfff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), ringMat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.renderOrder = 5;
+      const fillMat = new THREE.MeshBasicMaterial({ color: 0x8fdfff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 32), fillMat);
+      fill.rotation.x = -Math.PI / 2;
+      fill.renderOrder = 4;
+      group.add(fill, ring);
+      group.visible = false;
+      scene.add(group);
+      taskPins.push({ group, fill, ring });
+    }
+    return taskPins[i];
+  }
   const wfMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
     uniforms: { uTime: { value: 0 }, uNight: { value: 0 }, uTint: { value: new THREE.Color('#c8f3e4') } },
@@ -1237,7 +1267,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     rotSpeed: d.rotSpeed,
     phase: d.phase,
     padLocal: { x: d.padLocal.x, z: d.padLocal.z },
-    shrineLocal: { x: d.shrineLocal.x, z: d.shrineLocal.z },
     treeLocal: { x: d.treeLocal.x, z: d.treeLocal.z },
     pondLocal: { x: d.pondLocal.x, z: d.pondLocal.z },
     topA: islandTable[i].topA,
@@ -1342,7 +1371,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const th = Math.atan2(lz, lx), R = skyShapeR(th) * def.r - margin;
         if (Math.hypot(lx, lz) > R) return false;
         const near = (p, d) => Math.hypot(lx - p.x, lz - p.z) < d;
-        if (near(def.padLocal, def.r * 0.24) || near(def.shrineLocal, def.r * 0.22) || near(def.pondLocal, def.r * 0.21) || near(def.treeLocal, def.r * 0.24)) return false;
+        if (near(def.padLocal, def.r * 0.24) || near(def.pondLocal, def.r * 0.21) || near(def.treeLocal, def.r * 0.24)) return false;
         return true;
       };
       for (let k = 0; k < 5; k++) {
@@ -1456,22 +1485,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const orb = new THREE.Mesh(bulbGeo, glowCyan); orb.position.set(lx, topYLocal(def, lx, lz) + 1.62, lz); orb.scale.set(0.16, 0.22, 0.16); g.add(orb);
       }
       def.padRing = padRing;
-      // shrine
-      const shl = def.shrineLocal, shy = topYLocal(def, shl.x, shl.z);
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.04, def.r * 0.058, def.r * 0.085, 8), stoneMat);
-      ped.position.set(shl.x, shy + def.r * 0.042, shl.z); ped.castShadow = true; g.add(ped);
-      const shTop = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.05, def.r * 0.044, def.r * 0.016, 8), new THREE.MeshStandardMaterial({ color: 0x9ab5ac, roughness: 0.65 }));
-      shTop.position.set(shl.x, shy + def.r * 0.092, shl.z); g.add(shTop);
-      const shrineEmit = col('#ffc56a').lerp(col(def.accent), 0.22);
-      const sMat = new THREE.MeshStandardMaterial({ color: 0xfff6e4, emissive: shrineEmit, emissiveIntensity: 0.7, roughness: 0.2, metalness: 0.1 });
-      def.shrineMat = sMat;
-      const shrineCry = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), sMat);
-      const shScale = def.r * 0.05;
-      shrineCry.position.set(shl.x, shy + def.r * 0.165, shl.z); shrineCry.scale.set(shScale, shScale * 2.3, shScale); g.add(shrineCry);
-      def.shrineCrystal = shrineCry;
-      const shLight = new THREE.PointLight(shrineEmit, 4, def.r * 0.9, 2);
-      shLight.position.set(shl.x, shy + def.r * 0.2, shl.z); g.add(shLight);
-      def.shrineLight = shLight;
       const mossGeo = new THREE.SphereGeometry(1, 6, 4);
       for (let k = 0; k < 4; k++) {
         const a = def.phase + k * 1.4;
@@ -1644,6 +1657,25 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     bloomOrb.instanceMatrix.needsUpdate = true;
     applyWear(st.structures, typeof st.eraIndex === 'number' ? st.eraIndex : shownEra);
     settlementView.present(st);
+    const canals = st.canals || [];
+    for (let i = 0; i < canals.length && i < 16; i++) if (!canalMeshes[i]) ensureCanalMesh(canals[i]);
+    const activeTasks = (st.tasks || []).filter((t) => t.status === 'gathering' || t.status === 'working');
+    for (let i = 0; i < 4; i++) {
+      const pin = i < activeTasks.length ? ensureTaskPin(i) : taskPins[i];
+      if (!pin) continue;
+      const task = activeTasks[i];
+      if (!task) { pin.group.visible = false; continue; }
+      const def = TASK_RULES.tasks[task.kind];
+      const r = def && def.siteRadius ? def.siteRadius : 4;
+      const frac = task.work > 0 ? Math.max(0.02, Math.min(1, task.progress / task.work)) : 0.02;
+      pin.group.visible = true;
+      pin.group.position.set(task.x, groundHeight(task.x, task.z) + 0.22, task.z);
+      pin.ring.scale.setScalar(r);
+      pin.fill.scale.setScalar(r * frac);
+      const col = task.kind === 'build_house' ? 0xffd88a : task.kind === 'mine_mountain' ? 0xd8c7a8 : 0x8fdfff;
+      pin.ring.material.color.setHex(col);
+      pin.fill.material.color.setHex(col);
+    }
     cloudMesh.rotation.y = elapsed * 0.0035;
     if (typeof st.skyBlend === 'number') {
       skyBlend = st.skyBlend;
@@ -1668,9 +1700,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         if (def.capMat) def.capMat.emissiveIntensity = 0.06 + bio * 0.42;
         if (def.underMat) def.underMat.emissiveIntensity = bio * 0.38;
         if (def.pondMat) def.pondMat.emissiveIntensity = 0.16 + bio * 0.72 + 0.06 * Math.sin(elapsed * 1.7 + def.phase);
-        if (def.shrineMat) def.shrineMat.emissiveIntensity = 0.4 + bio * 1.2 + 0.08 * Math.sin(elapsed * 1.6 + def.phase);
-        if (def.shrineLight) def.shrineLight.intensity = 2.2 + bio * 7.5;
-        if (def.shrineCrystal) { def.shrineCrystal.position.y = topYLocal(def, def.shrineLocal.x, def.shrineLocal.z) + def.r * 0.175 + Math.sin(elapsed * 1.4 + def.phase) * 0.25; def.shrineCrystal.rotation.y = elapsed * 0.5 + def.phase; }
         if (def.cryMat) def.cryMat.emissiveIntensity = 0.2 + bio * 0.95;
         if (def.bulbMat) def.bulbMat.emissiveIntensity = 0.1 + bio * 0.9;
         if (def.padDisc) def.padDisc.material.opacity = 0.08 + bio * 0.16;
@@ -1729,7 +1758,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       return -1;
     }
     function skyPadWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.padLocal.x, d.padLocal.z) : { x: 0, y: 0, z: 0 }; }
-    function skyShrineWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.shrineLocal.x, d.shrineLocal.z) : { x: 0, y: 0, z: 0 }; }
   return {
     scene, sun, hemi, env, groundTex, canopyTex,
     treePos, plaza, altar, bridge, lowerY, PLAZA_H, TREE_H,
@@ -1737,7 +1765,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     obstacles, buildings, fields, blooms, islands, workSpots,
       sites, siteList, siteGroups, siteSpots,
     refreshEra, setBloomActive, setSkyOpen, update,
-      skyLocalToWorld, skySurfaceAt, skyClampToIsland, skyIsleIndexAt, skyPadWorld, skyShrineWorld,
+      skyLocalToWorld, skySurfaceAt, skyClampToIsland, skyIsleIndexAt, skyPadWorld,
     get skyBlend() { return skyBlend; },
     islandWorldPositions() { return islands.map((g) => ({ x: g.position.x, y: g.position.y, z: g.position.z, r: g.userData.def.r })); },
   };

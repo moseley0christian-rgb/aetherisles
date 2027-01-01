@@ -1,8 +1,9 @@
-import { BRUSH_LIST, FIXED_DT, INITIAL_DAY, INITIAL_TOD, POWER_LIST, POWERS, SKY_ISLE_COUNT, SPEED_LIST } from './constants.js';
+import { BRUSH_LIST, FIXED_DT, INITIAL_DAY, INITIAL_TOD, POWER_LIST, POWERS, SKY_ISLE_COUNT, SPEED_LIST, TASK_LIST } from './constants.js';
 import { canAct, findAction, performAction } from './actions.js';
 import { findCitizen, movePlayer, setPlayer } from './citizens.js';
 import { interact, travelTo } from './interact.js';
 import { applyCast, castFailure } from './powers.js';
+import { startTask, taskFailure, taskFailText } from './tasks.js';
 import { cloneState } from './state.js';
 
 /**
@@ -91,7 +92,15 @@ import { cloneState } from './state.js';
  */
 
 /**
- * @typedef {BeginCommand|MoveCommand|TapCommand|PickCommand|ArmCommand|CastCommand|InteractCommand|PossessCommand|ReleaseCommand|TravelCommand|SetSpeedCommand|SetBrushCommand|ActCommand} Command
+ * @typedef {Object} TaskCommand
+ * @property {'task'} type
+ * @property {'dig_river'|'build_house'|'mine_mountain'} kind Task kind from `data/tasks.json`.
+ * @property {number} x
+ * @property {number} z
+ */
+
+/**
+ * @typedef {BeginCommand|MoveCommand|TapCommand|PickCommand|ArmCommand|CastCommand|InteractCommand|PossessCommand|ReleaseCommand|TravelCommand|SetSpeedCommand|SetBrushCommand|ActCommand|TaskCommand} Command
  */
 
 /**
@@ -109,7 +118,7 @@ import { cloneState } from './state.js';
  * @property {object[]} events
  */
 
-const COMMAND_TYPES = ['begin', 'move', 'tap', 'pick', 'arm', 'cast', 'interact', 'possess', 'release', 'travel', 'setSpeed', 'setBrush', 'act'];
+const COMMAND_TYPES = ['begin', 'move', 'tap', 'pick', 'arm', 'cast', 'interact', 'possess', 'release', 'travel', 'setSpeed', 'setBrush', 'act', 'task'];
 
 /**
  * @param {unknown} value
@@ -149,6 +158,9 @@ export function validateCommand(command) {
     if (isle !== -1 && !onSky) return { ok: false, reason: 'bad-isle' };
   } else if (type === 'act') {
     if (!findAction(row.action)) return { ok: false, reason: 'bad-action' };
+  } else if (type === 'task') {
+    if (!TASK_LIST.includes(/** @type {string} */ (row.kind))) return { ok: false, reason: 'bad-task' };
+    if (!finiteNumber(row.x) || !finiteNumber(row.z)) return { ok: false, reason: 'non-finite' };
   }
   return { ok: true };
 }
@@ -214,9 +226,25 @@ export function applyCommand(state, command, dt = FIXED_DT) {
       events.push({ type: 'toast', text: 'The isle cannot hold more life' });
       return { ok: true, applied: false, state, events };
     }
+    if (fail === 'no-fields') {
+      events.push({ type: 'toast', text: 'No fields are in reach — tap a field to call a Harvest' });
+      return { ok: true, applied: false, state, events };
+    }
     if (fail) return { ok: true, applied: false, state, events };
     const next = cloneState(state);
     applyCast(next, cmd.power, cmd.x, cmd.z, events);
+    return { ok: true, applied: true, state: next, events };
+  }
+
+  if (cmd.type === 'task') {
+    if (state.phase !== 'playing') return { ok: true, applied: false, state, events };
+    const fail = taskFailure(state, cmd.kind, cmd.x, cmd.z);
+    if (fail) {
+      events.push({ type: 'toast', text: taskFailText(fail, cmd.kind) });
+      return { ok: true, applied: false, state, events };
+    }
+    const next = cloneState(state);
+    startTask(next, cmd.kind, cmd.x, cmd.z, events);
     return { ok: true, applied: true, state: next, events };
   }
 

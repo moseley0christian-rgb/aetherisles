@@ -1,0 +1,134 @@
+{
+  "_comment": "Age subtitle systems (owner decision, 31 Dec 2026; docs/decisions/0009-owner-decisions-31-dec-2026.md). Every age in data/eras.json has one entry here. Its system switches on from that age index on and stays on. Every number is a temporary [OWNER DECISION] placeholder until playtest.",
+  "stockEffects": {
+    "ideasFaithPerSecond": 0.0008,
+    "scienceYieldPerPoint": 0.001,
+    "energyYieldPerPoint": 0.0015,
+    "yieldMultiplierCap": 0.35,
+    "steelDefensePerPoint": 0.002,
+    "defenseCap": 0.6,
+    "crystalsCargoPerPoint": 0.05,
+    "_ownerDecision": "[OWNER DECISION] How the age stocks convert into effects: faith per idea per second (0.0008), output per science point (0.001), output per energy point (0.0015), output bonus cap (0.35), defense per steel point (0.002), defense cap (0.6), and airship cargo per crystal point (0.05). Temporary placeholders."
+  },
+  "ages": [
+    {
+      "eraIndex": 0,
+      "id": "stone",
+      "name": "Stone",
+      "sub": "Fire, shelter & foraging",
+      "system": "Hearth and shelter comfort; foraging brings food",
+      "foodPerSecond": 0.02,
+      "moodBonus": 3,
+      "_ownerDecision": "[OWNER DECISION] Stone hearth mood target bonus (3) and foraging food per second (0.02). Temporary placeholders."
+    },
+    {
+      "eraIndex": 1,
+      "id": "neolithic",
+      "name": "Neolithic",
+      "sub": "Farming & the first village",
+      "system": "Standing fields grow food; the village stores wood and stone",
+      "fieldFoodPerSecond": 0.008,
+      "civYields": { "wood": 0.012, "stone": 0.008 },
+      "_ownerDecision": "[OWNER DECISION] Neolithic food per standing field per second (0.008) and village wood and stone per second (0.012 / 0.008). Temporary placeholders."
+    },
+    {
+      "eraIndex": 2,
+      "id": "bronze",
+      "name": "Bronze",
+      "sub": "Metalwork & the sky opens",
+      "system": "Metal tools raise wood and stone yield; the sky opens",
+      "civYields": { "wood": 0.01, "stone": 0.025, "wealth": 0.006 },
+      "_ownerDecision": "[OWNER DECISION] Bronze metalwork wood, stone, and wealth per second (0.01 / 0.025 / 0.006). Temporary placeholders."
+    },
+    {
+      "eraIndex": 3,
+      "id": "iron",
+      "name": "Iron",
+      "sub": "Roads, coin & larger armies",
+      "system": "Roads link the isle; coin is minted; militia war squads grow",
+      "civYields": { "stone": 0.01, "wealth": 0.02 },
+      "warSquadBonus": 2,
+      "_ownerDecision": "[OWNER DECISION] Iron coin wealth and stone per second (0.02 / 0.01) and extra war squad members (2). Temporary placeholders."
+    },
+    {
+      "eraIndex": 4,
+      "id": "classical",
+      "name": "Classical",
+      "sub": "Philosophy & great wonders",
+      "system": "Scholars raise ideas; each tribe raises a Great Wonder",
+      "ideas": { "perSecond": 0.05, "cap": 40 },
+      "wonder": { "id": "great_wonder", "name": "Great Wonder", "faithPerSecond": 0.005 },
+      "_ownerDecision": "[OWNER DECISION] Classical ideas per second (0.05), ideas cap (40), and faith per Great Wonder per second (0.005). Temporary placeholders."
+    },
+    {
+      "eraIndex": 5,
+      "id": "medieval",
+      "name": "Medieval",
+      "sub": "Castles & cathedral spires",
+      "system": "Castles blunt raids and war; cathedral spires raise faith",
+      "defense": 0.2,
+      "faithPerSecond": 0.004,
+      "_ownerDecision": "[OWNER DECISION] Medieval raid and war damage reduction (0.2) and cathedral faith per second (0.004). Temporary placeholders."
+    },
+    {
+      "eraIndex": 6,
+      "id": "renaissance",
+      "name": "Renaissance",
+      "sub": "Science & navigation",
+      "system": "Science raises output; navigation speeds boats and airships",
+      "science": { "perSecond": 0.04, "cap": 60 },
+      "boatSpeedBonus": 0.15,
+      "airshipSpeedBonus": 0.1,
+      "_ownerDecision": "[OWNER DECISION] Renaissance science per second (0.04), science cap (60), and boat and airship speed bonus (0.15 / 0.1). Temporary placeholders."
+    },
+    {
+      "eraIndex": 7,
+      "id": "industrial",
+      "name": "Industrial",
+      "sub": "Steam, steel & smokestacks",
+      "system": "Steam speeds travel; steel strengthens defense; factories raise output",
+      "steel": { "perSecond": 0.05, "cap": 80 },
+      "civYields": { "wood": 0.015, "stone": 0.02, "wealth": 0.02 },
+      "boatSpeedBonus": 0.15,
+      "airshipSpeedBonus": 0.1,
+      "boatCapacityBonus": 2,
+      "airshipCapacityBonus": 1,
+      "_ownerDecision": "[OWNER DECISION] Industrial steel per second (0.05), steel cap (80), factory wood, stone, and wealth per second (0.015 / 0.02 / 0.02), steam speed bonus (0.15 boat / 0.1 airship), and cargo bonus (2 boat / 1 airship). Temporary placeholders."
+    },
+    {
+      "eraIndex": 8,
+      "id": "sky-mastery",
+      "name": "Sky Mastery",
+      "sub": "Lift crystals & sky galleons",
+      "system": "Lift crystals fill the holds of sky galleons; airships carry more and fly faster",
+      "crystals": { "perSecond": 0.05, "cap": 60 },
+      "airshipSpeedBonus": 0.15,
+      "airshipCapacityBonus": 3,
+      "_ownerDecision": "[OWNER DECISION] Sky Mastery lift crystals per second (0.05), crystal cap (60), and sky galleon speed bonus (0.15) and cargo bonus (3). Temporary placeholders."
+    },
+    {
+      "eraIndex": 9,
+      "id": "modern",
+      "name": "Modern",
+      "sub": "Electricity & flight",
+      "system": "Electricity raises town output and comfort; flight speeds airships",
+      "energy": { "perSecond": 0.05, "cap": 60 },
+      "moodBonus": 3,
+      "boatSpeedBonus": 0.1,
+      "airshipSpeedBonus": 0.25,
+      "_ownerDecision": "[OWNER DECISION] Modern energy per second (0.05), energy cap (60), mood bonus (3), and flight speed bonus (0.1 boat / 0.25 airship). Temporary placeholders."
+    },
+    {
+      "eraIndex": 10,
+      "id": "future",
+      "name": "Future",
+      "sub": "Arcologies & living stars",
+      "system": "Arcologies raise the housing limit; living stars bring food, faith, and comfort",
+      "arcologyHousing": 12,
+      "foodPerSecond": 0.05,
+      "faithPerSecond": 0.01,
+      "moodBonus": 4,
+      "_ownerDecision": "[OWNER DECISION] Future arcology housing (+12), living-star food per second (0.05), faith per second (0.01), and mood bonus (4). Temporary placeholders."
+    }
+  ]
+}

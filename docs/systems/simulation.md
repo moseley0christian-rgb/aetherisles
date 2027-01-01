@@ -10,11 +10,11 @@
 - State round-trips through `JSON.parse(JSON.stringify(state))`. The citizen generator resumes from the integer `citizenRng`. The seeded layout is still rebuilt by `createLayout()` from `WORLD_SEED` (`90210`). Roads, bridges, and houses grown after boot are copied onto the state so a settlement can extend them. `growthRng` is that stream.
 - `state.seed` is the citizen seed the boot recorded (`CITIZEN_SEED` = `7` unless the caller passes another). Steps draw from `citizenRng`, which starts equal to that seed and then advances. `state.worldSeed` records `90210`. The layout cache keys off the constant, so writing a different `worldSeed` onto the state does not move houses.
 - Unknown command types and non-finite coordinates are rejected. The state object is returned unchanged.
-- Content tables (ages, age pace, powers, names, callings, leisure sentences, sites, field candidates, bloom candidates, house districts, institutions, boot constants, and island definitions) live in `data/`. `sim/` and the page load them with `import ... with { type: 'json' }`. Age `need` values stay the prototype’s. Hands-off pace lives in `data/ages.json`. `FIXED_DT` stays `1/60` in `sim/constants.js`.
+- Content tables (ages, age pace, powers, god tasks, names, callings, leisure sentences, sites, field candidates, bloom candidates, house districts, institutions, boot constants, and island definitions) live in `data/`. `sim/` and the page load them with `import ... with { type: 'json' }`. Age `need` values stay the prototype’s. Hands-off pace lives in `data/ages.json`. `FIXED_DT` stays `1/60` in `sim/constants.js`.
 
 ## Boot state
 
-`createInitialState` starts in `phase: 'intro'`, `mode: 'god'`, age index 0, progress `0.08`, faith `54`, food `68`, carried `0`, time of day `0.405`, day `1`, sky closed, four shrines dark, rain timer `0`, no armed power, every cooldown at `0`, speed `1`, brush `M`. It places the seeded blooms and spawns 18 citizens. `spawnTimer` starts at `4.5`. `nextCitizenId` starts at `1`.
+`createInitialState` starts in `phase: 'intro'`, `mode: 'god'`, age index 0, progress `0.08`, faith `54`, food `68`, carried `0`, time of day `0.405`, day `1`, sky closed, rain timer `0`, no armed power, every cooldown at `0`, speed `1`, brush `M`. It places the seeded blooms and spawns 18 citizens. `spawnTimer` starts at `4.5`. `nextCitizenId` starts at `1`.
 
 `begin` is the only command that leaves the intro. It sets `phase` to `'playing'`, zeroes `elapsed`, and restores time of day `0.405` and day `1`. Food, faith, progress, citizens, and blooms stay as they are.
 
@@ -29,16 +29,17 @@ While `phase` is `'intro'`, a step still adds `dt` to `elapsed`, still walks cit
 3. For each `era` event from that clock, `onEra` reassigns callings.
 4. Every other command, in list order.
 5. Bloom respawn timers.
-6. Citizen AI, then births. If the roster is on the birth cap and `spawnTimer` went below `0`, it is set back to `0`.
-7. Rain timer.
-8. Meteor impacts whose delay has elapsed.
-9. Civilizations: squad movement, repair, and, when `civTimer` elapses, diplomacy. See [Civilizations](civilizations.md).
-10. Institutions: each tribe founds the body for the current age once it has members. See [Institutions](institutions.md).
-11. Disasters: wildfire, quake, and blight. Rain is already updated, so this step sees it.
-12. Settlement growth, when `growthTimer` elapses. See [Buildings](building.md). It uses `growthRng` only.
-13. Trade: isle unlocks, vessel motion, route refresh, and colony founding. See [Trade](trade.md).
-14. Each open isle eases its own blend toward 1 by `dt / 4.2`. `skyBlend` is the maximum of those blends.
-15. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that isle’s blend and `elapsed`.
+6. God tasks (`sim/tasks.js`): each finished channel feeds food, and workers walk to active task sites and gather, work, or mine. See [Tasks](tasks.md).
+7. Citizen AI, then births. If the roster is on the birth cap and `spawnTimer` went below `0`, it is set back to `0`. Skipped for citizens marked with `taskId`.
+8. Rain timer.
+9. Meteor impacts whose delay has elapsed.
+10. Civilizations: squad movement, repair, and, when `civTimer` elapses, diplomacy. See [Civilizations](civilizations.md).
+11. Institutions: each tribe founds the body for the current age once it has members. See [Institutions](institutions.md).
+12. Disasters: wildfire, quake, and blight. Rain is already updated, so this step sees it.
+13. Settlement growth, when `growthTimer` elapses. See [Buildings](building.md). It uses `growthRng` only.
+14. Trade: isle unlocks, vessel motion, route refresh, and colony founding. See [Trade](trade.md).
+15. Each open isle eases its own blend toward 1 by `dt / 4.2`. `skyBlend` is the maximum of those blends.
+16. Citizens with `skyIsle >= 0` sample `y` from `skySurfaceAt` at that isle’s blend and `elapsed`.
 
 `dt` defaults to `1/60`. Callers may pass another finite step. The sim does not convert that into a speed multiplier and does not read the wall clock. `state.speed` is `0` (pause), `1`, `2`, or `5`. `stepHost` in `sim/step.js` runs that many `stepSim(..., 1/60)` calls. Pause runs none: it still applies one-shot commands, so a paused world can arm a power, change the brush, or unpause, and `elapsed` does not move. A held move is ignored while paused and repeated on every step otherwise. One-shot commands run on the first step only. A stored speed outside that list runs zero steps. `{type:'setSpeed', multiplier}` rejects anything else as `bad-speed`. The page’s animation frame multiplies its real-time accumulator by the same speed, so a steady 60 Hz frame is `speed` fixed steps and a slow frame still catches up in `1/60` steps, clamped at `0.25 · speed` seconds. Pause adds nothing to the accumulator. Camera motion uses the frame delta in the view and keeps moving while the sim is paused.
 
@@ -63,15 +64,16 @@ The clock, when `phase` is `'playing'`:
 | `cast` | `power`, finite `x`, `z` | While playing, inside the isle edge, cooldown at most `0.02`, and Faith covers `faithCost`. See [Powers](powers.md). |
 | `setSpeed` | `multiplier` `0`, `1`, `2`, or `5` | While playing, when the stored speed changes. `0` pauses. |
 | `setBrush` | `size` `S`, `M`, or `L` | While playing, when the stored brush changes. `M` is scale 1. |
-| `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, shrine, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
-| `act` | `citizenId` finite, `action` a known id | While playing and possessing that citizen. Ready actions run through `performAction` (`work`, `socialize`). Planned actions return unapplied with a toast. See [Actions](actions.md). |
+| `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
+| `act` | `citizenId` finite, `action` a known id | While playing and possessing that citizen. Every catalog action is ready and runs through `performAction` (`work`, `socialize`, `sleep`, `leisure`, `build`, `trade`, `steal`, `campaign`, `vote`). A failed action returns the original state and a toast. See [Actions](actions.md). |
+| `task` | `kind` one of `dig_river`, `build_house`, `mine_mountain`; finite `x`, `z` | While playing, when the site is legal and fewer than `maxActive` tasks are active. Starts one task and sets aside real materials. See [Tasks](tasks.md). |
 | `possess` | `citizenId` finite | While playing, if that citizen exists and is not already the possessed one. Sets `mode` to `'possess'`, clears `armedPower`, and takes that citizen out of AI. Possessing someone else first releases the previous citizen. |
 | `release` | — | While possessing. `mode` becomes `'watch'`. The citizen returns to AI. On a sky isle, release also sends them to the plaza. See [Citizens](citizens.md). |
 | `travel` | `isle` integer `-1` or `0..3` | While playing and possessing. `-1` returns to the skyport. `0..3` lands on that sky isle only when the isle is open and airships have unlocked. |
 
-Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside `POWER_LIST` (`bad-power`), a speed outside `0/1/2/5` (`bad-speed`), a brush outside `S/M/L` (`bad-brush`), a travel isle other than `-1` or `0..3` (`bad-isle`), an action id outside `data/actions.json` (`bad-action`).
+Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside `POWER_LIST` (`bad-power`), a speed outside `0/1/2/5` (`bad-speed`), a brush outside `S/M/L` (`bad-brush`), a travel isle other than `-1` or `0..3` (`bad-isle`), an action id outside `data/actions.json` (`bad-action`), a task kind outside `data/tasks.json` (`bad-task`).
 
-`sim/place.js` (`placeNear`, `placeAtSkyport`, `placeAtShrine`, `placeAtPad`) clones state and stands a citizen at a site. Tests and the page’s debug hooks call it directly. It is not a command, and the play path does not need it.
+`sim/place.js` (`placeNear`, `placeAtSkyport`, `placeAtPad`) clones state and stands a citizen at a site. Tests and the page’s debug hooks call it directly. It is not a command, and the play path does not need it.
 
 ## How the page steps
 
@@ -83,7 +85,7 @@ Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/
 
 ## Save and load
 
-`sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 1`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. The required fields include the history ledger (`history` and `nextHistorySeq`) and `institutions`. `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives. Owner decision (31 Dec 2026): old saves stay rejected, and the page gets a Save button (not built yet).
+`sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 3`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. The required fields include the history ledger (`history` and `nextHistorySeq`), `institutions`, `state.tech`, and the god task state (`tasks`, `canals`, `mines`, and `nextTaskId`). `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Version `1` saves are rejected with `unsupported save version 1`. Version `2` saves are rejected with `unsupported save version 2`, because version `3` added the god task fields. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives. The page's **Save** button in the god controls calls `saveState(sim)` and downloads the file as `aether-isles-day-<day>.json`. The `AuraSlice` hook `actions.save()` returns the same result. Saving never changes the sim.
 
 ## World history ledger
 
