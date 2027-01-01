@@ -1,7 +1,6 @@
 {
   "_comment": "Issue #16. Unlock ages and the 1.5 land scale are owner decisions from 28 Dec 2026. Vessel cost, capacity, sail frequency, speed, and colony founding numbers are temporary placeholders until playtesting.",
   "landScale": 1.5,
-  "godFocusClamp": 168,
   "boatUnlockEra": 1,
   "airshipUnlockEra": 3,
   "isleUnlockEras": [2, 3, 4, 5],

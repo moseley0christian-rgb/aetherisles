@@ -84,7 +84,9 @@ describe('prototype constants', () => {
     assert.equal(state.day, 1);
     assert.equal(state.skyOpen, false);
     assert.equal(state.carried, 0);
-    assert.deepEqual(state.skyShrines, [false, false, false, false]);
+    assert.equal('skyShrines' in state, false);
+    assert.equal('skyShrineCount' in state, false);
+    assert.equal('pilgrimDone' in state, false);
     assert.deepEqual(state.eraMilestones, [false, false, false]);
     assert.equal(state.cooldowns.bless, 0);
     assert.equal(state.cooldowns.harvest, 0);

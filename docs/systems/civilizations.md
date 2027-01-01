@@ -26,6 +26,8 @@ Buildings, fields, and forest spots are copied onto `state.structures` with `int
 
 Relations are one record per pair (`neutral`, `trade`, `allied`, or `war`) plus a score. All ten pairs start `neutral` at 0.
 
+Citizen actions move real stock between tribes on the same land. `trade` swaps goods and coin with another tribe and warms the pair's score by `relationGain`. `steal` moves food and coin into the thief's tribe and lowers the pair's score by `relationHit`. Both numbers are `[OWNER DECISION]` placeholders in `data/actions.json`. Like raids, a lower score can lead to war on a later diplomacy tick. See [Actions](actions.md).
+
 ## Diplomacy
 
 While playing, `civTimer` counts down from `diplomacyInterval` (45s). Each tick:

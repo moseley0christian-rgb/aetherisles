@@ -17,7 +17,7 @@ Press **Awaken the World**, or Enter / Space, on the intro. Sound starts after t
 | Zoom | Mouse wheel | Pinch |
 | Watch the next citizen | Tab or Q | Touch **Next**; gamepad button 4 |
 | Assume that life, or release it | E | Touch **Assume**; gamepad button 0 |
-| Gather, offer, talk, ride the skyway, wake a shrine | F | Touch **Gather**; gamepad button 1. You must be possessing someone. |
+| Gather, offer, talk, ride the skyway | F | Touch **Gather**; gamepad button 1. You must be possessing someone. |
 | Arm Bless, Harvest, Meteor, or Rain | 1 2 3 4 | Click the power, or the touch button of the same name. Tap the isle to cast. Press the same control again to put the power away. |
 
 Click a citizen to watch them. Click the ground to move the god's gaze. Right-click puts an armed power away, or returns you to the whole-isle view.

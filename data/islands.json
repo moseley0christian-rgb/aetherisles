@@ -1,8 +1,8 @@
 [
   {
     "name": "Verdant Reach",
-    "x": 78,
-    "z": -51,
+    "x": 300,
+    "z": -196,
     "y": 48,
     "r": 34.5,
     "accent": "#6ff7ff",
@@ -11,12 +11,13 @@
     "topA": "#59c777",
     "topB": "#a9e58a",
     "unlockEra": 2,
-    "founder": "ashen-court"
+    "founder": "ashen-court",
+    "_ownerDecision": "[OWNER DECISION] Sky-isle position: far from the main island (rim about 158), not above it. Temporary placeholder distance until playtesting."
   },
   {
     "name": "Mistveil Crag",
-    "x": -81,
-    "z": -42,
+    "x": -310,
+    "z": -160,
     "y": 50,
     "r": 30,
     "accent": "#a79bff",
@@ -25,12 +26,13 @@
     "topA": "#4fb7a8",
     "topB": "#9ee4cf",
     "unlockEra": 3,
-    "founder": "stormreach"
+    "founder": "stormreach",
+    "_ownerDecision": "[OWNER DECISION] Sky-isle position: far from the main island (rim about 158), not above it. Temporary placeholder distance until playtesting."
   },
   {
     "name": "Emberdrift",
-    "x": -57,
-    "z": 87,
+    "x": -220,
+    "z": 334,
     "y": 44,
     "r": 27,
     "accent": "#ffc36a",
@@ -39,12 +41,13 @@
     "topA": "#71b965",
     "topB": "#e2d27a",
     "unlockEra": 4,
-    "founder": null
+    "founder": null,
+    "_ownerDecision": "[OWNER DECISION] Sky-isle position: far from the main island (rim about 158), not above it. Temporary placeholder distance until playtesting."
   },
   {
     "name": "Halo Arch",
-    "x": 69,
-    "z": 66,
+    "x": 264,
+    "z": 253,
     "y": 56,
     "r": 24,
     "accent": "#ff93dd",
@@ -53,6 +56,7 @@
     "topA": "#5bb8c9",
     "topB": "#c6b3f0",
     "unlockEra": 5,
-    "founder": null
+    "founder": null,
+    "_ownerDecision": "[OWNER DECISION] Sky-isle position: far from the main island (rim about 158), not above it. Temporary placeholder distance until playtesting."
   }
 ]

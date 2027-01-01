@@ -9,7 +9,7 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | Spec | Covers |
 | --- | --- |
 | [Simulation](simulation.md) | Fixed step, clock host, commands, JSON state, determinism |
-| [World](world.md) | Terrain, river, sites, buildings, sky isles, shrines |
+| [World](world.md) | Terrain, river, sites, buildings, sky isles |
 | [Citizens](citizens.md) | Roster, callings, daily walk, possession, birth, death |
 | [Actions](actions.md) | Citizen action catalog, shared action doorway, and the act command |
 | [Powers](powers.md) | Twelve god powers, brush radius, Faith cost |
@@ -19,7 +19,7 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | [Trade](trade.md) | Sky-isle unlocks, boats, airships, trade settlement, and colonies |
 | [Institutions](institutions.md) | Civic bodies each tribe founds by age, seat holders, and the data table |
 
-Phase 2 step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)). It adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), shrine completion, and replay of the same seed and command stream. That pull request does not retune `sim/`.
+Phase 2 step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)). It adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), the skyway pad tour, and replay of the same seed and command stream. That pull request does not retune `sim/`.
 
 Two edge cases those runs recorded are rules on `main`, merged in [PR #23](https://github.com/moseley0christian-rgb/aetherisles/pull/23) at `45ca30b`. `spawnTimer` holds at `0` while the roster is on the current birth cap. A possessed citizen with `skyIsle >= 0` samples the bobbing surface `y` every step, including while standing still. [Citizens](citizens.md), [World](world.md), and [Simulation](simulation.md) describe both. No other balance number changes.
 
