@@ -185,3 +185,4 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Possessing a task worker left `taskId` set. After release the citizen stayed marked, the AI skipped them, and they never rejoined the crew.
 - Merged PRs #45–#50 into this branch so god tasks land last. Save version is `3` because the task fields are required. Version `2` saves are rejected with a clear error.
 - A citizen on a god task still drifts needs and mood. The task walk skipped the AI update, and that update is where those life rules run.
+- Assuming a life clears an armed god task, so the task banner does not stay up during possession. Phone Tools buttons are a little narrower so Mine Mountain stays reachable.

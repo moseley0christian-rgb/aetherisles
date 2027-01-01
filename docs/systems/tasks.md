@@ -56,7 +56,7 @@ The seeded river polyline in `sim/river.js` is untouched. Channels are new recor
 
 ## Page
 
-- The Tools tab of the power bar lists one button per task with its placeholder cost. Clicking a task arms it in the view. The ground ring shows the task's `siteRadius`. A tap or drag on the ground queues one `task` command. Right click, the Camera button, or any god power clears the task arming.
+- The Tools tab of the power bar lists one button per task with its placeholder cost. Clicking a task arms it in the view. The ground ring shows the task's `siteRadius`. A tap or drag on the ground queues one `task` command. Right click, the Camera button, any god power, or assuming a life clears the task arming.
 - `#task-strip` inside the power bar shows one chip per active task: label, progress bar, and `gathering` or a percent. It is hidden when no task is active.
 - In the world, each active task draws a ring at its site with an inner disc that grows with progress. A finished channel draws as water from `sim/canals.js` points. A finished house is an ordinary grown house.
 

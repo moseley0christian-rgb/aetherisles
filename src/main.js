@@ -900,6 +900,9 @@ function updateTaskStrip() {
 function updateHud() {
   const play = sim.phase === 'playing' ? sim.mode : 'intro';
   if (document.body.dataset.play !== play) document.body.dataset.play = play;
+  // A god task is a god-view arm. Possession puts the task aside so the
+  // banner does not stay up while the player is living a citizen's life.
+  if (sim.mode === 'possess') armedTask = null;
   if (ui.assumeBtn) setText(ui.assumeBtn, sim.mode === 'possess' ? 'Release' : 'Assume');
   const era = ERAS[sim.eraIndex];
   setText(ui.eraName, era.name); setText(ui.eraSub, era.sub);

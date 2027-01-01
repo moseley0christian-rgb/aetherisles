@@ -273,6 +273,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
   .powers { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .powers::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: none; }
   .power { flex: 0 0 auto; min-width: 104px; }
+  .task-arm { flex: 0 0 auto; min-width: 92px; padding: 8px 8px; }
   .seg button, .hand-btn, .tab, .power, .task-arm, .life-bar button { min-height: 44px; }
   .task-strip { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .task-strip::-webkit-scrollbar { display: none; }
