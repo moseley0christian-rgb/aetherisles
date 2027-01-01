@@ -1,5 +1,5 @@
 /**
- * Sky-isle poses. Pad, shrine, and surface positions come from these numbers.
+ * Sky-isle poses. Pad, tree, and surface positions come from these numbers.
  * The view copies the pose onto each isle group after the step.
  * Island definitions load from `data/islands.json`. Locals are derived from `r`.
  */
@@ -20,7 +20,6 @@ import islandTable from '../data/islands.json' with { type: 'json' };
  * @property {number} unlockEra
  * @property {string|null} founder
  * @property {{ x: number, z: number }} padLocal
- * @property {{ x: number, z: number }} shrineLocal
  * @property {{ x: number, z: number }} treeLocal
  * @property {{ x: number, z: number }} pondLocal
  * @property {{ x: number, z: number }} homeLocal
@@ -57,7 +56,6 @@ const DEFS = islandTable.map((row) => {
     founder: row.founder || null,
   };
   d.padLocal = { x: d.r * 0.34, z: d.r * 0.30 };
-  d.shrineLocal = { x: -d.r * 0.34, z: d.r * 0.20 };
   d.treeLocal = { x: d.r * 0.04, z: -d.r * 0.24 };
   d.pondLocal = { x: -d.r * 0.02, z: d.r * 0.46 };
   d.homeLocal = { x: d.r * 0.08, z: d.r * 0.02 };
@@ -246,16 +244,4 @@ export function skyPadWorld(index, skyBlend, elapsed) {
   const pose = poseOf(index, skyBlend, elapsed);
   if (!def || !pose) return { x: 0, y: 0, z: 0 };
   return skyLocalToWorld(index, def.padLocal.x, def.padLocal.z, pose);
-}
-
-/**
- * @param {number} index
- * @param {number} skyBlend
- * @param {number} elapsed
- */
-export function skyShrineWorld(index, skyBlend, elapsed) {
-  const def = ISLAND_DEFS[index];
-  const pose = poseOf(index, skyBlend, elapsed);
-  if (!def || !pose) return { x: 0, y: 0, z: 0 };
-  return skyLocalToWorld(index, def.shrineLocal.x, def.shrineLocal.z, pose);
 }

@@ -244,6 +244,28 @@ describe('god task work', () => {
     assert.ok(!free.taskId || afterRelease.tasks[0].workers.includes(workerId), 'released worker stayed marked and idle');
   });
 
+  it('keeps need and mood drift on a citizen while they work a god task', () => {
+    const base = rich(playing());
+    const spot = findSpot(base, 'build_house');
+    assert.ok(spot);
+    const start = applyCommand(base, { type: 'task', kind: 'build_house', x: spot.x, z: spot.z });
+    assert.equal(start.applied, true);
+    const assigned = run(start.state, 180, (state) => (state.tasks[0].workers || []).length > 0);
+    assert.ok(assigned.doneAt >= 0, 'no workers assigned');
+    const workerId = assigned.state.tasks[0].workers[0];
+    const before = assigned.state.citizens.find((c) => c.id === workerId);
+    const shelterBefore = before.needs.shelter;
+    const moodBefore = before.mood;
+    before.needs.shelter = 80;
+    before.mood = 40;
+    const later = run(assigned.state, 120).state;
+    const worker = later.citizens.find((c) => c.id === workerId);
+    assert.ok(worker.taskId, 'worker left the task before the need check');
+    assert.ok(worker.needs.shelter < 80, 'task work froze shelter need');
+    assert.notEqual(worker.mood, 40, 'task work froze mood');
+    assert.ok(Number.isFinite(shelterBefore) && Number.isFinite(moodBefore));
+  });
+
   it('mine mountain: real stone moves into stock while citizens work, up to the quota', () => {
     const base = rich(playing());
     const spot = findSpot(base, 'mine_mountain');
@@ -343,6 +365,6 @@ describe('god task work', () => {
     const withoutTaskId = JSON.parse(JSON.stringify(once));
     delete withoutTaskId.nextTaskId;
     assert.match(validateSaveState(withoutTaskId), /nextTaskId must be a finite number/);
-    assert.throws(() => loadState(JSON.stringify({ format: 'aetherisles-save', version: 1, state: withoutTasks })), /tasks/);
+    assert.throws(() => loadState(JSON.stringify({ format: 'aetherisles-save', version: 3, state: withoutTasks })), /tasks/);
   });
 });

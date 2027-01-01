@@ -1,10 +1,12 @@
-// `actions.js` imports `sendToWork` and `talk` from this module. The cycle is
-// safe: each side calls the other only inside functions, never at load time.
+// `actions.js` and `technology.js` import `sendToWork`, `talk`, and the
+// population helpers from this module. The cycle is safe: each side calls the
+// other only inside functions, never at load time.
 import { performAction } from './actions.js';
 import { ERAS } from './constants.js';
 import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
+import { stepNeeds, updateMood } from './life.js';
 import { clamp } from './math.js';
-import { prepareCitizen, remember } from './persona.js';
+import { personaHash, prepareCitizen, remember, socialChanceFor } from './persona.js';
 import { rngNext } from './rng.js';
 import { copyForPhase, phaseForTod, speedScaleForPhase, waitForPhase } from './routines.js';
 import {
@@ -21,6 +23,7 @@ import {
 import { distToRiver } from './river.js';
 import { prefersRoad, roadAim, roadSpeedScale } from './routes.js';
 import { isleIsOpen, poseOn, skyClampToIsland, skySurfaceAt } from './sky.js';
+import { techHousingBonus, techMoodBonus } from './technology.js';
 import { PLAZA, clampToIsland, groundHeight } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -36,6 +39,15 @@ export const MOVE_SPEED = 8.4;
  */
 export function targetPopulation(era) {
   return Math.min(CITIZEN_CAP - 6, 18 + era * 6);
+}
+
+/**
+ * Birth cap with the age technology housing bonus (Future arcologies).
+ * Before Future it equals `targetPopulation(state.eraIndex)`.
+ * @param {import('./state.js').SimState} state
+ */
+export function populationCap(state) {
+  return Math.min(CITIZEN_CAP - 6, targetPopulation(state.eraIndex) + techHousingBonus(state));
 }
 
 /**
@@ -68,7 +80,8 @@ function pickFrom(rng, arr) {
 /**
  * @param {import('./state.js').SimState} state
  * @param {{ s: number }} rng
- * @param {{ near?: { x: number, z: number }, spread?: number, pos?: { x: number, z: number }, role?: string }} [opts]
+ * @param {{ near?: { x: number, z: number }, spread?: number, pos?: { x: number, z: number }, role?: string, age?: number }} [opts]
+ * `age` starts a newborn at 0. The prototype age roll still spends its draw so the generator stream stays put.
  */
 export function makeCitizen(state, rng, opts = {}) {
   const near = opts.near || {
@@ -136,6 +149,7 @@ export function makeCitizen(state, rng, opts = {}) {
     home: { x: hr.x, z: hr.z },
     age: (rngNext(rng) * 30 + 16) | 0,
   };
+  if (typeof opts.age === 'number' && Number.isFinite(opts.age)) c.age = opts.age;
   prepareCitizen(state, c);
   state.citizens.push(c);
   return c;
@@ -312,6 +326,32 @@ export function sendToWork(state, rng, c) {
 }
 
 /**
+ * Send a citizen home to rest. The AI sleep phase reaches this through the
+ * quiet `sleep` action.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {Record<string, any>}
+ */
+export function sendToSleep(state, rng, c) {
+  pickTarget(state, rng, c, 'sleep');
+  return c;
+}
+
+/**
+ * Send a citizen to a market or plaza leisure spot. The AI leisure phase
+ * reaches this through the quiet `leisure` action.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {Record<string, any>}
+ */
+export function sendToLeisure(state, rng, c) {
+  pickTarget(state, rng, c, 'leisure');
+  return c;
+}
+
+/**
  * @param {import('./state.js').SimState} state
  */
 function movementObstacles(state) {
@@ -358,26 +398,57 @@ function updateSkyAI(state, rng, c, dt) {
 }
 
 /**
- * Pick the next routine target. The work phase goes through the shared
- * action doorway, so the AI and the player take the same path for work. AI
- * picks pass an empty event list: the "takes up today's calling" line is for
- * the possessed citizen, not for every AI work pick in the chronicle.
+ * Pick the next routine target. Work, sleep, and leisure all go through the
+ * shared action doorway. The quiet `sleep` and `leisure` actions and the AI
+ * `work` pick pass an empty event list: the chronicle line is for the
+ * possessed citizen, not for every AI pick.
  * @param {import('./state.js').SimState} state
  * @param {{ s: number }} rng
  * @param {Record<string, any>} c
  * @param {string} phase
  */
 function chooseRoutine(state, rng, c, phase) {
-  if (phase === 'work') {
-    const result = performAction(state, c, 'work', rng, []);
-    if (result.applied) return;
-  }
+  if (phase === 'work' && trySocialize(state, rng, c)) return;
+  const id = phase === 'sleep' || phase === 'leisure' ? phase : 'work';
+  const result = performAction(state, c, id, rng, []);
+  if (result.applied) return;
   pickTarget(state, rng, c, phase);
+}
+
+/**
+ * Traits nudge the work routine toward a socialize break. The roll uses the
+ * seed-and-id hash with the step count, so no RNG stream moves, and the AI
+ * pick stays quiet (empty event list). Succeeds only when someone is in reach
+ * to talk with; otherwise the citizen goes to work as usual.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {boolean}
+ */
+function trySocialize(state, rng, c) {
+  const chance = socialChanceFor(c);
+  if (chance <= 0) return false;
+  const tick = Math.floor(state.elapsed * 60) % 100000;
+  if (personaHash(state.seed, c.id, 1000 + tick) >= chance) return false;
+  const result = performAction(state, c, 'socialize', rng, []);
+  if (!result.applied) return false;
+  c.routine = c.role;
+  c.tx = c.x;
+  c.tz = c.z;
+  c.going = 'Looking for good company';
+  c.at = 'Trading news with neighbours';
+  c.status = c.at;
+  // A finished talk uses the work wait. Leaving wait at 0 re-rolls socialize
+  // on the next step and can talk every frame while a neighbour stays close.
+  c.wait = waitForPhase('work', rngNext(rng));
+  return true;
 }
 
 function updateAI(state, rng, c, dt, phase) {
   if (c.skyIsle >= 0) {
     updateSkyAI(state, rng, c, dt);
+    stepNeeds(state, c, dt);
+    updateMood(c, dt, techMoodBonus(state));
     return;
   }
   const wanted = phase === 'sleep' ? 'sleep' : phase === 'leisure' ? 'leisure' : (c.role || 'Forager');
@@ -420,7 +491,8 @@ function updateAI(state, rng, c, dt, phase) {
   while (diff > Math.PI) diff -= TAU;
   while (diff < -Math.PI) diff += TAU;
   c.heading += diff * Math.min(1, dt * 7);
-  c.mood = clamp(c.mood + (66 - c.mood) * 0.015 * dt, 15, 100);
+  stepNeeds(state, c, dt);
+  updateMood(c, dt, techMoodBonus(state));
 }
 
 /**
@@ -616,11 +688,16 @@ export function stepCitizens(state, dt, events) {
   const rng = { s: state.citizenRng | 0 };
   const phase = phaseForTod(state.tod);
   for (const c of state.citizens) {
-    // Citizens on a god task are walked by `sim/tasks.js`.
+    // Citizens on a god task are walked by `sim/tasks.js`. Needs and mood
+    // still drift, because the life rules apply to every living AI citizen.
     if (c.state === 'ai' && !c.taskId) updateAI(state, rng, c, dt, phase);
+    else if (c.state === 'ai' && c.taskId) {
+      stepNeeds(state, c, dt);
+      updateMood(c, dt, techMoodBonus(state));
+    }
   }
   state.spawnTimer -= dt;
-  const cap = targetPopulation(state.eraIndex);
+  const cap = populationCap(state);
   const mainCount = state.citizens.filter((c) => c.skyIsle < 0).length;
   const canGrow = state.phase === 'playing' && state.food > 18;
   if (canGrow && mainCount < cap && state.spawnTimer <= 0) {
@@ -630,6 +707,7 @@ export function stepCitizens(state, dt, events) {
         z: PLAZA.z + (rngNext(rng) - 0.5) * 10,
       },
       spread: 12.5,
+      age: 0,
     });
     c.role = pickRole(state.citizens.length, state.eraIndex);
     c.status = 'A new life awakens';

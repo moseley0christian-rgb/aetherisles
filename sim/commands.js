@@ -226,6 +226,10 @@ export function applyCommand(state, command, dt = FIXED_DT) {
       events.push({ type: 'toast', text: 'The isle cannot hold more life' });
       return { ok: true, applied: false, state, events };
     }
+    if (fail === 'no-fields') {
+      events.push({ type: 'toast', text: 'No fields are in reach — tap a field to call a Harvest' });
+      return { ok: true, applied: false, state, events };
+    }
     if (fail) return { ok: true, applied: false, state, events };
     const next = cloneState(state);
     applyCast(next, cmd.power, cmd.x, cmd.z, events);

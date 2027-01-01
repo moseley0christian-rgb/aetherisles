@@ -14,7 +14,7 @@
 
 ## Boot state
 
-`createInitialState` starts in `phase: 'intro'`, `mode: 'god'`, age index 0, progress `0.08`, faith `54`, food `68`, carried `0`, time of day `0.405`, day `1`, sky closed, four shrines dark, rain timer `0`, no armed power, every cooldown at `0`, speed `1`, brush `M`. It places the seeded blooms and spawns 18 citizens. `spawnTimer` starts at `4.5`. `nextCitizenId` starts at `1`.
+`createInitialState` starts in `phase: 'intro'`, `mode: 'god'`, age index 0, progress `0.08`, faith `54`, food `68`, carried `0`, time of day `0.405`, day `1`, sky closed, rain timer `0`, no armed power, every cooldown at `0`, speed `1`, brush `M`. It places the seeded blooms and spawns 18 citizens. `spawnTimer` starts at `4.5`. `nextCitizenId` starts at `1`.
 
 `begin` is the only command that leaves the intro. It sets `phase` to `'playing'`, zeroes `elapsed`, and restores time of day `0.405` and day `1`. Food, faith, progress, citizens, and blooms stay as they are.
 
@@ -64,8 +64,8 @@ The clock, when `phase` is `'playing'`:
 | `cast` | `power`, finite `x`, `z` | While playing, inside the isle edge, cooldown at most `0.02`, and Faith covers `faithCost`. See [Powers](powers.md). |
 | `setSpeed` | `multiplier` `0`, `1`, `2`, or `5` | While playing, when the stored speed changes. `0` pauses. |
 | `setBrush` | `size` `S`, `M`, or `L` | While playing, when the stored brush changes. `M` is scale 1. |
-| `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, shrine, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
-| `act` | `citizenId` finite, `action` a known id | While playing and possessing that citizen. Ready actions run through `performAction` (`work`, `socialize`). Planned actions return unapplied with a toast. See [Actions](actions.md). |
+| `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
+| `act` | `citizenId` finite, `action` a known id | While playing and possessing that citizen. Every catalog action is ready and runs through `performAction` (`work`, `socialize`, `sleep`, `leisure`, `build`, `trade`, `steal`, `campaign`, `vote`). A failed action returns the original state and a toast. See [Actions](actions.md). |
 | `task` | `kind` one of `dig_river`, `build_house`, `mine_mountain`; finite `x`, `z` | While playing, when the site is legal and fewer than `maxActive` tasks are active. Starts one task and sets aside real materials. See [Tasks](tasks.md). |
 | `possess` | `citizenId` finite | While playing, if that citizen exists and is not already the possessed one. Sets `mode` to `'possess'`, clears `armedPower`, and takes that citizen out of AI. Possessing someone else first releases the previous citizen. |
 | `release` | — | While possessing. `mode` becomes `'watch'`. The citizen returns to AI. On a sky isle, release also sends them to the plaza. See [Citizens](citizens.md). |
@@ -73,7 +73,7 @@ The clock, when `phase` is `'playing'`:
 
 Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside `POWER_LIST` (`bad-power`), a speed outside `0/1/2/5` (`bad-speed`), a brush outside `S/M/L` (`bad-brush`), a travel isle other than `-1` or `0..3` (`bad-isle`), an action id outside `data/actions.json` (`bad-action`), a task kind outside `data/tasks.json` (`bad-task`).
 
-`sim/place.js` (`placeNear`, `placeAtSkyport`, `placeAtShrine`, `placeAtPad`) clones state and stands a citizen at a site. Tests and the page’s debug hooks call it directly. It is not a command, and the play path does not need it.
+`sim/place.js` (`placeNear`, `placeAtSkyport`, `placeAtPad`) clones state and stands a citizen at a site. Tests and the page’s debug hooks call it directly. It is not a command, and the play path does not need it.
 
 ## How the page steps
 
@@ -85,7 +85,7 @@ Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/
 
 ## Save and load
 
-`sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 1`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. The required fields include the history ledger (`history` and `nextHistorySeq`), `institutions`, the god task state (`tasks`, `canals`, `mines`, and `nextTaskId`). `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives.
+`sim/save.js` wraps the full state in a versioned JSON envelope. `saveState(state)` returns a string with `format: "aetherisles-save"`, `version: 3`, and `state`. It checks the core shape first and throws when a required field is missing or not finite. The required fields include the history ledger (`history` and `nextHistorySeq`), `institutions`, `state.tech`, and the god task state (`tasks`, `canals`, `mines`, and `nextTaskId`). `loadState(text)` parses the string, checks the format and version, runs the same shape check, and returns a fresh deep copy. Bad JSON, a foreign format, an unknown version, or a missing or malformed field each throw a plain `Error` with a short message. Version `1` saves are rejected with `unsupported save version 1`. Version `2` saves are rejected with `unsupported save version 2`, because version `3` added the god task fields. Loading does not read the clock or storage and does not change any rule. A reloaded state resumes the same seeded stream, because `citizenRng`, `societyRng`, `growthRng`, and `tradeRng` are saved integers. The module does no file I/O; the caller decides where the string lives. The page's **Save** button in the god controls calls `saveState(sim)` and downloads the file as `aether-isles-day-<day>.json`. The `AuraSlice` hook `actions.save()` returns the same result. Saving never changes the sim.
 
 ## World history ledger
 
@@ -93,6 +93,6 @@ Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/
 
 ## Later
 
-Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
+Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The owner parked multiplayer on 31 Dec 2026: the game is single player for now. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
 
 Issue `#19` stores the speed and the brush on the state. It does not replace `FIXED_DT` with a wall-clock read. A multiplier above `5` is rejected.

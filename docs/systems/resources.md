@@ -24,7 +24,9 @@ food    = clamp(food + (income − consume)·dt, 0, 120)
 faith   = clamp(faith + (56 − faith)·0.012·dt + (raining ? 0.12·dt : 0), 0, 100)
 ```
 
-Faith eases toward 56. Rain adds a flat `0.12·dt` on top of that ease. Food can fall when consumption beats income. While `food < 16`, age progress from the clock runs at half rate. While `food <= 18`, births do not run (`food > 18` is the birth line). Nobody dies because food is low. Hunger death is `[OWNER DECISION]`.
+Faith eases toward 56. Rain adds a flat `0.12·dt` on top of that ease. Food can fall when consumption beats income. While `food < 16`, age progress from the clock runs at half rate. While `food <= 18`, births do not run (`food > 18` is the birth line). Nobody dies while food is above 0. At food 0 (an empty granary) slow starvation runs: one main-isle citizen dies per `starvation.secondsPerDeath` (placeholder 30 s) that a step begins empty; see [Citizens](citizens.md). Calling yields from `data/callings.json` also add to food and faith on each work action (placeholders).
+
+After the clock, `stepTechnology` adds the yields of the unlocked age systems: food and faith from `data/technologies.json`, then the same clamp. Those yields are small `[OWNER DECISION]` placeholders; see [Technology](technology.md). The prototype formulas above stay as written.
 
 Instant edits, all clamped to the caps above:
 
@@ -35,10 +37,8 @@ Instant edits, all clamped to the caps above:
 | Rain cast | — | +3 | +0.12 |
 | Meteor impact | −8 | −7 | — |
 | Offering one bloom | — | +8 | +0.50 |
-| First wake of a sky shrine | +10 | +10 | +0.85 |
-| Fourth shrine, once (`pilgrimDone`), on top of the wake row | — | +15 | +2.4 |
 
-The clock’s own progress, while the age is not Future. Tuning lives in `data/ages.json`. At faith 56, food at least 16, and the sky closed, the current age’s `need` fills in `targetSecondsPerAge` (170 seconds, one in-game day). Faith, an open sky, and low food only scale that rate. God powers, offerings, and shrines still add the instant grants in the table above.
+The clock’s own progress, while the age is not Future. Tuning lives in `data/ages.json`. At faith 56, food at least 16, and the sky closed, the current age’s `need` fills in `targetSecondsPerAge` (170 seconds, one in-game day). Faith, an open sky, and low food only scale that rate. God powers and offerings still add the instant grants in the table above.
 
 ```
 nominal = need / targetSecondsPerAge
@@ -59,11 +59,11 @@ progress += rate · dt
 
 The prototype clock used the same faith, sky, and food factors, plus a weak `1 + eraIndex·0.02` term, and it did not scale by `need`. Later ages ask for more fill (`5.2` then up to `19.6`), so a quiet world spent several days in each age and needed about 143 minutes to reach Future. That is why sky isles and airships stayed hidden unless the player jumped ages. The `need` values themselves are unchanged.
 
-On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (powers, offerings, shrines) uses the same age-crossing loop on every age, including Future, so a large grant on Future still only fills to 24 and emits no further age.
+On Future, the clock adds the raw `dt` instead, capped at 24. `gainProgress` (powers, offerings) uses the same age-crossing loop on every age, including Future, so a large grant on Future still only fills to 24 and emits no further age.
 
 ## Ages
 
-Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. They are not systems. Iron’s “coin & larger armies”, Sky Mastery’s “sky galleons”, and Future’s “arcologies” have no matching state. Which subtitle becomes a system, and in which age, is `[OWNER DECISION]`.
+Eleven ages. `need` is the progress fill that completes the age. Subtitles are the strings the HUD shows. Since the owner decision of 31 Dec 2026 (`docs/decisions/0009-owner-decisions-31-dec-2026.md`), every subtitle is a real system from its age index on. The rules live in `sim/technology.js`, the table is `data/technologies.json`, and [Technology](technology.md) lists each age system with its `[OWNER DECISION]` placeholder numbers.
 
 | Index | Name | Need | Subtitle |
 | ---: | --- | ---: | --- |
@@ -87,10 +87,11 @@ Faith gates a cast when that power’s `faithCost` is above 0. The baseline four
 
 ## Mood
 
-Each AI step eases mood toward 66, then clamps into 15..100. A value sitting at 5 becomes 15 on the next AI step, because the clamp is applied after the small ease:
+Each AI step drifts needs, then eases mood toward a need-aware target from `sim/life.js` plus the age mood bonus, then clamps into 15..100. The target is the prototype 66 when all three needs (`food`, `shelter`, `safety`) sit at or above `lowLine` (placeholder 30); each need below the line lowers the target, down to `66 − moodPenalty` (`28`) when all three are empty. The Stone hearth bonus (3), Modern electricity (3), and Future living stars (4) add to that target. Needs drift each step; see [Citizens](citizens.md). A value sitting at 5 becomes 15 on the next AI step, because the clamp is applied after the small ease:
 
 ```
-mood = clamp(mood + (66 − mood)·0.015·dt, 15, 100)
+target = min(100, needTarget + techMoodBonus)
+mood   = clamp(mood + (target − mood)·0.015·dt, 15, 100)
 ```
 
 A possessed citizen skips AI, so a jump can leave them between 5 and 15 until release. Jumps themselves clamp to 5..100:
@@ -107,9 +108,8 @@ A possessed citizen skips AI, so a jump can leave them between 5 and 15 until re
 | Talk, the other citizen / the possessed citizen | +15 / +8 |
 | Gather a bloom | +5 |
 | Offer a bloom | +12 |
-| First shrine wake / a shrine already awake | +18 / +4 |
 
-Priests do not generate mood. The Spirit bar is this field. Spirit blooms are the pickups below, not the bar.
+Every calling’s work adds its yield from `data/callings.json`: mood for Herbalists, Healers, and Storytellers; faith for Priests, Mystics, Scribes, Scholars, Skywatchers, Astronomers, Scientists, and Starwrights; food, tribe stock, or tribe morale for the rest. Priests do not generate mood directly. The Spirit bar is this field. Spirit blooms are the pickups below, not the bar.
 
 ## Spirit blooms
 
@@ -121,7 +121,7 @@ While playing, an inactive bloom counts the timer down by `dt`. At `0` it become
 
 Within `3.8` of the altar (`−10.2, −3.6`): if carried is at least 1, one bloom is offered (faith +8, mood +12, progress +0.50). If carried is 0, the altar reports that it is waiting and the state is unchanged.
 
-Talk is the fallback on the main isle when no bloom, altar, or skyport is in range: the nearest other citizen on the same isle, at a distance strictly under `3.6`, gets the mood jump above. Sky-isle interact looks for the shrine (distance `<= 4.4`) and then the pad (distance `<= 4.2`) instead of blooms. The altar test is distance `<= 3.8`. The skyport test is distance `<= 5.2`. An interact that only reports — not possessing, an empty altar, a sleeping skyport, nothing in reach — emits chronicle and toast events and returns the same state object.
+Talk is the fallback on the main isle when no bloom, altar, or skyport is in range: the nearest other citizen on the same isle, at a distance strictly under `3.6`, gets the mood jump above. Sky-isle interact looks for the skyway pad (distance `<= 4.2`) instead of blooms. There are no sky shrines (owner decision, 31 Dec 2026). The altar test is distance `<= 3.8`. The skyport test is distance `<= 5.2`. An interact that only reports — not possessing, an empty altar, a sleeping skyport, nothing in reach — emits chronicle and toast events and returns the same state object.
 
 There is no inventory beyond the carried count, and no purse. Trade that moves goods or coin is Phase 5. Cargo types, whether trade uses coin, and ship capacity are `[OWNER DECISION]`. The prototype has neither coin nor goods.
 

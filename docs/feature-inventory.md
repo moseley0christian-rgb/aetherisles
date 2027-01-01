@@ -105,7 +105,7 @@ Where the baseline already does part of the feature, the note says so. The rest 
 - Cargo types, ship capacity, how often a route sails, and the cost to build a ship: `[OWNER DECISION]`.
 - Whether “ship” and “airship” are two unit types or one: `[OWNER DECISION]`.
 - Whether trade uses coin or only goods: `[OWNER DECISION]`. The prototype has neither.
-- Whether the four shrines remain once islands are inhabited: `[OWNER DECISION]`.
+- The four shrines are removed (owner decision, 31 Dec 2026). The sky isles sit far from the main island, not above it. See `docs/decisions/0009-owner-decisions-31-dec-2026.md`.
 
 ### Logical building and visible cities
 
@@ -158,7 +158,7 @@ Where the baseline already does part of the feature, the note says so. The rest 
 
 **Open decisions.**
 
-- Further powers beyond the twelve: `[OWNER DECISION]`.
+- Further powers: the owner asked for task powers (31 Dec 2026). The player tells citizens what to do (dig a river, build a house, mine a mountain). Citizens start a real task, collect the real materials it needs, and the player sees progress. Details and numbers are `[OWNER DECISION]`. See `docs/decisions/0009-owner-decisions-31-dec-2026.md`.
 
 ### Day and night, jungle atmosphere, bioluminescence
 
@@ -191,8 +191,9 @@ Keep both scales. The god view watches the isle. **Assume a life** possesses one
 
 Deepening means those actions still matter once callings, trade, and sky settlements are real, and the camera may move closer. The baseline camera is a close follow orbit, not a first-person view.
 
-- Whether possession becomes first person: `[OWNER DECISION]`.
-- Whether a possessed citizen still obeys any of their calling: `[OWNER DECISION]`. Today, possession takes the citizen out of AI.
+- Possession stays open at every age (owner decision, 31 Dec 2026).
+- The camera keeps the close follow orbit for now. First person is not approved (owner decision, 31 Dec 2026).
+- A possessed citizen waits for the player. The calling does not run by itself (owner decision, 31 Dec 2026).
 
 Phase 1 moves possession as the commands `{type:'possess'}` and `{type:'release'}` in the audit. It does not change the camera.
 
@@ -202,18 +203,16 @@ Phase 1 moves possession as the commands `{type:'possess'}` and `{type:'release'
 
 The prototype has no save and no sockets. Phase 1’s job is to make state JSON-serializable so Phase 3 can store it. Phase 1 does not add the server.
 
-- Autosave interval: `[OWNER DECISION]`.
-- Whether each of the six players is a god, a possessed citizen, or either: `[OWNER DECISION]`.
-- Whether two players can possess the same citizen: `[OWNER DECISION]`.
+- The game is single player for now (owner decision, 31 Dec 2026). Autosave interval, player role, and shared possession stay open for when the server starts.
 
 ### Eleven ages and a headless simulation
 
-Keep the eleven names and the rule that Bronze is the age that opens the sky. Subtitles that mention coin, armies, smokestacks, sky galleons, and arcologies stay copy until the matching system in section 2 exists.
+Keep the eleven names and the rule that Bronze is the age that opens the sky. On 31 Dec 2026 the owner decided that all eleven subtitles become real systems, each in the age it describes (`docs/decisions/0009-owner-decisions-31-dec-2026.md`). Only the parts that already run are live today: the sky opens at Bronze, roads and militia squads exist, and trade vessels exist. The rest lands in PRs.
 
 The simulation that carries those ages must be deterministic and headless-testable: seeded RNG, fixed `1/60` step, JSON state, commands in, no Three.js. That is Phase 1, specified as stages in section k of the architecture audit. Long-run checks for population, economy, climate, and war are Phase 2, and they need thresholds.
 
 - Stability thresholds that are not already in the prototype: `[OWNER DECISION]`.
-- Which age subtitles become real systems, and in which age: `[OWNER DECISION]`. Section 2 is the candidate list. It does not assign a subtitle to an age index by itself.
+- Age subtitle systems: all eleven, each in its age (owner answer, 31 Dec 2026; the planned list is in ADR 0009). Rates, yields, and costs are `[OWNER DECISION]`.
 
 ## 4. Prioritization and phase mapping
 
@@ -232,10 +231,10 @@ Path values mean:
 | Clock, citizens, four powers, blooms, sky pose, fixed `1/60` step | Phase 1 | `sim/` | keep baseline | None. Prototype numbers move as observations. Do not retune them. |
 | Headless `node --test` and the sim workflow | Phase 1 | `sim/` | new build | None for balance. |
 | One-page specs and the GitHub backlog | Phase 2 | `sim/`, renderer, server, HUD | new build | Every open cell in this table. War, economy, climate, and population thresholds. |
-| One map, one camera, no second scene | Phase 1 to preserve; Phase 5 only if travel or the camera clamp changes | `sim/`, renderer | keep baseline | God-camera focus clamp. |
+| One map, one camera, no second scene | Phase 1 to preserve; Phase 5 only if travel or the camera clamp changes | `sim/`, renderer | keep baseline | God-camera focus clamp dropped; the camera moves further once the sky is open (ADR 0009). |
 | Sky opens at Bronze | Phase 1 for the single isle; Phase 5 for “any civilization” | `sim/` | keep baseline, then new build | Civ count. Whether all four isles open together. |
-| Inhabited sky islands | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Civs per isle, starting population, whether shrines stay. |
-| Ships, airships, trade routes | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Cargo, capacity, sail period, build cost, ship versus airship, coin versus goods. |
+| Inhabited sky islands | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Civs per isle, starting population. Shrines removed, isles far from the main island (ADR 0009). |
+| Ships, airships, trade routes | Phase 5 | `sim/`, renderer | extract from Lumenwild ref | Cargo, capacity, sail period, build cost, ship versus airship, coin versus goods. Placeholder numbers kept, vessels drawn as real travelling objects (ADR 0009). |
 | Context-aware placement and bridges | Phase 5, issue `#17` | `sim/` | owner-approved terrain tests | Span, slope, and clearance live in `data/buildings.json`. |
 | Roads that link settlements | Phase 5, issue `#17` | `sim/`, renderer | owner-approved hubs | Reedmark, Goldhollow, Mossveil, and the plaza. Preference, not a requirement. |
 | Age-matched building forms | Phase 5, issue `#17` | `sim/`, renderer | owner-approved five families | `data/architecture.json`. |
@@ -244,13 +243,13 @@ Path values mean:
 | Wars and disasters that resolve in state | Phase 5, issue `#18`, [PR #28](https://github.com/moseley0christian-rgb/aetherisles/pull/28) | `sim/`, renderer | owner-approved list | Wildfire, quake, and blight. Casualties and duration are in `data/civs.json` and `data/disasters.json`. |
 | God powers beyond the four | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, renderer, HUD | owner-approved list | Starting numbers are in `docs/systems/powers.md`. Further powers are still `[OWNER DECISION]`. |
 | Speed control up to 5× | Phase 5, issue `#19`, [PR #25](https://github.com/moseley0christian-rgb/aetherisles/pull/25) merged at `56e71b3` | `sim/`, HUD | new build | Steps are `0` (pause), `1`, `2`, and `5`. The ceiling stays 5×. |
-| Collapsible chronicle and phone layout | Phase 5, issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27) merged at `b30dc7b` | HUD, input shim | new build | Starts collapsed on a phone and on the desktop. The owner can flip the desktop default. |
+| Collapsible chronicle and phone layout | Phase 5, issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/27) merged at `b30dc7b` | HUD, input shim | new build | Starts collapsed on a phone and on the desktop. The desktop default was not answered on 31 Dec 2026 and stays closed for now. |
 | Time-of-day scalar | Phase 1 | `sim/` | keep baseline | Changing `DAY_LENGTH`. |
 | Jungle light and night bioluminescence | Phase 5, issue `#21`, [PR #26](https://github.com/moseley0christian-rgb/aetherisles/pull/26) merged at `89ba848` | renderer | owner-approved Enchanted Forest palette | `DAY_LENGTH` stays 170. The view keeps its sun curve and reads `tod`. Further light levels are still `[OWNER DECISION]`. |
-| Possession, close follow, gather / offer / talk / skyway / shrine | Phase 1 | `sim/`, renderer, HUD | keep baseline | First-person camera. Whether a possessed citizen keeps a calling. |
-| Eleven named ages | Phase 1 | `sim/` | keep baseline | Which subtitles become systems, and at which age. |
+| Possession, close follow, gather / offer / talk / skyway / shrine | Phase 1 | `sim/`, renderer, HUD | keep baseline | Close follow kept for now. Possessed citizen waits for the player. Possession open at every age (ADR 0009). |
+| Eleven named ages | Phase 1 | `sim/` | keep baseline | All eleven subtitles become systems in their age (ADR 0009). Numbers `[OWNER DECISION]`. |
 | JSON state, ready for persistence | Phase 1 | `sim/` | keep baseline | None. |
-| Six-player server, lobby, reconnect | Phase 3 | server | new build | God versus possessed role. Two players on one citizen. Order against Phase 5. |
+| Six-player server, lobby, reconnect | Phase 3 | server | new build | Single player for now (ADR 0009). God versus possessed role, shared possession, and order against Phase 5 stay open. |
 | SQLite autosave, local and server | Phase 3 | server | new build | Autosave interval. Database files stay out of git. |
 | Ageing, faith gating powers, starvation deaths, coin as currency | Phase 2 to decide. Phase 5 only if the owner accepts that item. | `sim/` | new build | Each item, separately. They are labels in section 1. This inventory does not promote them. |
 | Sky-isle spin (`rotSpeed` is 0) | Not scheduled | renderer | keep baseline | Whether they spin at all. Do not invent a speed. |

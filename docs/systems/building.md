@@ -70,6 +70,8 @@ The pad is a seeded search of `48` tries around the tribe’s home, then around 
 
 The birth cap `min(90, 18 + era · 6)` is not this ceiling. `popSoftCap` `90` only stops new houses. It does not change births.
 
+`tryGrow` also accepts `opts.cost` and `opts.ignorePop`. The `build` citizen action (`data/actions.json`, see [Actions](actions.md)) uses both: a house is raised at once through the same pad search, stock reserves, and soft caps, paid from the action table's `[OWNER DECISION]` cost, without the per-house population gate. Organic growth passes neither option, so its numbers, draws, and results do not change.
+
 The polish pass changed these growth knobs so organic houses, rather than the 66 seeded `unlockEra` plots, are the main expander. The soft cap stays 96.
 
 | Key | Old | New |

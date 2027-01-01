@@ -215,7 +215,6 @@ function findSkyPad(state, civ, rng) {
     const q = skyClampToIsland(civ.skyIsle, world.x, world.z, 3.2, pose);
     const loc = skyWorldToLocal(civ.skyIsle, q.x, q.z, pose);
     if (Math.hypot(loc.lx, loc.lz) > def.r * 0.78) continue;
-    if (Math.hypot(loc.lx - def.shrineLocal.x, loc.lz - def.shrineLocal.z) < 5) continue;
     if (Math.hypot(loc.lx - def.padLocal.x, loc.lz - def.padLocal.z) < 5) continue;
     if (Math.hypot(loc.lx - def.treeLocal.x, loc.lz - def.treeLocal.z) < 5) continue;
     if (Math.hypot(loc.lx - def.pondLocal.x, loc.lz - def.pondLocal.z) < 4.5) continue;
@@ -231,7 +230,7 @@ function findSkyPad(state, civ, rng) {
  * @param {object} civ
  * @param {{ s: number }} rng
  * @param {object[]} events
- * @param {{ free?: boolean, softCap?: number }} [opts]
+ * @param {{ free?: boolean, softCap?: number, ignorePop?: boolean, cost?: { food: number, wood: number, stone: number } }} [opts]
  */
 export function tryGrow(state, civ, rng, events, opts = {}) {
   const g = BUILDING_RULES.growth;
@@ -244,18 +243,19 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
   const mainCount = state.citizens ? state.citizens.filter((c) => c.skyIsle < 0).length : 0;
   if (civ.location === 'main-island' && mainCount >= g.popSoftCap) return false;
   const owned = (state.grownBuildings || []).filter((b) => b.civId === civ.id).length;
-  if (!opts.free && civ.population < g.popPerHouse * (owned + 1)) return false;
+  if (!opts.free && !opts.ignorePop && civ.population < g.popPerHouse * (owned + 1)) return false;
+  const cost = opts.cost || { food: g.foodCost, wood: g.woodCost, stone: g.stoneCost };
   if (!opts.free) {
-    if (civ.stock.food - g.foodCost < g.foodReserve) return false;
-    if (civ.stock.wood - g.woodCost < g.woodReserve) return false;
-    if (civ.stock.stone - g.stoneCost < g.stoneReserve) return false;
+    if (civ.stock.food - cost.food < g.foodReserve) return false;
+    if (civ.stock.wood - cost.wood < g.woodReserve) return false;
+    if (civ.stock.stone - cost.stone < g.stoneReserve) return false;
   }
   const pad = civ.location === 'sky-isle' ? findSkyPad(state, civ, rng) : findPad(state, civ, rng);
   if (!pad) return false;
   if (!opts.free) {
-    civ.stock.food -= g.foodCost;
-    civ.stock.wood -= g.woodCost;
-    civ.stock.stone -= g.stoneCost;
+    civ.stock.food -= cost.food;
+    civ.stock.wood -= cost.wood;
+    civ.stock.stone -= cost.stone;
   }
   const family = tierForEra(state.eraIndex);
   const variant = rngNext(rng);

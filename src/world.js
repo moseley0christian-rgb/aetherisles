@@ -1267,7 +1267,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     rotSpeed: d.rotSpeed,
     phase: d.phase,
     padLocal: { x: d.padLocal.x, z: d.padLocal.z },
-    shrineLocal: { x: d.shrineLocal.x, z: d.shrineLocal.z },
     treeLocal: { x: d.treeLocal.x, z: d.treeLocal.z },
     pondLocal: { x: d.pondLocal.x, z: d.pondLocal.z },
     topA: islandTable[i].topA,
@@ -1372,7 +1371,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const th = Math.atan2(lz, lx), R = skyShapeR(th) * def.r - margin;
         if (Math.hypot(lx, lz) > R) return false;
         const near = (p, d) => Math.hypot(lx - p.x, lz - p.z) < d;
-        if (near(def.padLocal, def.r * 0.24) || near(def.shrineLocal, def.r * 0.22) || near(def.pondLocal, def.r * 0.21) || near(def.treeLocal, def.r * 0.24)) return false;
+        if (near(def.padLocal, def.r * 0.24) || near(def.pondLocal, def.r * 0.21) || near(def.treeLocal, def.r * 0.24)) return false;
         return true;
       };
       for (let k = 0; k < 5; k++) {
@@ -1486,22 +1485,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const orb = new THREE.Mesh(bulbGeo, glowCyan); orb.position.set(lx, topYLocal(def, lx, lz) + 1.62, lz); orb.scale.set(0.16, 0.22, 0.16); g.add(orb);
       }
       def.padRing = padRing;
-      // shrine
-      const shl = def.shrineLocal, shy = topYLocal(def, shl.x, shl.z);
-      const ped = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.04, def.r * 0.058, def.r * 0.085, 8), stoneMat);
-      ped.position.set(shl.x, shy + def.r * 0.042, shl.z); ped.castShadow = true; g.add(ped);
-      const shTop = new THREE.Mesh(new THREE.CylinderGeometry(def.r * 0.05, def.r * 0.044, def.r * 0.016, 8), new THREE.MeshStandardMaterial({ color: 0x9ab5ac, roughness: 0.65 }));
-      shTop.position.set(shl.x, shy + def.r * 0.092, shl.z); g.add(shTop);
-      const shrineEmit = col('#ffc56a').lerp(col(def.accent), 0.22);
-      const sMat = new THREE.MeshStandardMaterial({ color: 0xfff6e4, emissive: shrineEmit, emissiveIntensity: 0.7, roughness: 0.2, metalness: 0.1 });
-      def.shrineMat = sMat;
-      const shrineCry = new THREE.Mesh(new THREE.OctahedronGeometry(1, 0), sMat);
-      const shScale = def.r * 0.05;
-      shrineCry.position.set(shl.x, shy + def.r * 0.165, shl.z); shrineCry.scale.set(shScale, shScale * 2.3, shScale); g.add(shrineCry);
-      def.shrineCrystal = shrineCry;
-      const shLight = new THREE.PointLight(shrineEmit, 4, def.r * 0.9, 2);
-      shLight.position.set(shl.x, shy + def.r * 0.2, shl.z); g.add(shLight);
-      def.shrineLight = shLight;
       const mossGeo = new THREE.SphereGeometry(1, 6, 4);
       for (let k = 0; k < 4; k++) {
         const a = def.phase + k * 1.4;
@@ -1717,9 +1700,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         if (def.capMat) def.capMat.emissiveIntensity = 0.06 + bio * 0.42;
         if (def.underMat) def.underMat.emissiveIntensity = bio * 0.38;
         if (def.pondMat) def.pondMat.emissiveIntensity = 0.16 + bio * 0.72 + 0.06 * Math.sin(elapsed * 1.7 + def.phase);
-        if (def.shrineMat) def.shrineMat.emissiveIntensity = 0.4 + bio * 1.2 + 0.08 * Math.sin(elapsed * 1.6 + def.phase);
-        if (def.shrineLight) def.shrineLight.intensity = 2.2 + bio * 7.5;
-        if (def.shrineCrystal) { def.shrineCrystal.position.y = topYLocal(def, def.shrineLocal.x, def.shrineLocal.z) + def.r * 0.175 + Math.sin(elapsed * 1.4 + def.phase) * 0.25; def.shrineCrystal.rotation.y = elapsed * 0.5 + def.phase; }
         if (def.cryMat) def.cryMat.emissiveIntensity = 0.2 + bio * 0.95;
         if (def.bulbMat) def.bulbMat.emissiveIntensity = 0.1 + bio * 0.9;
         if (def.padDisc) def.padDisc.material.opacity = 0.08 + bio * 0.16;
@@ -1778,7 +1758,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       return -1;
     }
     function skyPadWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.padLocal.x, d.padLocal.z) : { x: 0, y: 0, z: 0 }; }
-    function skyShrineWorld(i) { const d = islandDefs[i]; return d ? skyLocalToWorld(i, d.shrineLocal.x, d.shrineLocal.z) : { x: 0, y: 0, z: 0 }; }
   return {
     scene, sun, hemi, env, groundTex, canopyTex,
     treePos, plaza, altar, bridge, lowerY, PLAZA_H, TREE_H,
@@ -1786,7 +1765,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     obstacles, buildings, fields, blooms, islands, workSpots,
       sites, siteList, siteGroups, siteSpots,
     refreshEra, setBloomActive, setSkyOpen, update,
-      skyLocalToWorld, skySurfaceAt, skyClampToIsland, skyIsleIndexAt, skyPadWorld, skyShrineWorld,
+      skyLocalToWorld, skySurfaceAt, skyClampToIsland, skyIsleIndexAt, skyPadWorld,
     get skyBlend() { return skyBlend; },
     islandWorldPositions() { return islands.map((g) => ({ x: g.position.x, y: g.position.y, z: g.position.z, r: g.userData.def.r })); },
   };

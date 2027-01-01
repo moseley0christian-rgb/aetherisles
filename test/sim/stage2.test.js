@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ERAS, FIXED_DT } from '../../sim/constants.js';
+import { ERAS, FIXED_DT, POWERS } from '../../sim/constants.js';
 import { applyCommand } from '../../sim/commands.js';
 import { findCitizen } from '../../sim/citizens.js';
-import { placeAtShrine, placeAtSkyport, placeNear } from '../../sim/place.js';
-import { gainProgress } from '../../sim/powers.js';
+import { placeAtPad, placeAtSkyport, placeNear } from '../../sim/place.js';
+import { gainProgress, harvestFields, powerRadius } from '../../sim/powers.js';
+import { PLAZA } from '../../sim/terrain.js';
 import { createRng, mulberry32, rngNext } from '../../sim/rng.js';
 import { ALTAR } from '../../sim/layout.js';
+import { ISLAND_DEFS } from '../../sim/sky.js';
 import { createInitialState } from '../../sim/state.js';
 import { stepSim } from '../../sim/step.js';
+import { radiusAt } from '../../sim/terrain.js';
 
 /**
  * @param {import('../../sim/state.js').SimState} state
@@ -94,9 +97,22 @@ describe('powers', () => {
     const blocked = applyCommand(blessed.state, { type: 'cast', power: 'bless', x: 4, z: 4 });
     assert.equal(blocked.applied, false);
     assert.match(blocked.events[0].text, /gathering strength/);
-    const harvested = applyCommand(state, { type: 'cast', power: 'harvest', x: 4, z: 4 });
-    assert.equal(harvested.state.food, Math.min(120, food + 38));
+    // Harvest reads the field records. Empty ground fails with no food change.
+    const empty = applyCommand(state, { type: 'cast', power: 'harvest', x: PLAZA.x, z: PLAZA.z });
+    assert.equal(empty.applied, false);
+    assert.equal(empty.state.food, food);
+    assert.equal(empty.state.cooldowns.harvest, 0);
+    assert.match(empty.events[0].text, /No fields are in reach/);
+    const field = state.structures.find((s) => s.kind === 'field' && !s.collapsed);
+    assert.ok(field);
+    const reach = harvestFields(state, field.x, field.z, powerRadius('harvest', state.brush));
+    assert.ok(reach.length >= 1);
+    const expectedYield = Math.min(POWERS.harvest.maxFields, reach.length) * POWERS.harvest.yieldPerField;
+    const harvested = applyCommand(state, { type: 'cast', power: 'harvest', x: field.x, z: field.z });
+    assert.equal(harvested.applied, true);
+    assert.equal(harvested.state.food, Math.min(120, food + expectedYield));
     assert.equal(harvested.state.cooldowns.harvest, 5.5);
+    assert.ok(harvested.state.faith >= faith + POWERS.harvest.faithGain - 0.01);
     const edge = applyCommand(state, { type: 'cast', power: 'rain', x: 500, z: 0 });
     assert.equal(edge.applied, false);
     assert.match(edge.events[0].text, /beyond the isle/);
@@ -191,7 +207,7 @@ describe('spirit blooms and sky', () => {
     assert.equal(respawned.state.blooms[bloom.id].active, true);
   });
 
-  it('opens the sky at Bronze, travels the skyway, and wakes all four shrines', () => {
+  it('opens the sky at Bronze, travels the skyway, and rides the pad cycle between far isles', () => {
     const state = playing();
     /** @type {object[]} */
     const events = [];
@@ -201,27 +217,38 @@ describe('spirit blooms and sky', () => {
     assert.equal(events.some((ev) => ev.type === 'era' && ev.name === 'Bronze' && ev.openedSky), true);
     gainProgress(state, ERAS[2].need + ERAS[3].need + ERAS[4].need, events);
     assert.equal(state.eraIndex, 5);
-    const id = state.citizens.find((c) => c.skyIsle < 0).id;
-    let pilgrim = applyCommand(state, { type: 'possess', citizenId: id }).state;
-    const port = placeAtSkyport(pilgrim, id);
-    pilgrim = port.state;
-    assert.ok(port.dist <= 5.2);
-    const arrived = applyCommand(pilgrim, { type: 'interact' });
-    assert.equal(findCitizen(arrived.state, id).skyIsle, 0);
-    pilgrim = arrived.state;
-    for (let i = 0; i < 4; i++) {
-      const placed = placeAtShrine(pilgrim, id, i);
-      assert.equal(placed.error, undefined);
-      assert.ok(placed.dist <= 4.4);
-      pilgrim = placed.state;
-      const woke = applyCommand(pilgrim, { type: 'interact' });
-      assert.equal(woke.applied, true);
-      pilgrim = woke.state;
-      assert.equal(pilgrim.skyShrines[i], true);
+    const rim = Math.max(...Array.from({ length: 180 }, (_, i) => radiusAt((i / 180) * Math.PI * 2)));
+    for (const def of ISLAND_DEFS) {
+      const gap = Math.hypot(def.x, def.z) - def.r - rim;
+      assert.ok(gap >= 100, def.name + ' sits only ' + gap.toFixed(1) + ' from the main-isle rim');
     }
-    assert.equal(pilgrim.skyShrineCount, 4);
-    assert.equal(pilgrim.pilgrimDone, true);
-    assert.match(pilgrim && 'All four sky shrines are awake — their light spills down onto the main isle', /All four sky shrines/);
+    assert.equal('skyShrines' in state, false);
+    const id = state.citizens.find((c) => c.skyIsle < 0).id;
+    let walker = applyCommand(state, { type: 'possess', citizenId: id }).state;
+    const port = placeAtSkyport(walker, id);
+    walker = port.state;
+    assert.ok(port.dist <= 5.2);
+    const arrived = applyCommand(walker, { type: 'interact' });
+    assert.equal(arrived.applied, true);
+    assert.equal(findCitizen(arrived.state, id).skyIsle, 0);
+    assert.ok(arrived.events.some((ev) => ev.type === 'chronicle' && /Verdant Reach/.test(ev.text) && /skyway pad/.test(ev.text)));
+    walker = arrived.state;
+    for (let i = 0; i < 3; i++) {
+      const placed = placeAtPad(walker, id, i);
+      assert.equal(placed.error, undefined);
+      assert.ok(placed.dist <= 4.2);
+      walker = placed.state;
+      const stepped = applyCommand(walker, { type: 'interact' });
+      assert.equal(stepped.applied, true);
+      walker = stepped.state;
+      assert.equal(findCitizen(walker, id).skyIsle, i + 1);
+    }
+    const last = placeAtPad(walker, id, 3);
+    walker = last.state;
+    const wrapped = applyCommand(walker, { type: 'interact' });
+    walker = wrapped.state;
+    assert.equal(findCitizen(walker, id).skyIsle, 0, 'the pad cycle wraps to the first open isle');
+    assert.equal('pilgrimDone' in walker, false);
   });
 });
 

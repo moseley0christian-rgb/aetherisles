@@ -39,8 +39,13 @@
       "label": "Harvest",
       "cd": 5.5,
       "faithCost": 0,
-      "radius": 0,
-      "area": false,
+      "radius": 9,
+      "area": true,
+      "yieldPerField": 12,
+      "maxFields": 6,
+      "faithGain": 2,
+      "progress": 0.1,
+      "_ownerDecision": "[OWNER DECISION] Harvest field radius (9 at brush M), yield per field, and the field cap are placeholders. Faith gain 2 and progress 0.10 are the prototype harvest numbers.",
       "hint": "Harvest armed — tap or drag the fields to fill the granaries"
     },
     "meteor": {

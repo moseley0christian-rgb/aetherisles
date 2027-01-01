@@ -17,6 +17,7 @@ import {
   skyLocalToWorld,
   skySurfaceAt,
 } from './sky.js';
+import { techVesselCapacity, techVesselSpeed } from './technology.js';
 import { clampToIsland, groundHeight } from './terrain.js';
 
 /** @type {typeof tradeTable} */
@@ -288,7 +289,7 @@ function launchVessel(state, from, to, kind, purpose) {
     cargo: { food: 0, wood: 0, stone: 0, coin: 0 },
     colonists: 0,
   };
-  if (purpose === 'trade') loadCargo(from, vessel, rules.capacity);
+  if (purpose === 'trade') loadCargo(from, vessel, techVesselCapacity(state, kind, rules.capacity));
   if (purpose === 'colony') vessel.colonists = TRADE_RULES.colony.population;
   state.vessels.push(vessel);
   return vessel;
@@ -515,7 +516,8 @@ function stepVessel(state, vessel, dt, events) {
   vessel.tx = end.x;
   vessel.ty = end.y;
   vessel.tz = end.z;
-  const speed = vessel.kind === 'airship' ? TRADE_RULES.airship.speed : TRADE_RULES.boat.speed;
+  const baseSpeed = vessel.kind === 'airship' ? TRADE_RULES.airship.speed : TRADE_RULES.boat.speed;
+  const speed = techVesselSpeed(state, vessel.kind, baseSpeed);
   const dist = Math.hypot(end.x - start.x, end.z - start.z) || 1;
   vessel.progress = Math.min(1, vessel.progress + (speed * dt) / dist);
   const t = vessel.progress;

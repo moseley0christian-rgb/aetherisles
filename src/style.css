@@ -290,7 +290,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
   body[data-play="possess"] #watch-btn,
   body[data-play="possess"] #next-btn { display: none; }
   body:not([data-play="possess"]) #gather-btn,
-  body:not([data-play="possess"]) .life-bar .act-btn { display: none; }
+  body:not([data-play="possess"]) .life-bar .act-btn,
+  body:not([data-play="possess"]) .act-more-btn,
+  body:not([data-play="possess"]) .act-more-panel { display: none; }
+  /* Extra ready actions stay folded under More so the basic life-bar row stays
+     two buttons wide on a phone. */
+  body[data-play="possess"] .act-more-panel { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  body[data-play="possess"] .act-more-panel[hidden] { display: none; }
+  body[data-play="possess"] .act-more-panel button { flex: 1 1 0; min-width: 88px; }
 }
 @media (max-height: 480px) and (max-width: 940px) {
   .status { padding: 5px 8px; gap: 3px; }

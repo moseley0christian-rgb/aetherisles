@@ -64,6 +64,9 @@ describe('JSON save and load', () => {
     assert.throws(() => loadState('[]'), /no envelope/);
     assert.throws(() => loadState(JSON.stringify({ format: 'other', version: SAVE_VERSION, state })), /format/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /version/);
+    assert.equal(SAVE_VERSION, 3);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 1, state })), /unsupported save version 1/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 2, state })), /unsupported save version 2/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION })), /state is invalid/);
 
     const broken = JSON.parse(text);
@@ -78,11 +81,8 @@ describe('JSON save and load', () => {
     assert.throws(() => saveState(broken.state), /speed/);
 
     broken.state = JSON.parse(text).state;
-    delete broken.state.skyShrineCount;
-    assert.throws(() => loadState(JSON.stringify(broken)), /skyShrineCount/);
-    broken.state = JSON.parse(text).state;
-    broken.state.skyShrines = [true, 0, false, false];
-    assert.throws(() => loadState(JSON.stringify(broken)), /skyShrines must be booleans/);
+    broken.state.skyOpen = 'yes';
+    assert.throws(() => loadState(JSON.stringify(broken)), /skyOpen must be a boolean/);
     broken.state = JSON.parse(text).state;
     broken.state.history = 'old';
     assert.throws(() => loadState(JSON.stringify(broken)), /history must be an array/);
@@ -110,6 +110,16 @@ describe('JSON save and load', () => {
     broken.state = JSON.parse(text).state;
     delete broken.state.nextTaskId;
     assert.throws(() => loadState(JSON.stringify(broken)), /nextTaskId must be a finite number/);
+    broken.state = JSON.parse(text).state;
+    delete broken.state.tech;
+    assert.throws(() => loadState(JSON.stringify(broken)), /tech must be an object/);
+    broken.state = JSON.parse(text).state;
+    broken.state.tech.ideas = null;
+    assert.throws(() => loadState(JSON.stringify(broken)), /tech\.ideas must be a finite number/);
+    broken.state = JSON.parse(text).state;
+    broken.state.tech.wonders = 'wonders';
+    assert.throws(() => loadState(JSON.stringify(broken)), /tech\.wonders must be an array/);
+    assert.throws(() => saveState(broken.state), /tech\.wonders must be an array/);
 
     const first = loadState(text);
     first.food = 1;
