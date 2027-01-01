@@ -48,6 +48,8 @@ When an empty isle opens and airships exist, the surface tribe with the largest 
 
 ## Placeholders in `data/trade.json`
 
+The owner kept these stand-in numbers on 31 Dec 2026 until playtest.
+
 | Key | Placeholder | Status |
 | --- | --- | --- |
 | `boat.buildCost` | food 8, wood 10, stone 2, wealth 4 | `[OWNER DECISION]` |

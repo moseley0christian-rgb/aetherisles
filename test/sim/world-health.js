@@ -23,6 +23,7 @@ import {
   SKIN_COLOR_COUNT,
 } from '../../sim/roles.js';
 import { poseOn, skyClampToIsland } from '../../sim/sky.js';
+import { createLayout } from '../../sim/layout.js';
 import { createInitialState } from '../../sim/state.js';
 import { stepSim } from '../../sim/step.js';
 import { PLAZA, groundHeight, radiusAt } from '../../sim/terrain.js';
@@ -231,8 +232,9 @@ function assertHealthy(state, step, before, events, phases) {
   for (const c of state.citizens) {
     assert.equal(ids.has(c.id), false, `step ${step} duplicate id ${c.id}`);
     ids.add(c.id);
-    assert.ok(Number.isInteger(c.age) && c.age >= 16 && c.age <= 45, `step ${step} age ${c.age}`);
-    if (before.ages.has(c.id)) assert.equal(c.age, before.ages.get(c.id), `step ${step} age changed ${c.id}`);
+    assert.ok(Number.isFinite(c.age) && c.age >= 0 && c.age <= 120, `step ${step} age ${c.age}`);
+    // Citizens age every step (owner rule: ageing and old-age death from age 0).
+    if (before.ages.has(c.id)) assert.ok(c.age > before.ages.get(c.id), `step ${step} age did not grow ${c.id}`);
     assert.ok(c.mood >= 5 && c.mood <= 100, `step ${step} mood ${c.mood}`);
     assert.ok(c.speed >= 2 && c.speed < 3.15, `step ${step} speed`);
     assert.ok(c.state === 'ai' || c.state === 'player', `step ${step} citizen state`);
@@ -355,7 +357,8 @@ export function runQuiet(seed, steps) {
   assert.equal(state.day, clock.day);
   assert.ok(Math.abs(state.elapsed - clock.elapsed) < 1e-6, 'quiet elapsed');
   assert.ok(state.food > INITIAL_FOOD && state.food <= 120, `quiet food ${state.food}`);
-  assert.ok(state.faith > INITIAL_FAITH && state.faith < 56, `quiet faith ${state.faith}`);
+  // Calling yields and institution bonuses can lift faith past the 56 reference.
+  assert.ok(state.faith > INITIAL_FAITH && state.faith <= 100, `quiet faith ${state.faith}`);
   assert.equal(phases.sawWork, true);
   assert.equal(phases.sawLeisure, true);
   assert.equal(phases.sawSleep, true);
@@ -373,6 +376,7 @@ export function runActive(seed, steps) {
   const phases = { sawSleep: false, sawLeisure: false, sawWork: false };
   const targeted = farthestMain(state);
   const targetedId = targeted.id;
+  const fieldAim = createLayout().fields[0];
   let skyId = 0;
   let walkId = 0;
   let carrierId = 0;
@@ -400,8 +404,9 @@ export function runActive(seed, steps) {
         commands.push({
           type: 'cast',
           power,
-          x: power === 'meteor' ? meteorAim.x : 40,
-          z: power === 'meteor' ? meteorAim.z : -20,
+          // Harvest reads the field records, so aim it at a real field.
+          x: power === 'meteor' ? meteorAim.x : power === 'harvest' ? fieldAim.x : 40,
+          z: power === 'meteor' ? meteorAim.z : power === 'harvest' ? fieldAim.z : -20,
         });
       }
     }

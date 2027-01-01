@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { ERAS, FIXED_DT } from '../../sim/constants.js';
+import { ERAS, FIXED_DT, POWERS } from '../../sim/constants.js';
 import { applyCommand } from '../../sim/commands.js';
 import { findCitizen } from '../../sim/citizens.js';
 import { placeAtPad, placeAtSkyport, placeNear } from '../../sim/place.js';
-import { gainProgress } from '../../sim/powers.js';
+import { gainProgress, harvestFields, powerRadius } from '../../sim/powers.js';
+import { PLAZA } from '../../sim/terrain.js';
 import { createRng, mulberry32, rngNext } from '../../sim/rng.js';
 import { ALTAR } from '../../sim/layout.js';
 import { ISLAND_DEFS } from '../../sim/sky.js';
@@ -96,9 +97,22 @@ describe('powers', () => {
     const blocked = applyCommand(blessed.state, { type: 'cast', power: 'bless', x: 4, z: 4 });
     assert.equal(blocked.applied, false);
     assert.match(blocked.events[0].text, /gathering strength/);
-    const harvested = applyCommand(state, { type: 'cast', power: 'harvest', x: 4, z: 4 });
-    assert.equal(harvested.state.food, Math.min(120, food + 38));
+    // Harvest reads the field records. Empty ground fails with no food change.
+    const empty = applyCommand(state, { type: 'cast', power: 'harvest', x: PLAZA.x, z: PLAZA.z });
+    assert.equal(empty.applied, false);
+    assert.equal(empty.state.food, food);
+    assert.equal(empty.state.cooldowns.harvest, 0);
+    assert.match(empty.events[0].text, /No fields are in reach/);
+    const field = state.structures.find((s) => s.kind === 'field' && !s.collapsed);
+    assert.ok(field);
+    const reach = harvestFields(state, field.x, field.z, powerRadius('harvest', state.brush));
+    assert.ok(reach.length >= 1);
+    const expectedYield = Math.min(POWERS.harvest.maxFields, reach.length) * POWERS.harvest.yieldPerField;
+    const harvested = applyCommand(state, { type: 'cast', power: 'harvest', x: field.x, z: field.z });
+    assert.equal(harvested.applied, true);
+    assert.equal(harvested.state.food, Math.min(120, food + expectedYield));
     assert.equal(harvested.state.cooldowns.harvest, 5.5);
+    assert.ok(harvested.state.faith >= faith + POWERS.harvest.faithGain - 0.01);
     const edge = applyCommand(state, { type: 'cast', power: 'rain', x: 500, z: 0 });
     assert.equal(edge.applied, false);
     assert.match(edge.events[0].text, /beyond the isle/);

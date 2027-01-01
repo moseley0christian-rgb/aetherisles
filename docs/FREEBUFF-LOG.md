@@ -86,6 +86,63 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Tests: no sim file changed. Full suite `node --test test/sim/*.test.js`: 120 pass, 0 fail. The browser smoke check runs in CI only (`npm run test:browser`).
 - Next: owner-set rules for the planned actions and framework effects. Update `docs/HANDOFF.md` and `docs/ROADMAP.md` after the open PRs #41–#43 merge.
 
+## 2026-12-31 — PR [#45](https://github.com/moseley0christian-rgb/aetherisles/pull/45) — Owner decisions from 31 Dec 2026
+
+- Added `docs/decisions/0009-owner-decisions-31-dec-2026.md` to record the owner's answers to the 24 open questions: possession open at every age, close follow camera kept, a possessed citizen waits for the player, `G` / `R` kept, sleep and leisure join the action list, every action gets a real effect, persona needs and traits affect behaviour, institutions pass to the next living member with a small bonus, a Save button, visible boats and airships, ageing and old-age death from age 0, callings that produce real resources, slow starvation at food 0, Harvest reads the fields, shrines removed, sky isles far from the main island, single player for now, and task god powers with real materials and visible progress. UE5 stays the long-term goal.
+- `docs/HANDOFF.md`, `docs/ROADMAP.md`: PRs #41–#44 recorded as merged (`a64447f`, `44928e3`, `06622f7`, `ec49958`). "What is next" points at ADR 0009 and the first rule pieces.
+- `docs/feature-inventory.md`, `docs/systems/actions.md`, `citizens.md`, `powers.md`, `trade.md`, `world.md`, `simulation.md`: open questions the owner answered now cite ADR 0009. No rule, number, or page file changed.
+- Tests: full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
+- Next: first rule piece from ADR 0009 — Harvest wired to the field records, with the yield placeholder in `data/powers.json`.
+
+## 2026-12-31 — PR [#45](https://github.com/moseley0christian-rgb/aetherisles/pull/45) (follow-up) — Follow-up owner answers: age subtitles and the god camera
+
+- The owner answered the two open questions from ADR 0009 on 31 Dec 2026. Q20: all eleven age subtitles become real systems, each in the age it describes. Q22: the god camera moves further, so the `168` focus clamp drops. The desktop chronicle default was not part of the reply and stays closed.
+- `docs/decisions/0009-owner-decisions-31-dec-2026.md`: records both answers and adds the planned system per age (Stone to Future) with `[OWNER DECISION]` numbers.
+- `docs/systems/resources.md`, `docs/systems/world.md`, `docs/systems/trade.md`, `docs/feature-inventory.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`: the open subtitle and camera-clamp questions now cite the answer; no rule, number, or page file changed.
+- Tests: docs only. Full suite `node --test test/sim/*.test.js` on this branch: 121 pass, 0 fail.
+- Next: all remaining ADR 0009 rules land together in larger PRs: life rules, action effects, world and page, age systems, and god tasks.
+
+## 2026-12-31 — PR [#46](https://github.com/moseley0christian-rgb/aetherisles/pull/46) — AI sleep and leisure through quiet catalog actions
+
+- `data/actions.json`: added `sleep` and `leisure` as ready, quiet actions (`quiet: true`). Quiet actions add no chronicle line and get no page button or desktop key.
+- `sim/actions.js`: `performAction` now runs the `sleep` and `leisure` effects through `sendToSleep` and `sendToLeisure` in `sim/citizens.js`.
+- `sim/citizens.js`: the AI routine now sends work, sleep, and leisure all through `performAction`; the direct `pickTarget` call stays only as a fallback. Sleep and leisure targets, copies, waits, and RNG draws are unchanged.
+- `src/main.js`: the life bar and desktop keys list only ready, non-quiet actions, so the page controls stay `Work` / `Socialize` and `G` / `R`.
+- Added a test in `test/sim/actions.test.js` that the first AI sleep and leisure picks equal `performAction('sleep')` / `performAction('leisure')`, add no event, chronicle, or history row, and reproduce today's citizen state.
+- Updated `docs/systems/actions.md` and `docs/systems/citizens.md`.
+- Tests: 122 pass, 0 fail. Baseline on `main` (`ec49958`): 121 pass, 0 fail. The 1800-step quiet state hash stays `e738993f7508d273`.
+- Next: Harvest wired to the field records, with the yield placeholder in `data/powers.json`.
+## 2026-12-31 — PR [#47](https://github.com/moseley0christian-rgb/aetherisles/pull/47) — Citizen life rules
+
+- `data/life.json`, `sim/life.js`: ageing, old-age death, births at age 0, slow starvation at food 0, and need drift. All new numbers are `[OWNER DECISION]` placeholders.
+- `data/callings.json`, `sim/callings.js`, `sim/actions.js`: calling yields on `performAction('work')` change food, faith, or the calling's resource; AI work stays quiet.
+- `sim/persona.js`, `sim/citizens.js`, `data/citizens.json`: low needs lower the mood target; traits nudge work versus quiet socialize.
+- `sim/institutions.js`, `data/institutions.json`: a seat passes to the next living member of the tribe; each body adds a small themed bonus each step.
+- `sim/powers.js`, `data/powers.json`: Harvest reads standing field records in reach, adds `yieldPerField` per field (up to `maxFields`), and fails with `no-fields` when the brush covers no field.
+- `sim/state.js`, `sim/save.js`: `starveTimer` joins the state and the strict save checks.
+- `test/sim/life.test.js`: 26 tests for the new rules. `test/sim/stage2.test.js` and `test/sim/world-health.js` follow the new Harvest rule and fractional ages.
+- `docs/systems/{citizens,powers,institutions,actions,resources}.md`: new sections for life, calling yields, institutions, and Harvest.
+- Tests: full suite `node --test test/sim/*.test.js` in the branch worktree: 147 pass, 0 fail. Browser smoke was not run locally (no Chrome); the branch frames a field before the Harvest cast in `test/browser/smoke.mjs`.
+- Next: merge PR #46 (quiet actions) first; both touch `sim/citizens.js` `chooseRoutine`.
+
+## 2026-12-31 — PR [#47](https://github.com/moseley0christian-rgb/aetherisles/pull/47) review fixes
+
+- Harvest smoke returns to god view, aims a field, and snaps the camera, so the centre tap lands on farmland. After release the page is in watch mode, and the close camera was still looking at the citizen.
+- A living institution holder keeps the seat. Succession runs only when that holder is gone.
+- A trait socialize sets the work wait, so a citizen does not talk again on the next step.
+- Tests after the review fixes: 148 pass, 0 fail. Browser smoke passed, including Harvest on a field.
+- Next: keep these rules when later PRs merge.
+
+## 2026-12-31 — PR [#48](https://github.com/moseley0christian-rgb/aetherisles/pull/48) — Real effects for every citizen action
+
+- `data/actions.json`, `sim/actions.js`: `build`, `trade`, `steal`, `campaign`, and `vote` are ready and each changes real state: a new house paid from stock, goods and coin traded with a partner, food and coin stolen with a relation hit, and support, ballots, and office holders in the tribe's newest institution. Every number is a `[OWNER DECISION]` placeholder.
+- `sim/growth.js`: `tryGrow` takes optional `cost` and `ignorePop`; the default path and its draws are unchanged.
+- `src/main.js`, `src/style.css`, `index.html`: a `More` button in the phone life bar opens the five new actions; desktop keys `B`, `T`, `X`, `C`, `V` queue the same `act` command. `G` and `R` stay.
+- `test/sim/actions.test.js`: the old planned-action test is replaced by twelve tests for the five effects (stock moves, outcomes, possessed `act`, save round trip).
+- `docs/systems/{actions,building,civilizations,institutions,simulation}.md`: updated for the real effects.
+- Tests: full suite `node --test test/sim/*.test.js`: 127 pass, 0 fail. Browser smoke runs in CI only and was not run locally; the page was not viewed.
+- Next: the AI routine still picks `work` and `socialize`; persona nudges for the five new actions can follow.
+
 ## 2026-12-31 — PR [#49](https://github.com/moseley0christian-rgb/aetherisles/pull/49) — Far sky isles, shrines removed, camera moves further, Save button
 
 - `data/islands.json`, `sim/sky.js`, `sim/place.js`, `sim/interact.js`: the four sky isles sit far from the main island (placeholder positions marked `[OWNER DECISION]`), not above it. The skyway pads still cycle between isles.

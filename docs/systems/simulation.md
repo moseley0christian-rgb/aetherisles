@@ -64,7 +64,7 @@ The clock, when `phase` is `'playing'`:
 | `setSpeed` | `multiplier` `0`, `1`, `2`, or `5` | While playing, when the stored speed changes. `0` pauses. |
 | `setBrush` | `size` `S`, `M`, or `L` | While playing, when the stored brush changes. `M` is scale 1. |
 | `interact` | — | While playing and possessing, when a bloom, altar offering, conversation, skyport, or skyway pad resolves. See [Resources](resources.md) and [World](world.md). |
-| `act` | `citizenId` finite, `action` a known id | While playing and possessing that citizen. Ready actions run through `performAction` (`work`, `socialize`). Planned actions return unapplied with a toast. See [Actions](actions.md). |
+| `act` | `citizenId` finite, `action` a known id | While playing and possessing that citizen. Every catalog action is ready and runs through `performAction` (`work`, `socialize`, `sleep`, `leisure`, `build`, `trade`, `steal`, `campaign`, `vote`). A failed action returns the original state and a toast. See [Actions](actions.md). |
 | `possess` | `citizenId` finite | While playing, if that citizen exists and is not already the possessed one. Sets `mode` to `'possess'`, clears `armedPower`, and takes that citizen out of AI. Possessing someone else first releases the previous citizen. |
 | `release` | — | While possessing. `mode` becomes `'watch'`. The citizen returns to AI. On a sky isle, release also sends them to the plaza. See [Citizens](citizens.md). |
 | `travel` | `isle` integer `-1` or `0..3` | While playing and possessing. `-1` returns to the skyport. `0..3` lands on that sky isle only when the isle is open and airships have unlocked. |
@@ -91,6 +91,6 @@ Issue `#20`, [PR #27](https://github.com/moseley0christian-rgb/aetherisles/pull/
 
 ## Later
 
-Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
+Phase 3 runs this same module in one Node process for at most six players, with SQLite autosave. The owner parked multiplayer on 31 Dec 2026: the game is single player for now. The autosave interval, whether each player is a god or a possessed citizen, and whether two players may possess one citizen are `[OWNER DECISION]`. This spec does not add a socket, a save, or a seventh player.
 
 Issue `#19` stores the speed and the brush on the state. It does not replace `FIXED_DT` with a wall-clock read. A multiplier above `5` is rejected.

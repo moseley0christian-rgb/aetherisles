@@ -44,6 +44,7 @@ import { createRng } from './rng.js';
  * @property {number} meteorCasts
  * @property {number} meteorImpacts
  * @property {number} rainTime Seconds of rain left. Food and faith read this, not the effect clock.
+ * @property {number} starveTimer Seconds the granaries have stood empty. One main-isle citizen starves per threshold.
  * @property {number} skyBlend 0..1 opening blend. Isle poses read this.
  * @property {number} spawnTimer
  * @property {number} nextCitizenId
@@ -115,6 +116,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
     meteorCasts: 0,
     meteorImpacts: 0,
     rainTime: 0,
+    starveTimer: 0,
     skyBlend: 0,
     spawnTimer: 4.5,
     nextCitizenId: 1,

@@ -1,0 +1,23 @@
+{
+  "_comment": "Citizen life rules: ageing, old-age death, slow starvation, and need drift. sim/life.js reads this table. moodBase 66 is the prototype mood target moved to data; every other number is a placeholder.",
+  "_ownerDecision": "[OWNER DECISION] yearsPerSecond, lifespanMin, lifespanMax, secondsPerDeath, lowLine, moodPenalty, and the need drift rates are placeholders until the owner sets them.",
+  "aging": {
+    "yearsPerSecond": 0.1,
+    "lifespanMin": 70,
+    "lifespanMax": 90
+  },
+  "starvation": {
+    "secondsPerDeath": 30
+  },
+  "needs": {
+    "lowLine": 30,
+    "moodBase": 66,
+    "moodPenalty": 28,
+    "foodRecoverPerSecond": 0.08,
+    "foodDecayPerSecond": 0.5,
+    "shelterDecayPerSecond": 0.05,
+    "shelterRecoverPerSecond": 0.1,
+    "safetyWorkDecayPerSecond": 0.07,
+    "safetyRecoverPerSecond": 0.05
+  }
+}
