@@ -218,3 +218,12 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - Docs: `docs/systems/tasks.md`, `world.md`, `simulation.md`, `HANDOFF.md`, `ROADMAP.md`.
 - Tests: full suite `node --test test/sim/*.test.js` on this branch: 190 pass, 0 fail. Browser smoke was not run locally (no Chrome in the sandbox); the page was not viewed.
 - Stacked on PR #53 (`cursor/god-tasks-more-d5d5`), which is stacked on PR #52. Never merge either base branch by itself. Next: art polish on the age landmarks, then more data-driven god powers.
+
+## 2027-01-02 — PR [#56](https://github.com/moseley0christian-rgb/aetherisles/pull/56) — Age landmark polish: room from houses and readable plaza lamps
+
+- `src/age-view.js`: landmark placement now fits each mesh footprint (`PADS` radii from the GLB bounds) and searches outward from the tribe home for clear ground. It keeps a 4 m room margin from houses, fields, roads, river, canals, sites, and task works (mines, wells, farms, docks, temples, walls, planted groves, grown houses), stepping the margin down only when the world is too dense. Placements are cached and rebuilt only when era, tribes, wonders, buildings, roads, canals, or task works change. The old placement fell back inside house clusters (0.6–7 m from house centres); the new plan keeps every landmark at least 8 m from any house centre and usually more.
+- Plaza lamps: eight instead of six, scale `1.7` to `2.6`, placed in clear spots around the plaza with a warm glowing core and halo that brightens at night. Landmark rows now carry a clearing radius so `clearFoliageNear` clears only around each pad instead of a 26 m circle.
+- `src/main.js`: `lookLandmark` also returns lamp count and scale. `test/browser/smoke.mjs` checks every landmark has room from houses (house centre gap `>= 8` m) and the lamp ring has at least 6 lamps at scale `>= 2.4`.
+- View only: `sim/` is untouched and no balance number changed. No binary file under `assets/` changed.
+- Tests: `node --check` passed on the changed files. No Chrome in the sandbox, so `npm run test:browser` and the page view were not run locally; CI runs the browser smoke check.
+- Stacked on PR #55 (`freebuff/terraforming`). Next: more WorldBox-style data-driven god powers with phone controls.
