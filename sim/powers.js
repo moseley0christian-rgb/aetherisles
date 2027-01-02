@@ -383,7 +383,7 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'flash', kind: 'lightning' });
     events.push({ type: 'sound', name: 'meteor' });
     if (killed.length) {
-      events.push({ type: 'chronicle', text: 'Lightning strikes — ' + killed.length + ' lost, among them ' + killed[0].name + '. ' + witnesses + ' witnesses stand in awe.' });
+      events.push({ type: 'chronicle', text: 'Lightning strikes — ' + killed.length + ' lost, among them ' + killed[0].name + '. ' + witnesses + ' witnesses stand in awe.', citizenId: killed[0].id, civId: killed[0].civId });
       events.push({ type: 'toast', text: 'Lightning — ' + killed.length + ' smitten', tone: 'fire' });
     } else {
       events.push({ type: 'chronicle', text: 'Lightning strikes the open ground — ' + witnesses + ' mortals stare in awe' });
@@ -415,6 +415,8 @@ export function applyCast(state, power, x, z, events) {
         name: c.name,
         role: c.role,
         eraName: ERAS[state.eraIndex].name,
+        citizenId: c.id,
+        civId: c.civId,
       });
     }
     const blooms = spawnBlooms(state, rng, x, z, def.spawnBlooms || 0, def.bloomCap || 0, radius);
@@ -567,7 +569,7 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'flash', kind: 'lightning' });
     events.push({ type: 'sound', name: 'meteor' });
     if (killed.length) {
-      events.push({ type: 'chronicle', text: 'A tempest breaks — ' + bolts.length + ' bolts fall, ' + killed.length + ' lost, among them ' + killed[0].name + '. ' + witnesses + ' witnesses stand in awe.' });
+      events.push({ type: 'chronicle', text: 'A tempest breaks — ' + bolts.length + ' bolts fall, ' + killed.length + ' lost, among them ' + killed[0].name + '. ' + witnesses + ' witnesses stand in awe.', citizenId: killed[0].id, civId: killed[0].civId });
       events.push({ type: 'toast', text: 'Tempest — ' + killed.length + ' lost to the storm', tone: 'fire' });
     } else {
       events.push({ type: 'chronicle', text: 'A tempest breaks — ' + bolts.length + ' bolts strike the open ground' });
@@ -612,7 +614,7 @@ export function stepMeteors(state, dt, events) {
     events.push({ type: 'flash', kind: 'meteor' });
     events.push({ type: 'sound', name: 'meteor' });
     if (killed.length) {
-      events.push({ type: 'chronicle', text: 'A star falls — ' + killed.length + ' lost, among them ' + killed[0].name + '. The mortals will remember.' });
+      events.push({ type: 'chronicle', text: 'A star falls — ' + killed.length + ' lost, among them ' + killed[0].name + '. The mortals will remember.', citizenId: killed[0].id, civId: killed[0].civId });
       events.push({ type: 'toast', text: 'Meteor strike — ' + killed.length + ' lives lost', tone: 'fire' });
     } else {
       events.push({ type: 'chronicle', text: 'A star falls and scorches the land — the mortals tremble' });

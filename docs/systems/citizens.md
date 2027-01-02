@@ -119,6 +119,10 @@ AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip l
 
 `pick` watches a citizen without taking them out of AI. A right-click tap (`button === 2`) or a plain tap while watching returns the camera mode to `'god'`. The camera itself is the view. The owner kept the close follow camera for now (31 Dec 2026). The sim has no camera.
 
+## Citizen story
+
+While watching or possessing a citizen, the **Story** button on their card opens a view-only panel built by `citizenStory` in `sim/history.js` from `state.history`. The panel lists the newest entries first with the day and a plain label (`Born`, `Deed`, `New age`, `Milestone`, or `World`). The story is read from the ledger only: it adds no commands, no save fields, and no rules. Opening or closing the panel leaves the sim unchanged. See [Simulation](simulation.md).
+
 ## Later
 
 Roads are a preference, not a requirement. Issue `#17` records that in [Buildings](building.md). Inhabited sky isles are still open. How an army is represented beyond the militia squad is `[OWNER DECISION]`. Phase 3’s question of two players possessing one citizen is on hold: the game is single player for now (owner decision, 31 Dec 2026). Nothing here saves a citizen.

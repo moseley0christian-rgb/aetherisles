@@ -57,6 +57,7 @@
             <div id="card-name" class="card-name">Neyra</div>
             <div id="card-role" class="card-role">Forager</div>
           </div>
+          <button type="button" id="story-btn" class="card-story" aria-controls="story-panel" aria-expanded="false">Story</button>
         </div>
         <div id="card-status" class="card-status">Gathering spirit blooms</div>
         <div class="card-mood">
@@ -78,6 +79,16 @@
       <div id="chron-log" class="chron-log glass" hidden>
         <ol id="chron-list"></ol>
       </div>
+    </div>
+    <div id="story-panel" class="story-panel glass" role="dialog" aria-label="Citizen story" hidden>
+      <div class="story-head">
+        <div class="story-titles">
+          <div id="story-title" class="story-title"></div>
+          <div id="story-sub" class="story-sub"></div>
+        </div>
+        <button type="button" id="story-close" class="story-close" aria-label="Close citizen story">Close</button>
+      </div>
+      <ol id="story-list" class="story-list"></ol>
     </div>
     <div id="dock" class="dock">
       <button type="button" id="dock-toggle" class="dock-toggle" aria-expanded="true" aria-controls="dock-panel" aria-label="Hide controls">

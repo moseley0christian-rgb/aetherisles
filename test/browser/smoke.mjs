@@ -441,6 +441,33 @@ try {
   const worked = await readPage(cdp);
   if (!/takes up today's calling/.test(worked.chron)) fail('G did not take up work — ' + worked.chron);
   else console.log('work', worked.chron);
+  const storySim = () => evaluate(cdp, `({ speed: window.AuraSlice.values.speed(), brush: window.AuraSlice.values.brush(), armed: window.AuraSlice.values.armedPower() })`);
+  const storyBefore = Object.assign({ card: worked.card, possessed: worked.possessed }, await storySim());
+  await evaluate(cdp, `document.getElementById('story-btn').click()`);
+  await frames(cdp, 3);
+  const story = await evaluate(cdp, `(() => {
+    const panel = document.getElementById('story-panel');
+    const r = panel.getBoundingClientRect();
+    return {
+      hidden: panel.hidden,
+      title: document.getElementById('story-title').textContent,
+      sub: document.getElementById('story-sub').textContent,
+      lines: Array.from(document.querySelectorAll('#story-list .story-line')).map((el) => el.textContent),
+      inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1,
+      expanded: document.getElementById('story-btn').getAttribute('aria-expanded'),
+    };
+  })()`);
+  if (story.hidden || !story.inside || story.expanded !== 'true') fail('desktop citizen story did not open — ' + JSON.stringify(story));
+  if (story.title !== worked.card) fail('story title was ' + story.title + ', wanted ' + worked.card);
+  if (!story.lines.some((line) => /takes up today's calling/.test(line))) fail('story did not list the work deed — ' + JSON.stringify(story.lines));
+  await evaluate(cdp, `document.getElementById('story-close').click()`);
+  await frames(cdp, 3);
+  const storyClosed = await evaluate(cdp, `({ hidden: document.getElementById('story-panel').hidden, expanded: document.getElementById('story-btn').getAttribute('aria-expanded') })`);
+  const storyAfterPage = await readPage(cdp);
+  const storyAfter = Object.assign({ card: storyAfterPage.card, possessed: storyAfterPage.possessed }, await storySim());
+  if (!storyClosed.hidden || storyClosed.expanded !== 'false') fail('story did not close — ' + JSON.stringify(storyClosed));
+  if (JSON.stringify(storyAfter) !== JSON.stringify(storyBefore)) fail('opening the citizen story changed the sim — ' + JSON.stringify({ before: storyBefore, after: storyAfter }));
+  console.log('story', story.title, story.lines.length, 'entries');
   await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', bubbles: true }));`);
   await frames(cdp, 3);
   const released = await readPage(cdp);
@@ -993,6 +1020,35 @@ try {
   }
   assertInside(held, 'portrait possess', ['top', 'chronicle', 'life', 'stick']);
   assertNoOverlap(held, 'portrait possess');
+  const storyBtnBox = await evaluate(cdp, `(() => { const btn = document.getElementById('story-btn'); const r = btn.getBoundingClientRect(); return { w: r.width, h: r.height, display: getComputedStyle(btn).display }; })()`);
+  if (storyBtnBox.display === 'none' || storyBtnBox.w < 24 || storyBtnBox.h < 24) fail('phone story button is not visible — ' + JSON.stringify(storyBtnBox));
+  const beforeStory = await simSnap(cdp);
+  await evaluate(cdp, `document.getElementById('story-btn').click()`);
+  await frames(cdp, 3);
+  const phoneStory = await evaluate(cdp, `(() => {
+    const panel = document.getElementById('story-panel');
+    const r = panel.getBoundingClientRect();
+    return {
+      hidden: panel.hidden,
+      title: document.getElementById('story-title').textContent,
+      card: document.getElementById('card-name').textContent,
+      items: document.querySelectorAll('#story-list li').length,
+      lines: Array.from(document.querySelectorAll('#story-list .story-line')).map((el) => el.textContent),
+      inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1 && r.width > 100 && r.height > 30,
+    };
+  })()`);
+  if (phoneStory.hidden || !phoneStory.inside) fail('phone story panel is not on screen — ' + JSON.stringify(phoneStory));
+  if (phoneStory.title !== phoneStory.card) fail('phone story title did not match the possessed citizen — ' + JSON.stringify(phoneStory));
+  if (phoneStory.items < 1) fail('phone story panel showed no entry or empty note');
+  await evaluate(cdp, `document.getElementById('story-close').click()`);
+  await frames(cdp, 3);
+  const storyGone = await evaluate(cdp, `document.getElementById('story-panel').hidden`);
+  if (!storyGone) fail('phone story panel did not close');
+  const afterStory = await simSnap(cdp);
+  if (afterStory.speed !== beforeStory.speed || afterStory.pop !== beforeStory.pop || afterStory.faith !== beforeStory.faith || afterStory.mode !== beforeStory.mode || afterStory.era !== beforeStory.era || afterStory.brush !== beforeStory.brush) {
+    fail('opening the phone citizen story changed the sim — ' + JSON.stringify({ before: beforeStory, after: afterStory }));
+  }
+  console.log('phone', 'citizen story', phoneStory.title, phoneStory.items, 'entries');
   await saveShot(cdp, 'phone-portrait-possess-390x844.png');
   console.log('phone', '390×844', 'possess');
 

@@ -730,6 +730,8 @@ export function stepCitizens(state, dt, events) {
       name: c.name,
       role: c.role,
       eraName: ERAS[state.eraIndex].name,
+      citizenId: c.id,
+      civId: c.civId,
     });
   }
   if (mainCount >= cap && state.spawnTimer < 0) state.spawnTimer = 0;

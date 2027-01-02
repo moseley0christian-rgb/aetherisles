@@ -45,7 +45,7 @@ function depart(state, c, events, text) {
     state.selectedId = 0;
     if (state.mode === 'watch') state.mode = 'god';
   }
-  events.push({ type: 'chronicle', text });
+  events.push({ type: 'chronicle', text, citizenId: c.id, civId: c.civId });
 }
 
 /**

@@ -10,6 +10,7 @@ import { createTradeView } from './trade-view.js';
 import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST, TASK_LIST, TASK_RULES } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
+import { citizenStory } from '../sim/history.js';
 import { CITIZEN_ACTIONS } from '../sim/actions.js';
 import { createLayout } from '../sim/layout.js';
 import { placeAtPad, placeAtSkyport, placeNear } from '../sim/place.js';
@@ -104,6 +105,7 @@ const ui = {
   cardMoodFill: $('card-mood-fill'), cardMoodText: $('card-mood-text'), cardHint: $('card-hint'),
   armed: $('armed'), armedText: $('armed-text'), chronicle: $('chronicle'), chronText: $('chron-text'), taskStrip: $('task-strip'),
   chronToggle: $('chron-toggle'), chronLog: $('chron-log'), chronList: $('chron-list'), chronCount: $('chron-count'),
+  storyBtn: $('story-btn'), storyPanel: $('story-panel'), storyTitle: $('story-title'), storySub: $('story-sub'), storyList: $('story-list'), storyClose: $('story-close'),
   assumeBtn: $('assume-btn'),
   toast: $('toast'), bigtoast: $('bigtoast'), bigKicker: document.querySelector('#bigtoast .bt-kicker'), bigTitle: document.querySelector('#bigtoast .bt-title'), bigSub: document.querySelector('#bigtoast .bt-sub'),
   flash: $('flash'),
@@ -415,6 +417,59 @@ chronEntries.push({ text: 'The world sleeps before its first dawn.', stamp: 'Day
 renderChronicle();
 setChronicleOpen(false);
 if (ui.chronToggle) ui.chronToggle.addEventListener('click', (e) => { e.stopPropagation(); setChronicleOpen(!chronOpen); });
+let storyOpen = false;
+let storyKey = '';
+function renderStory() {
+  const panel = ui.storyPanel;
+  if (!panel) return;
+  const c = sim.phase === 'playing' ? (possessedCitizen() || selectedCitizen()) : null;
+  if (!c && storyOpen) { storyOpen = false; storyKey = ''; }
+  if (panel.hidden === storyOpen) panel.hidden = !storyOpen;
+  if (ui.storyBtn && ui.storyBtn.__exp !== storyOpen) {
+    ui.storyBtn.__exp = storyOpen;
+    ui.storyBtn.setAttribute('aria-expanded', storyOpen ? 'true' : 'false');
+  }
+  if (!storyOpen || !c) return;
+  const ledger = Array.isArray(sim.history) ? sim.history : [];
+  const lastSeq = ledger.length ? ledger[ledger.length - 1].seq : 0;
+  const key = c.id + '|' + c.name + '|' + c.role + '|' + Math.floor(c.age) + '|' + ledger.length + '|' + lastSeq + '|' + (c.civId || '');
+  if (key === storyKey) return;
+  storyKey = key;
+  const story = citizenStory(sim, c.id, 24);
+  const tribe = c.civId && Array.isArray(sim.civs) ? sim.civs.find((row) => row.id === c.civId) : null;
+  setText(ui.storyTitle, c.name);
+  setText(ui.storySub, (story.role || c.role) + (tribe ? ' of ' + tribe.name : '') + ' · Age ' + Math.floor(c.age));
+  const list = ui.storyList;
+  if (!list) return;
+  list.replaceChildren();
+  if (!story.rows.length) {
+    const li = document.createElement('li');
+    li.className = 'story-empty';
+    li.textContent = 'No deeds are written yet. Act in the world and their story will grow.';
+    list.appendChild(li);
+    return;
+  }
+  for (let i = story.rows.length - 1; i >= 0; i--) {
+    const row = story.rows[i];
+    const li = document.createElement('li');
+    const when = document.createElement('span');
+    when.className = 'story-when';
+    const label = row.kind === 'birth' ? 'Born' : row.kind === 'era' ? 'New age' : row.kind === 'milestone' ? 'Milestone' : row.personal ? 'Deed' : 'World';
+    when.textContent = 'Day ' + row.day + ' · ' + label;
+    const line = document.createElement('span');
+    line.className = 'story-line';
+    line.textContent = row.text;
+    li.append(when, line);
+    list.appendChild(li);
+  }
+}
+function setStoryOpen(open) {
+  storyOpen = !!open;
+  storyKey = '';
+  renderStory();
+}
+if (ui.storyBtn) ui.storyBtn.addEventListener('click', (e) => { e.stopPropagation(); setStoryOpen(!storyOpen); });
+if (ui.storyClose) ui.storyClose.addEventListener('click', (e) => { e.stopPropagation(); setStoryOpen(false); });
 function showToast(text) {
   setText(ui.toast, text); ui.toast.classList.add('show'); toastTime = 2.8;
 }
@@ -1112,6 +1167,7 @@ function updateHud() {
     if (el.__armed !== on) { el.__armed = on; el.classList.toggle('armed', on); }
   }
   updateTaskStrip();
+  renderStory();
 }
 function tickOverlays(dt) {
   if (toastTime > 0) { toastTime -= dt; if (toastTime <= 0) ui.toast.classList.remove('show'); }

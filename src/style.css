@@ -66,6 +66,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
 #card-mood-text { min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
 .card-hint { padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, 0.09); font-size: 10.5px; line-height: 1.45; color: var(--muted); }
 .card-hint b { color: var(--mint); font-weight: 600; }
+.card-story { margin-left: auto; flex: 0 0 auto; appearance: none; -webkit-appearance: none; min-height: 30px; padding: 0 9px; border-radius: 9px; border: 1px solid rgba(255, 216, 138, 0.42); background: rgba(255, 216, 138, 0.1); color: var(--gold); font: 700 9px/1 inherit; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.card-story:hover { background: rgba(255, 216, 138, 0.2); }
+.card.possessed .card-story { border-color: rgba(143, 255, 224, 0.48); background: rgba(143, 255, 224, 0.1); color: var(--mint); }
 .armed { position: absolute; top: 86px; left: 50%; transform: translate(-50%, -5px); opacity: 0; display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 99px; background: rgba(7, 24, 30, 0.8); border: 1px solid rgba(255, 216, 138, 0.55); color: #ffe9bd; font-size: 10px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; white-space: nowrap; transition: opacity 0.2s, transform 0.2s; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); box-shadow: 0 8px 26px rgba(0, 0, 0, 0.28); }
 .armed.show { opacity: 1; transform: translate(-50%, 0); }
 .armed::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 10px var(--gold); flex: 0 0 auto; }
@@ -91,6 +94,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
 .chron-list li.is-latest .chron-when { color: var(--gold); }
 .chron-list li.is-latest .chron-when::before { content: "Latest · "; }
 .chron-line { font-size: 12.5px; line-height: 1.35; color: #e7f6f1; }
+.story-panel { position: absolute; top: 128px; right: 16px; z-index: 7; width: min(360px, calc(100vw - 32px)); max-height: min(44vh, 380px); display: flex; flex-direction: column; gap: 6px; padding: 11px 13px 8px; border-radius: 16px; pointer-events: auto; color: #eef9f5; }
+.story-panel[hidden] { display: none; }
+.story-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.story-titles { min-width: 0; }
+.story-title { font-family: var(--serif); font-size: 18px; line-height: 1.1; color: #fff7e4; }
+.story-sub { margin-top: 3px; font-size: 9px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--gold); }
+.story-close { flex: 0 0 auto; appearance: none; -webkit-appearance: none; min-height: 30px; padding: 0 10px; border-radius: 9px; border: 1px solid rgba(154, 240, 226, 0.3); background: rgba(7, 24, 30, 0.55); color: #eef9f5; font: 700 9px/1 inherit; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.story-list { list-style: none; margin: 0; padding: 0; overflow: auto; max-height: min(34vh, 300px); }
+.story-list li { display: flex; flex-direction: column; gap: 2px; padding: 6px 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.story-when { font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.story-line { font-size: 12.5px; line-height: 1.35; color: #e7f6f1; }
+.story-list li.story-empty { padding: 10px 2px; font-size: 12px; color: var(--muted); border-bottom: none; }
 .loader { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: radial-gradient(80% 70% at 50% 40%, rgba(8, 32, 28, 0.55), rgba(2, 10, 14, 0.92)); transition: opacity 0.45s ease; }
 .loader.is-done { opacity: 0; pointer-events: none; }
 .loader-card { min-width: min(280px, 80vw); padding: 18px 20px 16px; border-radius: 18px; text-align: center; }
@@ -198,6 +213,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
   .time-row { gap: 6px; } .clock-chip { font-size: 8.5px; gap: 4px; } .clock-dot { width: 6px; height: 6px; } .day { font-size: 8px; } .sky-pill { font-size: 7.5px; letter-spacing: 0.08em; padding: 3px 7px; gap: 4px; }
   .card { left: 8px; top: calc(env(safe-area-inset-top, 0px) + 128px); width: 152px; padding: 9px 10px; gap: 6px; border-radius: 14px; }
   .card-top { gap: 8px; } .orb { width: 32px; height: 32px; } .card-name { font-size: 15px; } .card-role { font-size: 8.5px; letter-spacing: 0.13em; } .card-status { font-size: 10.5px; min-height: 14px; } .card-mood { font-size: 7.5px; gap: 5px; } .card-hint { font-size: 9.5px; line-height: 1.4; padding-top: 6px; }
+  .card-story { min-height: 32px; padding: 0 8px; }
   .armed { top: calc(env(safe-area-inset-top, 0px) + 128px); left: auto; right: 8px; transform: translateY(-4px); max-width: 168px; padding: 6px 10px; font-size: 8.5px; letter-spacing: 0.1em; white-space: normal; text-align: center; border-radius: 12px; }
   .armed.show { transform: translateY(0); }
   .chron-toggle { padding: 7px 11px 7px 9px; font-size: 11px; gap: 6px; border-radius: 14px; }
@@ -260,6 +276,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
   .status { width: 100%; min-width: 0; max-width: none; flex: 1 1 auto; }
   .chronicle { transform: none; width: 100%; flex-direction: column; z-index: 3; }
   .chron-log { max-height: min(148px, 20vh); }
+  .story-panel { top: calc(env(safe-area-inset-top, 0px) + 86px); right: 8px; left: 8px; width: auto; max-height: min(46vh, 320px); padding: 9px 11px 6px; }
+  .story-list { max-height: min(34vh, 240px); }
+  .story-close { min-height: 36px; padding: 0 12px; }
   .stage { inset: auto; flex: 1 1 0; min-height: 0; }
   .card { top: 0; left: 0; width: min(188px, 48vw); max-height: min(200px, 100%); overflow: auto; }
   .armed, .armed.show { top: 0; left: auto; right: 0; transform: none; max-width: min(148px, 42vw); }
@@ -311,6 +330,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #041116; col
   .chron-toggle { padding: 5px 10px; font-size: 11px; }
   .card { width: min(176px, 34vw); padding: 8px; }
   .card-hint { display: none; }
+  .card-story { min-height: 28px; }
   .orb { width: 28px; height: 28px; }
   .card-name { font-size: 15px; }
   .life-bar button, .seg button, .hand-btn, .tab, .power, .task-arm { min-height: 32px; }
