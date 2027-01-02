@@ -4,7 +4,7 @@ import { wedgeOwner } from './civs.js';
 import { BUILDING_RULES, channelTouch, detourRoadAroundHouses, houseRoadClearance, linkAnchors, nearestRoadPoint } from './routes.js';
 import { rngNext } from './rng.js';
 import { ISLAND_DEFS, isleIsOpen, poseOn, skyClampToIsland, skyLocalToWorld, skySurfaceAt, skyWorldToLocal } from './sky.js';
-import { clampToIsland, groundHeight } from './terrain.js';
+import { clampToIsland, heightAt } from './terrain.js';
 
 export { buildingSiteOk };
 
@@ -13,16 +13,28 @@ const TAU = Math.PI * 2;
 /**
  * @param {import('./state.js').SimState} state
  */
+function cleared(state, x, z) {
+  for (const patch of state.clearedLand || []) {
+    if (Math.hypot(patch.x - x, patch.z - z) < (patch.radius || 0)) return true;
+  }
+  return false;
+}
+
 function worldOf(state) {
   const layout = createLayout();
+  const planted = [];
+  for (const grove of state.plantedForests || []) {
+    for (const tree of grove.trees || []) planted.push(tree);
+  }
   return {
     buildings: layout.buildings.concat(state.grownBuildings || []),
-    fields: layout.fields,
-    forestSpots: layout.forestSpots,
+    fields: layout.fields.concat(state.farms || []),
+    forestSpots: layout.forestSpots.concat(planted).filter((tree) => !cleared(state, tree.x, tree.z)),
     sites: layout.sites,
     bridges: state.bridges || layout.bridges,
     roads: state.roads || layout.roads,
     canals: state.canals || [],
+    terrainEdits: state.terrainEdits || [],
   };
 }
 
@@ -152,7 +164,7 @@ export function raiseHouseAt(state, x, z, civ, rng) {
     id: 'grown-' + layoutIndex,
     x: pad.x,
     z: pad.z,
-    y: groundHeight(pad.x, pad.z),
+    y: heightAt(state, pad.x, pad.z),
     rot: Math.atan2(civ.home.x - pad.x, civ.home.z - pad.z),
     variant,
     tint,
@@ -265,7 +277,7 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     id: 'grown-' + layoutIndex,
     x: pad.x,
     z: pad.z,
-    y: civ.location === 'sky-isle' ? pad.y : groundHeight(pad.x, pad.z),
+    y: civ.location === 'sky-isle' ? pad.y : heightAt(state, pad.x, pad.z),
     rot: Math.atan2(civ.home.x - pad.x, civ.home.z - pad.z),
     variant,
     tint,

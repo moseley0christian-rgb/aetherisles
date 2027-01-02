@@ -122,7 +122,7 @@ export function buildingSiteOk(x, z, world) {
   const rim = world.rimRadiusAt || radiusAt;
   const edge = rim(Math.atan2(z, x)) - p.rimMargin;
   if (Math.hypot(x, z) > edge) return false;
-  if (slopeAt(x, z) > p.maxSlope) return false;
+  if (slopeAt(x, z, world.terrainEdits) > p.maxSlope) return false;
   if (distToRiver(x, z) < p.riverClearance) return false;
   if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < p.plazaClearance) return false;
   if (Math.hypot(x - TREE_POS.x, z - TREE_POS.z) < p.treeLandmark) return false;

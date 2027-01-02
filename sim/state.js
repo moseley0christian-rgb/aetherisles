@@ -84,12 +84,21 @@ import { createRng } from './rng.js';
  * @property {number} nextVesselId
  * @property {number} tradeRng
  * @property {number} sailTimer
+ * @property {number} skyVisitWave Last sky-visit wave already offered.
  * @property {number} coloniesFounded
  * @property {number} tradeVoyages
  * @property {object[]} tasks God tasks, oldest first. Finished tasks stay until trimmed.
  * @property {number} nextTaskId Next id for a task, canal, or mine record.
  * @property {object[]} canals Dug river channels.
  * @property {object[]} mines Mine records opened by the Mine Mountain task.
+ * @property {object[]} plantedForests Groves planted by the Plant Forest task.
+ * @property {object[]} clearedLand Circles cleared by the Clear Land task.
+ * @property {object[]} wells Wells dug by the Dig Well task.
+ * @property {object[]} farms Fields laid by the Build Farm task.
+ * @property {object[]} docks Docks raised by the Build Dock task.
+ * @property {object[]} temples Temples raised by the Build Temple task.
+ * @property {object[]} walls Walls raised by the Build Wall task.
+ * @property {object[]} terrainEdits God-shaped terrain edits applied to terrain height on top of the seed, oldest first.
  */
 
 /**
@@ -136,10 +145,19 @@ export function createInitialState(seed = CITIZEN_SEED) {
     pendingMeteors: [],
     history: [],
     nextHistorySeq: 1,
+    skyVisitWave: 0,
     tasks: [],
     nextTaskId: 1,
     canals: [],
     mines: [],
+    plantedForests: [],
+    clearedLand: [],
+    wells: [],
+    farms: [],
+    docks: [],
+    temples: [],
+    walls: [],
+    terrainEdits: [],
   };
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);

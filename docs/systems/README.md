@@ -18,6 +18,7 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | [Buildings](building.md) | Terrain placement, river bridges, roads, five architectural families, organic growth |
 | [Trade](trade.md) | Sky-isle unlocks, boats, airships, trade settlement, and colonies |
 | [Institutions](institutions.md) | Civic bodies each tribe founds by age, seat holders, and the data table |
+| [Consequences](consequences.md) | Reputation from possessed deeds, election reactions, and tribe laws |
 
 Phase 2 step 2 merged at `c93e5c7` ([PR #9](https://github.com/moseley0christian-rgb/aetherisles/pull/9)). It adds the world-health runs in `test/sim/`. Each run is two simulated minutes. They check the invariants in these specs: finite state, the documented caps, the birth cap, meteor-only deaths, the four powers, bloom respawn, possession and release (including release on a sky isle), the skyway pad tour, and replay of the same seed and command stream. That pull request does not retune `sim/`.
 

@@ -80,8 +80,16 @@ Each Kenney zip includes `License.txt` stating Creative Commons Zero.
 | `assets/models/skyport.glb` | Space Kit `hangar_smallA`, `hangar_roundB` | https://opengameart.org/content/space-kit-remade |
 | `assets/models/airship.glb` | Space Kit `craft_speederB` | https://opengameart.org/content/space-kit-remade |
 | `assets/models/prop_lantern.glb` | Fantasy Town Kit `lantern` | https://opengameart.org/content/fantasy-town-kit |
+| `assets/models/wonder.glb` | Fantasy Town Kit stairs, pillars, and gable roof, plus modeled plinth and crystal | https://kenney.nl/assets/fantasy-town-kit |
+| `assets/models/castle.glb` | Castle Kit towers, walls, gate, and banner | https://kenney.nl/assets/castle-kit |
+| `assets/models/cathedral.glb` | Fantasy Town Kit walls, windows, and spires, plus a modeled roof and rose window | https://kenney.nl/assets/fantasy-town-kit |
+| `assets/models/observatory.glb` | Fantasy Town Kit stairs, plus a modeled drum, dome, and telescope | https://kenney.nl/assets/fantasy-town-kit |
+| `assets/models/smokestack.glb` | Fantasy Town Kit walls, gable roof, and chimney, plus modeled smoke | https://kenney.nl/assets/fantasy-town-kit |
+| `assets/models/lift_crystal.glb` | Fantasy Town Kit fountain and pillar, plus modeled crystal shards | https://kenney.nl/assets/fantasy-town-kit |
+| `assets/models/lamp.glb` | Fantasy Town Kit `lantern`, scaled as a plaza lamp | https://kenney.nl/assets/fantasy-town-kit |
+| `assets/models/arcology.glb` | Modeled stepped habitat with garden ledges and glass | original |
 
-Author: Kenney. License: CC0 1.0. Kenney pages: https://kenney.nl/assets/fantasy-town-kit, https://kenney.nl/assets/nature-kit, https://kenney.nl/assets/pirate-kit.
+Author: Kenney. License: CC0 1.0. Each zip's `License.txt` states Creative Commons Zero. Kenney pages: https://kenney.nl/assets/fantasy-town-kit, https://kenney.nl/assets/castle-kit, https://kenney.nl/assets/factory-kit, https://kenney.nl/assets/nature-kit, https://kenney.nl/assets/pirate-kit.
 
 ## Poly Haven, CC0
 
@@ -110,6 +118,13 @@ https://polyhaven.com/license states that every texture is CC0.
 Grass albedo was graded toward a jungle green. Other maps were resized to 1024 and saved as WebP.
 
 ## Created for this project
+
+The living star and the arcology are original modeled work. Generator: `blender -b -P tools/art/build_age_visuals.py -- /tmp/cc0-age`. The other age landmarks are assembled by that script from the Kenney pieces listed above, with modeled accents. Source zips are not stored in this repository.
+
+| File | What it shows |
+| --- | --- |
+| `assets/models/arcology.glb` | Future terraced arcology |
+| `assets/models/living_star.glb` | Future living star: stem, leaves, and a glowing bloom |
 
 These remain as load-failure fallbacks or as maps with no matching CC0 file in this pass. Generator: `python3 tools/art/generate.py`.
 

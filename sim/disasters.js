@@ -173,7 +173,7 @@ export function stepDisasters(state, dt, events) {
         if (dead) {
           d.kills += 1;
           const label = d.kind === 'wildfire' ? 'The wildfire' : d.kind === 'quake' ? 'The quake' : 'The blight';
-          events.push({ type: 'chronicle', text: label + ' claims ' + dead.name });
+          events.push({ type: 'chronicle', text: label + ' claims ' + dead.name, citizenId: dead.id, civId: dead.civId });
         }
       }
     }

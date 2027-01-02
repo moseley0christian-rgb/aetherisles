@@ -255,15 +255,34 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   moon.renderOrder = -9; moon.frustumCulled = false;
   scene.add(moon);
   const TERRAIN_SEG = 128, TERRAIN_RINGS = 32;
+  // Saved god-shaped terrain edits from sim state. The terrain mesh, picking,
+  // and every view placement read heightHere so raised hills and hollows match.
+  let terrainEdits = [];
+  let terrainKey = '';
+  let terrainMesh = null;
+  const terrainVerts = [];
+  const heightHere = (x, z) => groundHeight(x, z, terrainEdits);
   function terrainVertexY(i, s) {
     const t = i / TERRAIN_RINGS;
     const th = (s / TERRAIN_SEG) * TAU;
     const r = radiusAt(th) * t;
     const x = Math.cos(th) * r, z = Math.sin(th) * r;
-    let y = groundHeight(x, z) - (i === TERRAIN_RINGS ? 0.22 : 0);
+    let y = heightHere(x, z) - (i === TERRAIN_RINGS ? 0.22 : 0);
     const river = nearestVisualRiver(x, z);
     y -= riverCut(river.dist, river.halfW);
     return { x, y, z };
+  }
+  function refreshTerrainMesh() {
+    if (!terrainMesh) return;
+    const attr = terrainMesh.geometry.getAttribute('position');
+    const arr = attr.array;
+    for (let i = 0; i < terrainVerts.length; i++) {
+      const v = terrainVerts[i];
+      const river = nearestVisualRiver(v.x, v.z);
+      arr[i * 3 + 1] = heightHere(v.x, v.z) - v.rim - riverCut(river.dist, river.halfW);
+    }
+    attr.needsUpdate = true;
+    terrainMesh.geometry.computeVertexNormals();
   }
   function terrainMeshY(x, z) {
     const r = Math.hypot(x, z);
@@ -290,7 +309,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       return u * p.y + v * q.y + w * s.y;
     };
     const y = hit(a, b, c);
-    return y == null ? (hit(b, d, c) ?? groundHeight(x, z)) : y;
+    return y == null ? (hit(b, d, c) ?? heightHere(x, z)) : y;
   }
   // ---------------------------------------------------------------- terrain
   {
@@ -303,16 +322,17 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const R = radiusAt(th);
         const r = R * t;
         const x = Math.cos(th) * r, z = Math.sin(th) * r;
-        let y = groundHeight(x, z) - (i === RINGS ? 0.22 : 0);
+        let y = heightHere(x, z) - (i === RINGS ? 0.22 : 0);
         const river = nearestVisualRiver(x, z);
         y -= riverCut(river.dist, river.halfW);
         pos.push(x, y, z);
+        terrainVerts.push({ x, z, rim: i === RINGS ? 0.22 : 0 });
         uv.push(x / 7.2, z / 7.2);
         const v = 0.96 + 0.10 * Math.sin(x * 0.31 + z * 0.17) + 0.07 * Math.cos(z * 0.4 - x * 0.13) + 0.05 * Math.sin(x * 0.09 - z * 0.11);
         const rimMix = sstep(0.82, 1.0, t);
         const bank = 1 - sstep(3.2, 18, distToRiver(x, z));
-        const hx = groundHeight(x + 1.1, z) - groundHeight(x - 1.1, z);
-        const hz = groundHeight(x, z + 1.1) - groundHeight(x, z - 1.1);
+        const hx = heightHere(x + 1.1, z) - heightHere(x - 1.1, z);
+        const hz = heightHere(x, z + 1.1) - heightHere(x, z - 1.1);
         const slope = Math.min(1, Math.hypot(hx, hz) * 0.55);
         const moss = 0.12 * Math.sin(x * 0.17 + z * 0.13);
         const dirt = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05);
@@ -336,6 +356,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     const terrain = new THREE.Mesh(g, groundMat);
     terrain.receiveShadow = true;
     scene.add(terrain);
+    terrainMesh = terrain;
   }
   // Underside floating rock mass
   {
@@ -374,25 +395,29 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     scene.add(m);
   }
   // Lower world far below (a second living world under the clouds)
+  const lowerRoot = new THREE.Group();
+  lowerRoot.name = 'lower-world';
+  scene.add(lowerRoot);
   {
-    const lower = new THREE.Mesh(new THREE.CircleGeometry(480, 64), new THREE.MeshStandardMaterial({ color: 0x0c3a49, roughness: 0.88, metalness: 0.04 }));
+    const lower = new THREE.Mesh(new THREE.CircleGeometry(190, 64), new THREE.MeshStandardMaterial({ color: 0x0c3a49, roughness: 0.88, metalness: 0.04 }));
     lower.rotation.x = -Math.PI / 2; lower.position.y = lowerY - 3;
-    scene.add(lower);
+    lowerRoot.add(lower);
     const lGeo = new THREE.IcosahedronGeometry(1, 1);
     const lMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
     const lmesh = addInstanced(lGeo, lMat, 78);
     const tints = ['#1f6f5e', '#2a806b', '#1b5d57', '#3b8f6c', '#246e78', '#4a8d75'].map(col);
     for (let i = 0; i < 78; i++) {
-      const a = rng() * TAU, r = 118 + rng() * 286;
+      const a = rng() * TAU, r = 36 + rng() * 92;
       const s = 6.0 + rng() * 12.5;
       setInst(lmesh, i, Math.cos(a) * r, lowerY - 2 + s * 0.25, Math.sin(a) * r, s, s * 0.55, s, rng() * TAU);
       lmesh.setColorAt(i, tints[i % tints.length].clone().multiplyScalar(0.7 + rng() * 0.4));
     }
     lmesh.count = 78; lmesh.instanceMatrix.needsUpdate = true; lmesh.instanceColor.needsUpdate = true;
+    lowerRoot.add(lmesh);
     const lp = [], lc = [];
     const lightCols = [new THREE.Color('#ffd27a'), new THREE.Color('#7ee0c8'), new THREE.Color('#3dcaa0')];
     for (let i = 0; i < 160; i++) {
-      const a = rng() * TAU, r = 108 + rng() * 300;
+      const a = rng() * TAU, r = 28 + rng() * 100;
       lp.push(Math.cos(a) * r, lowerY - 1 + rng() * 3, Math.sin(a) * r);
       const c = lightCols[(rng() * 3) | 0]; lc.push(c.r, c.g, c.b);
     }
@@ -400,7 +425,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
     lg.setAttribute('color', new THREE.Float32BufferAttribute(lc, 3));
     const lpts = new THREE.Points(lg, new THREE.PointsMaterial({ size: 1.1, map: cloudTex, vertexColors: true, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
-    scene.add(lpts);
+    lowerRoot.add(lpts);
   }
   // ---------------------------------------------------------------- rivers, waterfall, roads, plaza
   function makeRibbon(line, halfW, yOff, material, uAcross = 1, vScale = 0.12, crown = 0, flat = 0) {
@@ -934,6 +959,8 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       }
     }
   // ---------------------------------------------------------------- flora & clutter
+    const treePlaced = [];
+    const foliageSlots = [];
     const allSpots = buildings.map((b) => ({ x: b.x, z: b.z, r: 3.25 })).concat(siteList.map((s) => ({ x: s.x, z: s.z, r: s.r + 2.3 })));
   function distToSpots(x, z, spots) {
     let m = 1e9;
@@ -961,7 +988,6 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     const leafTints = ['#e9fff0', '#f3ffe6', '#e4fff4', '#f7ffe8', '#dff8ea', '#eefae0'].map(col);
     const leafDeep = col('#c6efd4');
     let ti = 0, ci = 0, tries = 0;
-    const treePlaced = [];
       while (ti < MAXT && tries < 5600) {
       tries++;
         const a = rng() * TAU, r = 14 + Math.sqrt(rng()) * 77;
@@ -1009,6 +1035,8 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         dummy.rotation.set(0, t.yaw, 0);
         dummy.scale.setScalar(t.s * 1.18);
         setParts(parts, i, dummy);
+        dummy.updateMatrix();
+        foliageSlots.push({ x: t.x, z: t.z, parts, index: i, matrix: dummy.matrix.clone(), hidden: false });
       }
       variants.forEach((parts, k) => finishParts(parts, counts[k]));
     }
@@ -1223,6 +1251,15 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         dummy.position.y -= dummy.scale.y * 0.5;
         dummy.scale.setScalar(1.55);
         setParts(extraParts, i, dummy);
+        dummy.updateMatrix();
+        foliageSlots.push({
+          x: dummy.position.x, z: dummy.position.z, parts: extraParts, index: i,
+          matrix: dummy.matrix.clone(), hidden: false,
+        });
+        treePlaced.push({
+          x: dummy.position.x, y: dummy.position.y, z: dummy.position.z,
+          h: 5.2, s: 1.55, yaw: 0, variant: 1,
+        });
       }
       finishParts(extraParts, ei);
     }
@@ -1497,7 +1534,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       const mist = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), isleMistMat);
       mist.rotation.x = -Math.PI / 2;
       mist.position.y = -def.r * 0.42;
-      mist.scale.set(def.r * 2.5, def.r * 2.5, 1);
+      mist.scale.set(def.r * 1.7, def.r * 1.7, 1);
       g.add(mist);
       g.userData.def = def; g.position.set(def.x, def.y + 58, def.z); g.scale.setScalar(0.72);
       g.rotation.y = def.phase;
@@ -1518,7 +1555,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     const cc = [new THREE.Color(1, 1, 1), new THREE.Color(1, 0.96, 0.9), new THREE.Color(0.88, 0.95, 1)];
       for (let i = 0; i < 60; i++) {
         const lower = i >= 34;
-        const a = rng() * TAU, r = lower ? 300 + rng() * 140 : 280 + rng() * 120;
+        const a = rng() * TAU, r = lower ? 188 + rng() * 52 : 176 + rng() * 58;
         const y = lower ? -62 - rng() * 10 : 78 + rng() * 22;
         const s = lower ? 8 + rng() * 8 : 5 + rng() * 5;
       setInst(cloudMesh, i, Math.cos(a) * r, y, Math.sin(a) * r, s, s * 0.28, s * 0.72, rng() * TAU, 0, 0.06 * (rng() - 0.5));
@@ -1575,6 +1612,14 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const env = { night: 0, golden: 0, elev: 1, sunDir: new THREE.Vector3(0, 1, 0), skyBlend: 0 };
   let skyOpen = false, skyBlend = 0;
   function update(dt, elapsed, st) {
+    const edits = st.terrainEdits || [];
+    let editKey = String(edits.length);
+    for (let i = 0; i < edits.length; i++) editKey += '|' + edits[i].id + ':' + edits[i].kind;
+    if (editKey !== terrainKey) {
+      terrainKey = editKey;
+      terrainEdits = edits;
+      refreshTerrainMesh();
+    }
     const tod = ((st.tod % 1) + 1) % 1;
     const a = (tod - 0.25) * TAU;
     const elev = Math.sin(a);
@@ -1641,7 +1686,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     cloudMat.opacity = 0.32 - night * 0.12;
     waterMat.uniforms.uTime.value = elapsed; waterMat.uniforms.uNight.value = bio;
     wfMat.uniforms.uTime.value = elapsed; wfMat.uniforms.uNight.value = bio;
-    altarCrystal.position.y = groundHeight(altar.x, altar.z) + 2.55 + Math.sin(elapsed * 1.5) * 0.18;
+    altarCrystal.position.y = heightHere(altar.x, altar.z) + 2.55 + Math.sin(elapsed * 1.5) * 0.18;
     altarCrystal.rotation.y = elapsed * 0.6;
     if (st.blooms) {
       for (let i = 0; i < blooms.length; i++) {
@@ -1669,14 +1714,20 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       const r = def && def.siteRadius ? def.siteRadius : 4;
       const frac = task.work > 0 ? Math.max(0.02, Math.min(1, task.progress / task.work)) : 0.02;
       pin.group.visible = true;
-      pin.group.position.set(task.x, groundHeight(task.x, task.z) + 0.22, task.z);
+      pin.group.position.set(task.x, heightHere(task.x, task.z) + 0.22, task.z);
       pin.ring.scale.setScalar(r);
       pin.fill.scale.setScalar(r * frac);
-      const col = task.kind === 'build_house' ? 0xffd88a : task.kind === 'mine_mountain' ? 0xd8c7a8 : 0x8fdfff;
+      const cat = def && def.category;
+      const col = cat === 'land' ? 0xb6e28a : task.kind === 'build_house' ? 0xffd88a : task.kind === 'mine_mountain' ? 0xd8c7a8 : 0x8fdfff;
       pin.ring.material.color.setHex(col);
       pin.fill.material.color.setHex(col);
     }
     cloudMesh.rotation.y = elapsed * 0.0035;
+    // The lower world sits under the main isle. From a far sky-isle camera its
+    // blobs read as flat discs in the sky, so hide them once the view leaves home.
+    if (st.camera) {
+      lowerRoot.visible = Math.hypot(st.camera.position.x, st.camera.position.z) < 220;
+    }
     if (typeof st.skyBlend === 'number') {
       skyBlend = st.skyBlend;
       skyOpen = !!st.skyOpen;
@@ -1761,10 +1812,25 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   return {
     scene, sun, hemi, env, groundTex, canopyTex,
     treePos, plaza, altar, bridge, lowerY, PLAZA_H, TREE_H,
-    groundHeight, radiusAt, clampToIsland, resolveObstacles, distToRiver,
-    obstacles, buildings, fields, blooms, islands, workSpots,
+    groundHeight: heightHere, radiusAt, clampToIsland, resolveObstacles, distToRiver,
+    obstacles, buildings, fields, blooms, islands, workSpots, trees: treePlaced,
       sites, siteList, siteGroups, siteSpots,
     refreshEra, setBloomActive, setSkyOpen, update,
+    clearFoliageNear(points, radius = 14) {
+      const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (const slot of foliageSlots) {
+        const near = points.some((p) => Math.hypot(p.x - slot.x, p.z - slot.z) < (Number.isFinite(p.r) ? p.r : radius));
+        if (near === slot.hidden) continue;
+        slot.hidden = near;
+        const matrix = near ? hide : slot.matrix;
+        for (const mesh of slot.parts) {
+          mesh.setMatrixAt(slot.index, matrix);
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+      jungle.clearNear(points, radius);
+    },
+    get plants() { return jungle.plants || []; },
       skyLocalToWorld, skySurfaceAt, skyClampToIsland, skyIsleIndexAt, skyPadWorld,
     get skyBlend() { return skyBlend; },
     islandWorldPositions() { return islands.map((g) => ({ x: g.position.x, y: g.position.y, z: g.position.z, r: g.userData.def.r })); },

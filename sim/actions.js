@@ -9,6 +9,7 @@
 import actionsTable from '../data/actions.json' with { type: 'json' };
 import { applyCallingYield } from './callings.js';
 import { CIV_RULES, civById, relationBetween } from './civs.js';
+import { applyDeed, campaignBonusFor, voteWeightFor } from './consequences.js';
 import { sendToLeisure, sendToSleep, sendToWork, talk } from './citizens.js';
 import { tryGrow } from './growth.js';
 import { findInstitution } from './institutions.js';
@@ -71,6 +72,17 @@ function tribeOf(state, citizen) {
 function refuse(action, events, reason, text) {
   events.push({ type: 'toast', text });
   return { ok: true, applied: false, reason, action };
+}
+
+/**
+ * Build a chronicle row tagged with the citizen whose deed it is.
+ * @param {Record<string, any>} citizen
+ * @param {string} text
+ */
+function deed(citizen, text) {
+  const ev = { type: 'chronicle', text, citizenId: citizen.id };
+  if (typeof citizen.civId === 'string' && citizen.civId) ev.civId = citizen.civId;
+  return ev;
 }
 
 /**
@@ -154,8 +166,9 @@ function doBuild(state, citizen, action, rng, events) {
   if (!raised) return refuse(action, events, 'no-site', 'No open ground or spare stock to build a house');
   liftMood(citizen, Number(action.mood) || 0);
   const line = citizen.name + ' ' + action.text + ' — ' + civ.name;
-  events.push({ type: 'chronicle', text: line });
+  events.push(deed(citizen, line));
   remember(citizen, { kind: 'build', day: state.day, elapsed: state.elapsed, text: line });
+  applyDeed(state, citizen, 'build', events);
   return { ok: true, applied: true, reason: null, action };
 }
 
@@ -199,8 +212,9 @@ function doTrade(state, citizen, action, rng, events) {
   if (rel) rel.score = clamp(rel.score + (Number(action.relationGain) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
   liftMood(citizen, Number(action.mood) || 0);
   const line = citizen.name + ' ' + action.text + ' — ' + giveAmount + ' ' + giveGood + ' for ' + getAmount + ' ' + getGood + ' with ' + partner.name;
-  events.push({ type: 'chronicle', text: line });
+  events.push(deed(citizen, line));
   remember(citizen, { kind: 'trade', day: state.day, elapsed: state.elapsed, text: line });
+  applyDeed(state, citizen, 'trade', events);
   return { ok: true, applied: true, reason: null, action };
 }
 
@@ -237,8 +251,9 @@ function doSteal(state, citizen, action, rng, events) {
   if (tookFood > 0) bits.push(tookFood + ' food');
   if (tookWealth > 0) bits.push(tookWealth + ' coin');
   const line = citizen.name + ' steals ' + bits.join(' and ') + ' from ' + target.name;
-  events.push({ type: 'chronicle', text: line });
+  events.push(deed(citizen, line));
   remember(citizen, { kind: 'steal', day: state.day, elapsed: state.elapsed, text: line });
+  applyDeed(state, citizen, 'steal', events);
   return { ok: true, applied: true, reason: null, action };
 }
 
@@ -254,8 +269,13 @@ function doCampaign(state, citizen, action, events) {
   const row = latestInstitution(state, citizen.civId);
   if (!row) return refuse(action, events, 'no-institution', 'No civic body to campaign in yet');
   const label = bodyLabel(row.kind);
-  row.support = (row.support || 0) + (Number(action.support) || 1);
-  row.campaignerId = citizen.id;
+  const gain = Math.max(0, (Number(action.support) || 1) + campaignBonusFor(citizen));
+  if (gain > 0) {
+    row.support = (row.support || 0) + gain;
+    row.campaignerId = citizen.id;
+  } else {
+    row.support = row.support || 0;
+  }
   liftMood(citizen, Number(action.mood) || 0);
   const need = Math.max(1, Number(action.officeAt) || 1);
   let line;
@@ -268,8 +288,9 @@ function doCampaign(state, citizen, action, events) {
   } else {
     line = citizen.name + ' campaigns for the ' + label;
   }
-  events.push({ type: 'chronicle', text: line });
+  events.push(deed(citizen, line));
   remember(citizen, { kind: 'campaign', day: state.day, elapsed: state.elapsed, text: line });
+  applyDeed(state, citizen, 'campaign', events);
   return { ok: true, applied: true, reason: null, action };
 }
 
@@ -286,7 +307,7 @@ function doVote(state, citizen, action, events) {
   const row = latestInstitution(state, citizen.civId);
   if (!row) return refuse(action, events, 'no-institution', 'No civic body to vote in yet');
   const label = bodyLabel(row.kind);
-  row.votes = (row.votes || 0) + 1;
+  row.votes = (row.votes || 0) + voteWeightFor(citizen);
   liftMood(citizen, Number(action.mood) || 0);
   const quorum = Math.max(1, Number(action.quorum) || 1);
   let line = citizen.name + ' ' + action.text + ' — ' + label;
@@ -301,8 +322,9 @@ function doVote(state, citizen, action, events) {
     for (const member of members) liftMood(member, Number(action.officeMood) || 0);
     line = citizen.name + ' votes in the ' + label + ' — ' + winner.name + ' is confirmed in office';
   }
-  events.push({ type: 'chronicle', text: line });
+  events.push(deed(citizen, line));
   remember(citizen, { kind: 'vote', day: state.day, elapsed: state.elapsed, text: line });
+  applyDeed(state, citizen, 'vote', events);
   return { ok: true, applied: true, reason: null, action };
 }
 
@@ -325,7 +347,8 @@ export function performAction(state, citizen, id, rng, events) {
     // The calling's work changes food, faith, or the calling's resource.
     // AI picks pass an empty event list, so this stays quiet.
     applyCallingYield(state, citizen);
-    events.push({ type: 'chronicle', text: citizen.name + ' ' + action.text + ' — ' + citizen.role });
+    events.push(deed(citizen, citizen.name + ' ' + action.text + ' — ' + citizen.role));
+    applyDeed(state, citizen, 'work', events);
     return { ok: true, applied: true, reason: null, action };
   }
   if (action.effect === 'talk') {
@@ -334,7 +357,8 @@ export function performAction(state, citizen, id, rng, events) {
       events.push({ type: 'toast', text: 'No one is close enough to talk with' });
       return { ok: true, applied: false, reason: 'no-one-nearby', action };
     }
-    events.push({ type: 'chronicle', text: citizen.name + ' talks with ' + other.name });
+    events.push(deed(citizen, citizen.name + ' talks with ' + other.name));
+    applyDeed(state, citizen, 'socialize', events);
     return { ok: true, applied: true, reason: null, action };
   }
   if (action.effect === 'sleep') {

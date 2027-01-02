@@ -1,5 +1,6 @@
 import { CARRY_MAX } from './constants.js';
 import { findCitizen, nearestBloom, talk } from './citizens.js';
+import { applyDeed } from './consequences.js';
 import { ALTAR, createLayout, obstaclesFor, resolveObstacles } from './layout.js';
 import { clamp } from './math.js';
 import { gainProgress } from './powers.js';
@@ -12,7 +13,7 @@ import {
   skyPadWorld,
   skySurfaceAt,
 } from './sky.js';
-import { clampToIsland, groundHeight } from './terrain.js';
+import { clampToIsland, heightAt } from './terrain.js';
 import { airshipsUnlocked, canTravelToIsle } from './trade.js';
 import { isleIsOpen } from './sky.js';
 
@@ -47,7 +48,7 @@ export function travelTo(state, toIsle, events, opts = {}) {
     const r = resolveObstacles(q.x, q.z, 0.55, obstaclesFor(state.eraIndex));
     c.x = r.x;
     c.z = r.z;
-    c.y = groundHeight(c.x, c.z);
+    c.y = heightAt(state, c.x, c.z);
     c.lastX = c.x;
     c.lastZ = c.z;
     c.tx = c.x;
@@ -55,7 +56,7 @@ export function travelTo(state, toIsle, events, opts = {}) {
     events.push({ type: 'fx', kind: 'sky-return', x: c.x, y: c.y, z: c.z });
     events.push({ type: 'sound', name: 'sky' });
     events.push({ type: 'flash', kind: 'sky' });
-    events.push({ type: 'chronicle', text: c.name + ' steps out of the skyway at the Skyport, back on the main isle' });
+    events.push({ type: 'chronicle', text: c.name + ' steps out of the skyway at the Skyport, back on the main isle', citizenId: c.id, civId: c.civId });
     events.push({ type: 'toast', text: 'Returned to the main isle' });
     return true;
   }
@@ -82,7 +83,7 @@ export function travelTo(state, toIsle, events, opts = {}) {
   events.push({ type: 'fx', kind: 'sky-arrive', x: c.x, y: c.y, z: c.z });
   events.push({ type: 'sound', name: 'sky' });
   events.push({ type: 'flash', kind: 'sky-soft' });
-  events.push({ type: 'chronicle', text: c.name + ' arrives on ' + def.name + ' — seek the glowing skyway pad' });
+  events.push({ type: 'chronicle', text: c.name + ' arrives on ' + def.name + ' — seek the glowing skyway pad', citizenId: c.id, civId: c.civId });
   events.push({ type: 'toast', text: 'Skyway — ' + def.name });
   return true;
 }
@@ -117,7 +118,7 @@ export function interact(state, events) {
       travelTo(state, nextIsle, events);
       return true;
     }
-    events.push({ type: 'chronicle', text: c.name + ' explores ' + def.name + ' — seek the glowing skyway pad' });
+    events.push({ type: 'chronicle', text: c.name + ' explores ' + def.name + ' — seek the glowing skyway pad', citizenId: c.id, civId: c.civId });
     events.push({ type: 'toast', text: 'Find the glowing skyway pad' });
     return false;
   }
@@ -132,12 +133,12 @@ export function interact(state, events) {
     c.mood = clamp(c.mood + 5, 5, 100);
     events.push({ type: 'fx', kind: 'pickup', x: c.x, y: c.y + 1.25, z: c.z });
     events.push({ type: 'sound', name: 'gather' });
-    events.push({ type: 'chronicle', text: c.name + ' gathers a spirit bloom (' + state.carried + ' carried) — bring it to the World Tree altar' });
+    events.push({ type: 'chronicle', text: c.name + ' gathers a spirit bloom (' + state.carried + ' carried) — bring it to the World Tree altar', citizenId: c.id, civId: c.civId });
     events.push({ type: 'toast', text: 'Spirit bloom gathered · ' + state.carried + ' carried' });
     return true;
   }
   if (Math.hypot(c.x - ALTAR.x, c.z - ALTAR.z) <= 3.8) {
-    const ay = groundHeight(ALTAR.x, ALTAR.z);
+    const ay = heightAt(state, ALTAR.x, ALTAR.z);
     if (state.carried > 0) {
       state.carried--;
       state.faith = clamp(state.faith + 8, 0, 100);
@@ -146,8 +147,9 @@ export function interact(state, events) {
       events.push({ type: 'fx', kind: 'offer', x: c.x, y: c.y, z: c.z, altarX: ALTAR.x, altarZ: ALTAR.z });
       events.push({ type: 'sound', name: 'bless' });
       events.push({ type: 'flash', kind: 'offer' });
-      events.push({ type: 'chronicle', text: c.name + ' offers a spirit bloom at the World Tree — knowledge and faith swell' });
+      events.push({ type: 'chronicle', text: c.name + ' offers a spirit bloom at the World Tree — knowledge and faith swell', citizenId: c.id, civId: c.civId });
       events.push({ type: 'toast', text: 'Offering accepted — the age advances' });
+      applyDeed(state, c, 'offering', events);
     } else {
       events.push({ type: 'fx', kind: 'altar-wait', x: ALTAR.x, y: ay, z: ALTAR.z });
       events.push({ type: 'chronicle', text: 'The altar hums softly, waiting for a spirit bloom' });
@@ -174,7 +176,7 @@ export function interact(state, events) {
   if (other) {
     events.push({ type: 'fx', kind: 'talk', x: (c.x + other.x) * 0.5, y: c.y + 1.3, z: (c.z + other.z) * 0.5 });
     events.push({ type: 'sound', name: 'gather' });
-    events.push({ type: 'chronicle', text: c.name + ' shares words with ' + other.name + ' — both spirits lift' });
+    events.push({ type: 'chronicle', text: c.name + ' shares words with ' + other.name + ' — both spirits lift', citizenId: c.id, civId: c.civId });
     events.push({ type: 'toast', text: other.name + ' smiles back' });
     return true;
   }

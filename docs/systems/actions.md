@@ -55,6 +55,10 @@ Inside the work phase, traits can nudge an AI citizen’s action choice from wor
 
 Quiet actions (`sleep`, `leisure`) add no chronicle or history line, whoever takes them.
 
+## Consequences of deeds
+
+Every successful possessed deed calls `applyDeed` in `sim/consequences.js`. `build`, `trade`, `steal`, `campaign`, `vote`, `socialize`, and `work` change the citizen's standing by the `reputation.deeds` table in `data/consequences.json`; the altar `offering` in `sim/interact.js` does too. Campaign support gains a standing bonus (`campaignBonusFor`) and a vote casts extra ballots for a respected voter (`voteWeightFor`). A respected or disgraced standing makes the tribe's newest civic body pass a law, and a disgraced seat holder is recalled. AI citizens and gods do not change reputation here. See [Consequences](consequences.md).
+
 ## The `act` command
 
 `validateCommand` accepts `{ type: 'act', citizenId, action }` when `citizenId` is finite and `action` is in the table. A non-finite id is `non-finite`; an unknown or missing action is `bad-action`.

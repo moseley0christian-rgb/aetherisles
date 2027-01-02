@@ -191,3 +191,76 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 
 - PR #45 was squash-merged to `main` at `0a50162`. That commit was merged into `sim/god-tasks` with a merge commit. The conflicts were docs only: `docs/FREEBUFF-LOG.md`, `docs/HANDOFF.md`, `docs/ROADMAP.md`, and the system pages. The branch already held the implemented rules, so those pages keep the branch text. Status lines now say PR #45 is merged and that PR #51 contains #46–#50.
 - No rule, number, or page file changed in this merge.
+
+## 2027-01-01 — Age landmarks and the far-isle discs
+
+- Built landmarks for the age systems that had no mesh: Great Wonder, castle, cathedral, observatory, smokestack, lift crystal, lamp, arcology, and living star. Most pieces come from Kenney Castle Kit and Fantasy Town Kit (CC0). The living star, arcology, and modeled accents are original. `src/age-view.js` places them from the era and the wonder records, and steps a landmark aside when a house, tree, or the river already occupies the spot. No balance number changed.
+- The lower-world blobs and the high clouds sat in the same ring as the far sky isles, so they read as flat grey and teal discs around those isles. Both rings now stay under and around the main island. The lower world also hides once the camera leaves the main isle, because those blobs still read as discs from a far sky-isle view. Sky-isle mist planes are smaller.
+- `docs/FIXES.md` is not in this repository.
+- Phone god view now shows the same on-screen stick used for walking. It pans the god camera, scales with zoom and stick push, and stays clear of the dock. The stick hides while a power or task is armed, and possession keeps the walking stick. Once the sky opens, the pan clamp follows the isles that are open, so the stick can reach a far sky isle. Single-finger drag orbits a little farther per pixel. Two fingers pinch, twist, and pan.
+- Trees and tall jungle plants that stood on a landmark pad are hidden in the view, so an observatory, stack, or lift crystal is not buried in foliage. Landmarks sit on the outer side of each tribe home, clear of the house cluster. Landmark close-ups pull the god camera back and look down, so a house roof does not fill the phone frame. No rule number changed.
+- PR #51 merged to `main` at `20e6c9b`. PR #49's sky, shrine, camera, and Save work is already on `main`; the leftover `world/sky-and-page` commit only drops a blank line that `main` already lacks.
+
+## 2027-01-01 — Tasks tab and later god tasks
+
+- Live iPhone portrait after PR #51 showed Dig River and Build House, and cut Mine Mountain off a sideways-scrolling Tools row that also held Magnet. The tab is now Tasks, Magnet sits on Nature, and the task buttons wrap so they stay on screen.
+- Added Plant Forest, Clear Land, Dig Well, Build Farm, Build Dock, Build Road, Build Bridge, Build Temple, and Build Wall. Each uses the same point, gather, progress, and world-change loop. Farm opens at Neolithic, dock at Neolithic, road and bridge at Iron, temple at Classical, wall at Medieval. Raise Hill and Flatten wait: terrain height is still the seed function. Every new number is a `[OWNER DECISION]` placeholder in `data/tasks.json`. Save version is `4`.
+
+## 2027-01-02 — PR [#55](https://github.com/moseley0christian-rgb/aetherisles/pull/55) — Terraforming: editable terrain height and Raise Hill, Lower, and Flatten
+
+- `sim/terrain.js`: `groundHeight(x, z, edits)` layers saved `state.terrainEdits` on top of the seed height (flat top inside `inner`, smooth falloff to `radius`); `raise` adds, `lower` cuts down to `floor`, `flatten` lerps toward `height`. New `heightAt` and `slopeAtState` helpers. `sim/citizens.js`, `powers.js`, `interact.js`, `trade.js`, `growth.js`, `layout.js`, `place.js`, and `tasks.js` read the edited height.
+- `data/tasks.json`, `sim/tasks.js`: `raise_hill`, `lower_land`, and `flatten_land` tasks with `[OWNER DECISION]` placeholders. A finished task appends a real terrain edit, resamples citizens inside it, and blocks later sites that overlap. `maxTerrainEdits` caps the list with a `full` refusal.
+- `data/powers.json`, `src/main.js`, `index.html`: a new Land tab holds the three terrain god tools and uses the existing arm, tap, and drag path on desktop and touch.
+- `src/world.js`: the terrain mesh vertices and normals rebuild when `state.terrainEdits` changes; `world.groundHeight` includes the edits, so works, effects, and the aim ring sit on the new ground.
+- `sim/state.js`, `sim/save.js`: `state.terrainEdits` joins the state and the strict save checks; save version `5` rejects version `4` saves.
+- `test/sim/terrain-edit.test.js`: 5 tests for the height function, site gating, each task's real edit, save round trip, and house-pad slope. `tasks.test.js` and `save.test.js` follow the new kind list and save version.
+- `test/browser/smoke.mjs`: expects the Land tab and checks its three buttons on desktop, portrait phone, and landscape phone, plus arming Raise Hill on touch.
+- Docs: `docs/systems/tasks.md`, `world.md`, `simulation.md`, `HANDOFF.md`, `ROADMAP.md`.
+- Tests: full suite `node --test test/sim/*.test.js` on this branch: 190 pass, 0 fail. Browser smoke was not run locally (no Chrome in the sandbox); the page was not viewed.
+- Stacked on PR #53 (`cursor/god-tasks-more-d5d5`), which is stacked on PR #52. Never merge either base branch by itself. Next: art polish on the age landmarks, then more data-driven god powers.
+
+## 2027-01-02 — PR [#56](https://github.com/moseley0christian-rgb/aetherisles/pull/56) — Age landmark polish: room from houses and readable plaza lamps
+
+- `src/age-view.js`: landmark placement now fits each mesh footprint (`PADS` radii from the GLB bounds) and searches outward from the tribe home for clear ground. It keeps a 4 m room margin from houses, fields, roads, river, canals, sites, and task works (mines, wells, farms, docks, temples, walls, planted groves, grown houses), stepping the margin down only when the world is too dense. Placements are cached and rebuilt only when era, tribes, wonders, buildings, roads, canals, or task works change. The old placement fell back inside house clusters (0.6–7 m from house centres); the new plan keeps every landmark at least 8 m from any house centre and usually more.
+- Plaza lamps: eight instead of six, scale `1.7` to `2.6`, placed in clear spots around the plaza with a warm glowing core and halo that brightens at night. Landmark rows now carry a clearing radius so `clearFoliageNear` clears only around each pad instead of a 26 m circle.
+- `src/main.js`: `lookLandmark` also returns lamp count and scale. `test/browser/smoke.mjs` checks every landmark has room from houses (house centre gap `>= 8` m) and the lamp ring has at least 6 lamps at scale `>= 2.4`.
+- View only: `sim/` is untouched and no balance number changed. No binary file under `assets/` changed.
+- Tests: `node --check` passed on the changed files. No Chrome in the sandbox, so `npm run test:browser` and the page view were not run locally; CI runs the browser smoke check.
+- Stacked on PR #55 (`freebuff/terraforming`). Next: more WorldBox-style data-driven god powers with phone controls.
+
+## 2027-01-02 — PR [#57](https://github.com/moseley0christian-rgb/aetherisles/pull/57) — Five more data-driven god powers with phone controls
+
+- `data/powers.json`, `sim/constants.js`, `sim/powers.js`: added Bounty (`bounty`, Miracles), Restore (`restore`, Miracles), Bloom (`bloom`, Nature), Wildfire (`wildfire`, Wrath), and Tempest (`tempest`, Wrath). All are area powers with cooldown and Faith cost placeholders in `data/powers.json` and `_ownerDecision` notes. `POWER_LIST` is 17 entries; the tabs now hold 5, 6, and 6 buttons.
+- Bounty gives each main-isle tribe whose home or people are inside the brush real stock (`food`, `wood`, `stone`, `wealth`, clamped to `CIV_RULES.stockMax`) and morale, lifts citizens' mood, and advances progress; no tribe in reach is refused. Restore mends damaged and collapsed works by `repair`, lifts blight, douses wildfires touching the brush, eases citizens, adds Faith and progress; nothing in reach is refused. Bloom scatters 5 spirit blooms under the cap 28, lifts mood, advances progress; a full bloom cap is refused. Wildfire adds a real `wildfire` disaster with the `data/disasters.json` wildfire duration, intensity, pulse, spread, and damage and the brush radius; it is refused at `maxActive` disasters. Tempest drops 3 lightning bolts at fixed points, kills inside the brush-scaled smite radius, lifts survivors, adds Faith and progress, and damages squads.
+- `sim/commands.js`: refusal toasts for `blooms-full`, `no-tribe`, `nothing`, and `disaster-full`.
+- `test/sim/god-powers-more.test.js`: 10 tests for the table, each power's real effect, caps and refusals, failure toasts, and replay. `test/sim/god-powers.test.js` follows the new `POWER_LIST`.
+- `test/browser/smoke.mjs`: Wrath and Miracles tab lists updated, a desktop Bloom cast, every power button checked on-screen for all three tabs on portrait and landscape phones, and Bounty armed on touch.
+- `docs/systems/powers.md`: new rows, failure rules, and the section for the five powers.
+- Tests: focused sim run (38 pass, 0 fail) for the power, constants, content, save, and stage2 files. Full `npm test` was started in the background. No Chrome in the sandbox, so `npm run test:browser` and the page view were not run locally; CI runs the browser smoke check.
+- Stacked on PR #56 (`freebuff/landmark-polish`). Next: citizen story view over `state.history`.
+
+## 2027-01-02 — PR [#58](https://github.com/moseley0christian-rgb/aetherisles/pull/58) — Citizen story view over the history ledger
+
+- `sim/history.js`: `formatHistoryEvent` and `recordHistory` keep optional `citizenId` and `civId` tags on chronicle and birth rows; version 5 saves still load because the fields are optional. New `citizenStory(state, citizenId, limit = 30)` returns one citizen's tagged rows from their birth row onward plus the era and milestone rows in their lifetime, oldest first.
+- Tagged sources: births (`sim/citizens.js`, New Life in `sim/powers.js`), possessed deeds (`sim/actions.js`: work, socialize, build, trade, steal, campaign, vote), skyway steps, bloom gathering, altar offerings and sky talk (`sim/interact.js`), old-age and starvation deaths (`sim/life.js`), disaster deaths (`sim/disasters.js`), war clash deaths (`sim/civs.js`), and the lightning, tempest, and meteor lines that name a victim (`sim/powers.js`).
+- Page (`index.html`, `src/style.css`, `src/main.js`): Story button in the citizen card opens a view-only panel listing the newest entry first (`Born`, `Deed`, `New age`, `Milestone`, `World`); opening or closing queues no command. Phone layout included.
+- `test/sim/citizen-story.test.js`: 5 tests. `test/browser/smoke.mjs`: desktop story open/close with work deed check and unchanged sim, plus portrait phone Story button/panel check.
+- Docs: `docs/systems/simulation.md` and `docs/systems/citizens.md`.
+- Tests: 30 pass focused (story, history, actions, save); full `npm test` passed; CI sim passed, browser runs on the PR. No Chrome in the sandbox, so the page was not viewed locally.
+
+## 2027-01-02 — PR [#59](https://github.com/moseley0christian-rgb/aetherisles/pull/59) — Sky visits and active sky-isle life
+
+- New `data/sky.json` and `sim/sky-life.js`: after Iron, one wave per `visits.interval` sends one seeded main-isle AI citizen to walk to the Skyport, stay on an open sky isle for `visits.stay`, wander near its home glade, and return. At most `visits.maxVisitors` away at once; visitors count toward the main-isle birth cap; assuming a visitor cancels the trip; departure, arrival, and return write tagged history rows.
+- Sky residents follow work, leisure, and sleep routines on their own isle: forage adds `residents.forageFood` to their tribe's food stock (clamped to `stockMax`), leisure lifts nearby mood, sleep rests near home. Waits, radii, and mood gains are placeholders in `data/sky.json`.
+- `sim/citizens.js`, `sim/step.js`, `sim/state.js`, `sim/save.js`: main AI steers to the Skyport during visits, sky AI delegates to `stepSkyResident`, `stepSkyVisits` runs before `stepCitizens`; save version `6` adds required `skyVisitWave` and rejects version `5`; `test/sim/save.test.js` updated.
+- `test/sim/sky-life.test.js`: 6 tests. Docs: `docs/systems/trade.md` new section and placeholder table; `docs/systems/citizens.md`; `docs/systems/simulation.md`.
+- Tests: focused 18 pass (sky-life, save, trade); full `npm test` passed (EXIT 0, 0 fail). No Chrome in the sandbox; CI runs the browser smoke check.
+
+## 2027-01-02 — PR [#60](https://github.com/moseley0christian-rgb/aetherisles/pull/60) — Reputation, election reactions, and tribe laws for possessed deeds
+
+- New `data/consequences.json` and `sim/consequences.js`: possessed-citizen deeds move optional `citizen.reputation` (start 50, 0..100; work 0, socialize +1, build +5, trade +3, steal -8, campaign +2, vote +2, offering +4). AI citizens and gods do not change standing. `applyDeed` is called from `sim/actions.js` and the altar offering in `sim/interact.js`.
+- Elections: `campaignBonusFor` adds rounded support (respected +1, disgraced -1, clamped -2..+2); a campaign adds `action.support + bonus` (never below 0) and only records `campaignerId` on a positive gain. `voteWeightFor` adds ballots for respected voters (2 at 75+, 3 at 100; minimum 1).
+- Laws: crossing `respectedAt` (70) passes `civic_charter` (Civic Charter, mood +0.01/s); crossing `disgracedAt` (30) passes `harsh_codes` (Harsh Codes, mood -0.02/s) and recalls a seated holder to the highest-standing living member, resetting support and ballots. Law fields `law`, `lawDay`, `lawBy` sit on the tribe's newest institution row; one law per tribe. `stepConsequences(state, dt)` runs in `sim/step.js` after `stepInstitutions` and applies law bonuses through the new exported `applyBonus` in `sim/institutions.js` (negative amounts apply too).
+- `src/main.js`: Story panel header shows `Standing` and refreshes with it; `test/browser/smoke.mjs` checks the header shows `Standing` on desktop.
+- Docs: new `docs/systems/consequences.md`; updated `docs/systems/actions.md`, `docs/systems/institutions.md`, `docs/systems/simulation.md`, `docs/systems/citizens.md`, `docs/systems/README.md`.
+- Tests: new `test/sim/consequences.test.js` (7 tests). Focused run 31 pass, 0 fail; full `npm test` passed (217 pass, 0 fail, EXIT 0). No Chrome in the sandbox; CI runs the browser smoke check.

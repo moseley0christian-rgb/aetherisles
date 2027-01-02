@@ -117,7 +117,11 @@ export const BRUSH_LIST = powers.brush.order;
  *   phase?: number,
  *   spawnCitizens?: number,
  *   spawnBlooms?: number,
- *   bloomCap?: number
+ *   bloomCap?: number,
+ *   bolts?: number,
+ *   stock?: Record<string, number>,
+ *   morale?: number,
+ *   repair?: number
  * }>>}
  */
 export const POWERS = powers.powers;
@@ -129,6 +133,7 @@ export const POWERS = powers.powers;
  *   order: string[],
  *   maxActive: number,
  *   maxFinished: number,
+ *   maxTerrainEdits: number,
  *   workerReach: number,
  *   gatherVariance: number,
  *   tasks: Record<string, {
@@ -159,7 +164,19 @@ export const POWERS = powers.powers;
  *     foodPerSecond?: number,
  *     padSearchRings?: number,
  *     padSearchStep?: number,
- *     pitClearance?: number
+ *     pitClearance?: number,
+ *     editRadius?: number,
+ *     editInner?: number,
+ *     raiseBy?: number,
+ *     lowerBy?: number,
+ *     floorHeight?: number,
+ *     flattenBlend?: number,
+ *     siteClearance?: number,
+ *     treeClearance?: number,
+ *     roadClearance?: number,
+ *     editGap?: number,
+ *     rimMargin?: number,
+ *     blockedText?: string
  *   }>
  * }>}
  */

@@ -94,7 +94,7 @@ import { cloneState } from './state.js';
 /**
  * @typedef {Object} TaskCommand
  * @property {'task'} type
- * @property {'dig_river'|'build_house'|'mine_mountain'} kind Task kind from `data/tasks.json`.
+ * @property {string} kind Task kind from `data/tasks.json`.
  * @property {number} x
  * @property {number} z
  */
@@ -228,6 +228,22 @@ export function applyCommand(state, command, dt = FIXED_DT) {
     }
     if (fail === 'no-fields') {
       events.push({ type: 'toast', text: 'No fields are in reach — tap a field to call a Harvest' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'blooms-full') {
+      events.push({ type: 'toast', text: 'The isle is thick with spirit blooms already' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'no-tribe') {
+      events.push({ type: 'toast', text: 'No tribe is in reach — tap near a settlement' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'nothing') {
+      events.push({ type: 'toast', text: 'Nothing in reach needs restoring' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'disaster-full') {
+      events.push({ type: 'toast', text: 'The isle already bears enough disaster' });
       return { ok: true, applied: false, state, events };
     }
     if (fail) return { ok: true, applied: false, state, events };

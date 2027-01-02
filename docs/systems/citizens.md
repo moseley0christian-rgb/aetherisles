@@ -107,7 +107,7 @@ The walk reads `tod · 24` as an hour. This is the sim schedule. The HUD names (
 
 Boot `tod` is `0.405`, hour `9.72`, so the intro walk is work. Time of day does not advance until `begin`.
 
-AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip longer than `12` that is not gathering (`forest`, `fields`, `water`, `rim`) prefers a road when both ends are within `8` of one. On the road the step is multiplied by `1.12`. The stored `speed` stays in the prototype range. A short hop cuts the grass. Within `0.42` they wait, then pick a new target of the same phase. Facing eases toward the travel heading by `dt · 7`. Mood eases toward the need-aware target in `sim/life.js` (`moodBase` 66 minus the need penalty). See [Resources](resources.md) and [Buildings](building.md). Obstacle push uses radius `0.42`, then `clampToIsland` with margin `2.4`. Grown houses add their footprint. AI always walks the main isle. It never sets `skyIsle`. A possessed citizen does not take the road bonus. A militia squad prefers a road and a bridge; see [Civilizations](civilizations.md).
+AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip longer than `12` that is not gathering (`forest`, `fields`, `water`, `rim`) prefers a road when both ends are within `8` of one. On the road the step is multiplied by `1.12`. The stored `speed` stays in the prototype range. A short hop cuts the grass. Within `0.42` they wait, then pick a new target of the same phase. Facing eases toward the travel heading by `dt · 7`. Mood eases toward the need-aware target in `sim/life.js` (`moodBase` 66 minus the need penalty). See [Resources](resources.md) and [Buildings](building.md). Obstacle push uses radius `0.42`, then `clampToIsland` with margin `2.4`. Grown houses add their footprint. AI walks the main isle except for two sky cases: once airships exist, one main-isle visitor at a time walks to the Skyport and stays on an open sky isle for a while (see [Sky isles, vessels, and trade](trade.md)), and sky residents live on their own isle. Sky residents and visitors follow their own work, leisure, and sleep routines on the isle and never use main-isle roads. A possessed citizen does not take the road bonus. A militia squad prefers a road and a bridge; see [Civilizations](civilizations.md).
 
 ## Possession
 
@@ -118,6 +118,10 @@ AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip l
 `release` sets `state` back to `'ai'`, clears the routine, and sets the walk target to where they stand, unless they are on a sky isle. In that case `sendHome` parks them at the plaza approach `(plaza + (2.2, 1.8))`, obstacle-resolved, with `skyIsle` `-1`. `mode` becomes `'watch'`.
 
 `pick` watches a citizen without taking them out of AI. A right-click tap (`button === 2`) or a plain tap while watching returns the camera mode to `'god'`. The camera itself is the view. The owner kept the close follow camera for now (31 Dec 2026). The sim has no camera.
+
+## Citizen story
+
+While watching or possessing a citizen, the **Story** button on their card opens a view-only panel built by `citizenStory` in `sim/history.js` from `state.history`. The panel lists the newest entries first with the day and a plain label (`Born`, `Deed`, `New age`, `Milestone`, or `World`). Its header also shows the citizen's current standing (`reputationOf` in `sim/consequences.js`). The story itself is read from the ledger only: it adds no commands, no save fields, and no rules. Opening or closing the panel leaves the sim unchanged. See [Simulation](simulation.md) and [Consequences](consequences.md).
 
 ## Later
 

@@ -74,10 +74,12 @@ function ensureTouchCss() {
   style.textContent = [
     '.ak-touch{position:fixed;inset:0;z-index:22;pointer-events:none;display:none;font-family:Segoe UI,system-ui,sans-serif;user-select:none;-webkit-user-select:none}',
     '.ak-touch.ak-enabled{display:block}',
-    'body:not([data-play="possess"]) .ak-stick{display:none}',
+    'body:not([data-play="possess"]):not([data-play="god"]) .ak-stick{display:none}',
+    'body.power-armed .ak-stick{display:none}',
     '.ak-stick{position:absolute;left:calc(env(safe-area-inset-left,0px) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:118px;height:118px;border-radius:50%;background:radial-gradient(circle at 40% 32%,rgba(143,244,226,.14),rgba(7,24,30,.52));border:1px solid rgba(154,240,226,.3);box-shadow:0 12px 30px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.1);pointer-events:auto;touch-action:none}',
+    'body[data-play="god"] .ak-stick{bottom:var(--god-stick-bottom, calc(env(safe-area-inset-bottom,0px) + 228px))}',
     '.ak-stick-knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px;border-radius:50%;background:radial-gradient(circle at 36% 30%,#b6fff0,#4ab7bd 65%,#1b5968);border:1px solid rgba(255,255,255,.55);box-shadow:0 0 18px rgba(111,230,255,.4);pointer-events:none}',
-    '@media (max-height:480px) and (max-width:940px){.ak-stick{width:96px;height:96px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}.ak-stick-knob{width:40px;height:40px;margin:-20px}}',
+    '@media (max-height:480px) and (max-width:940px){.ak-stick{width:72px;height:72px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}.ak-stick-knob{width:32px;height:32px;margin:-16px}body[data-play="god"] .ak-stick{bottom:var(--god-stick-bottom, calc(env(safe-area-inset-bottom,0px) + 8px))}}',
     '.ak-buttons{position:absolute;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:190px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;pointer-events:none}',
     '.ak-btn{pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;min-height:46px;padding:4px 2px;border-radius:13px;border:1px solid rgba(154,240,226,.3);background:rgba(7,24,30,.66);color:#eef9f5;font:600 9.5px/1.15 Segoe UI,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;box-shadow:0 8px 20px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(8px)}',
     '.ak-btn.is-down{background:rgba(255,216,138,.28);border-color:rgba(255,216,138,.7);color:#fff8e6}'

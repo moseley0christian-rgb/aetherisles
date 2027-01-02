@@ -4,10 +4,14 @@ import { createAudio } from 'aura-kit/media.js';
 import { createWorld } from './world.js';
 import { createCitizens } from './citizens.js';
 import { createCivView } from './civ-view.js';
+import { createAgeView } from './age-view.js';
+import { createWorksView } from './works-view.js';
 import { createTradeView } from './trade-view.js';
 import { createFX } from './fx.js';
 import { ERAS, FIXED_DT, POWER_CATEGORIES, POWER_LIST, POWERS, SPEED_LIST, TASK_LIST, TASK_RULES } from '../sim/constants.js';
 import { applyCommand } from '../sim/commands.js';
+import { citizenStory } from '../sim/history.js';
+import { reputationOf } from '../sim/consequences.js';
 import { CITIZEN_ACTIONS } from '../sim/actions.js';
 import { createLayout } from '../sim/layout.js';
 import { placeAtPad, placeAtSkyport, placeNear } from '../sim/place.js';
@@ -46,6 +50,8 @@ const world = createWorld({ scene, renderer, phone: touchDevice, quality, art })
 world.refreshEra(0);
 const citizens = createCitizens({ scene, detail: quality.citizenDetail, art });
 const civView = createCivView({ scene, groundHeight: world.groundHeight });
+const ageView = createAgeView({ scene, groundHeight: world.groundHeight, art, trees: world.trees });
+const worksView = createWorksView({ scene, groundHeight: world.groundHeight, art });
 const tradeView = createTradeView({ scene, art });
 hideLoader();
 const fx = createFX({ scene, camera, world, phone: touchDevice, particleScale: quality.particles });
@@ -100,16 +106,17 @@ const ui = {
   cardMoodFill: $('card-mood-fill'), cardMoodText: $('card-mood-text'), cardHint: $('card-hint'),
   armed: $('armed'), armedText: $('armed-text'), chronicle: $('chronicle'), chronText: $('chron-text'), taskStrip: $('task-strip'),
   chronToggle: $('chron-toggle'), chronLog: $('chron-log'), chronList: $('chron-list'), chronCount: $('chron-count'),
+  storyBtn: $('story-btn'), storyPanel: $('story-panel'), storyTitle: $('story-title'), storySub: $('story-sub'), storyList: $('story-list'), storyClose: $('story-close'),
   assumeBtn: $('assume-btn'),
   toast: $('toast'), bigtoast: $('bigtoast'), bigKicker: document.querySelector('#bigtoast .bt-kicker'), bigTitle: document.querySelector('#bigtoast .bt-title'), bigSub: document.querySelector('#bigtoast .bt-sub'),
   flash: $('flash'),
 };
 const powerEls = {};
 const categoryOf = {};
-const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff };
+const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff, land: 0xb6e28a };
 let activeCategory = POWER_CATEGORIES[0] ? POWER_CATEGORIES[0].id : 'miracles';
 const POWER_KEYS = { bless: '1', harvest: '2', meteor: '3', rain: '4' };
-/** View-only god task armed by the Tools buttons; a tap queues one `task` command. */
+/** View-only god task armed by the Tasks buttons; a tap queues one `task` command. */
 let armedTask = null;
 const taskEls = {};
 const taskChips = {};
@@ -126,7 +133,9 @@ function showCategory(id) {
   for (const kind of TASK_LIST) {
     const el = taskEls[kind];
     if (!el) continue;
-    el.classList.toggle('is-hidden', el.dataset.cat !== id);
+    const def = TASK_RULES.tasks[kind];
+    const locked = (Number.isFinite(sim.eraIndex) ? sim.eraIndex : 0) < ((def && def.minEra) || 0);
+    el.classList.toggle('is-hidden', el.dataset.cat !== id || locked);
   }
 }
 function buildPowerbar() {
@@ -174,6 +183,12 @@ function buildPowerbar() {
     button.innerHTML = '<span class="pn">' + def.label + '</span><span class="pf">' + costText + '</span>';
     button.addEventListener('click', () => {
       showCategory(def.category || taskCat);
+      const era = Number.isFinite(sim.eraIndex) ? sim.eraIndex : 0;
+      if (era < (def.minEra || 0)) {
+        const later = ERAS[def.minEra || 0];
+        showToast(def.label + ' opens in the ' + (later ? later.name : 'later') + ' Age');
+        return;
+      }
       if (armedTask === kind) { armedTask = null; showToast(def.label + ' set aside'); return; }
       armedTask = kind;
       if (sim.armedPower) queue({ type: 'arm', power: null });
@@ -272,6 +287,7 @@ window.addEventListener('resize', () => {
   }
   lastLayout = L;
   bloom.setSize(L.w, L.h);
+  syncGodStick();
 });
 function orbitOffset(yaw, pitch, dist, out) {
   const cp = Math.cos(pitch);
@@ -402,6 +418,59 @@ chronEntries.push({ text: 'The world sleeps before its first dawn.', stamp: 'Day
 renderChronicle();
 setChronicleOpen(false);
 if (ui.chronToggle) ui.chronToggle.addEventListener('click', (e) => { e.stopPropagation(); setChronicleOpen(!chronOpen); });
+let storyOpen = false;
+let storyKey = '';
+function renderStory() {
+  const panel = ui.storyPanel;
+  if (!panel) return;
+  const c = sim.phase === 'playing' ? (possessedCitizen() || selectedCitizen()) : null;
+  if (!c && storyOpen) { storyOpen = false; storyKey = ''; }
+  if (panel.hidden === storyOpen) panel.hidden = !storyOpen;
+  if (ui.storyBtn && ui.storyBtn.__exp !== storyOpen) {
+    ui.storyBtn.__exp = storyOpen;
+    ui.storyBtn.setAttribute('aria-expanded', storyOpen ? 'true' : 'false');
+  }
+  if (!storyOpen || !c) return;
+  const ledger = Array.isArray(sim.history) ? sim.history : [];
+  const lastSeq = ledger.length ? ledger[ledger.length - 1].seq : 0;
+  const key = c.id + '|' + c.name + '|' + c.role + '|' + Math.floor(c.age) + '|' + ledger.length + '|' + lastSeq + '|' + (c.civId || '') + '|' + Math.round(reputationOf(c));
+  if (key === storyKey) return;
+  storyKey = key;
+  const story = citizenStory(sim, c.id, 24);
+  const tribe = c.civId && Array.isArray(sim.civs) ? sim.civs.find((row) => row.id === c.civId) : null;
+  setText(ui.storyTitle, c.name);
+  setText(ui.storySub, (story.role || c.role) + (tribe ? ' of ' + tribe.name : '') + ' · Age ' + Math.floor(c.age) + ' · Standing ' + Math.round(reputationOf(c)));
+  const list = ui.storyList;
+  if (!list) return;
+  list.replaceChildren();
+  if (!story.rows.length) {
+    const li = document.createElement('li');
+    li.className = 'story-empty';
+    li.textContent = 'No deeds are written yet. Act in the world and their story will grow.';
+    list.appendChild(li);
+    return;
+  }
+  for (let i = story.rows.length - 1; i >= 0; i--) {
+    const row = story.rows[i];
+    const li = document.createElement('li');
+    const when = document.createElement('span');
+    when.className = 'story-when';
+    const label = row.kind === 'birth' ? 'Born' : row.kind === 'era' ? 'New age' : row.kind === 'milestone' ? 'Milestone' : row.personal ? 'Deed' : 'World';
+    when.textContent = 'Day ' + row.day + ' · ' + label;
+    const line = document.createElement('span');
+    line.className = 'story-line';
+    line.textContent = row.text;
+    li.append(when, line);
+    list.appendChild(li);
+  }
+}
+function setStoryOpen(open) {
+  storyOpen = !!open;
+  storyKey = '';
+  renderStory();
+}
+if (ui.storyBtn) ui.storyBtn.addEventListener('click', (e) => { e.stopPropagation(); setStoryOpen(!storyOpen); });
+if (ui.storyClose) ui.storyClose.addEventListener('click', (e) => { e.stopPropagation(); setStoryOpen(false); });
 function showToast(text) {
   setText(ui.toast, text); ui.toast.classList.add('show'); toastTime = 2.8;
 }
@@ -654,17 +723,92 @@ bindLifeBar();
 
 const pointers = new Map();
 let dragInfo = null;
-const pinch = { d0: 0, cam0: 0 };
+const pinch = { d0: 0, cam0: 0, a0: 0, yaw0: 0, mx: 0, mz: 0, midX: 0, midY: 0 };
 function ptDist() { const a = Array.from(pointers.values()); return Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); }
+function ptAngle() { const a = Array.from(pointers.values()); return Math.atan2(a[1].y - a[0].y, a[1].x - a[0].x); }
+function ptMid() {
+  const a = Array.from(pointers.values());
+  return { x: (a[0].x + a[1].x) * 0.5, y: (a[0].y + a[1].y) * 0.5 };
+}
 function orbitBy(dx, dy) {
   if (sim.phase !== 'playing') return;
+  // Phone drags cover fewer pixels, so the same finger travel turns the camera farther.
+  const touch = lastLayout.narrow ? 1.28 : 1;
   if (sim.mode === 'god') {
-    cam.god.yaw -= dx * 0.0052;
-    cam.god.pitch = clamp(cam.god.pitch + dy * 0.0036, 0.34, 1.36);
+    cam.god.yaw -= dx * 0.0074 * touch;
+    cam.god.pitch = clamp(cam.god.pitch + dy * 0.0048 * touch, 0.34, 1.36);
   } else {
-    cam.close.yaw -= dx * 0.0052;
-    cam.close.pitch = clamp(cam.close.pitch + dy * 0.0034, 0.05, 1.05);
+    cam.close.yaw -= dx * 0.0072 * touch;
+    cam.close.pitch = clamp(cam.close.pitch + dy * 0.0046 * touch, 0.05, 1.05);
   }
+}
+function clampGodFocus() {
+  if (!sim.skyOpen) {
+    const q = world.clampToIsland(cam.god.focus.x, cam.god.focus.z, 5);
+    cam.god.focus.x = q.x;
+    cam.god.focus.z = q.z;
+    return;
+  }
+  let reach = 180;
+  const open = sim.skyIslesOpen || [];
+  const isles = world.islandWorldPositions();
+  for (let i = 0; i < isles.length; i++) {
+    if (open.length && !open[i]) continue;
+    const isle = isles[i];
+    reach = Math.max(reach, Math.hypot(isle.x, isle.z) + isle.r + 28);
+  }
+  const r = Math.hypot(cam.god.focus.x, cam.god.focus.z);
+  if (r > reach) {
+    cam.god.focus.x *= reach / r;
+    cam.god.focus.z *= reach / r;
+  }
+}
+function panGod(mx, my, frameDt) {
+  const yaw = cam.god.yaw;
+  const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
+  const sp = 18 + cam.god.dist * 0.28;
+  cam.god.focus.x += (rxD * mx + fxD * my) * sp * frameDt;
+  cam.god.focus.z += (rzD * mx + fzD * my) * sp * frameDt;
+  clampGodFocus();
+}
+function syncGodStick() {
+  const play = document.body.dataset.play;
+  const armed = !!sim.armedPower || !!armedTask;
+  document.body.classList.toggle('power-armed', armed && play === 'god');
+  if (armed && play === 'god') {
+    input.simulate('moveX', 0);
+    input.simulate('moveY', 0);
+  }
+  if (play !== 'god') {
+    document.documentElement.style.removeProperty('--god-stick-bottom');
+    return;
+  }
+  const dock = document.querySelector('.dock');
+  const stage = document.querySelector('.stage');
+  const stick = document.querySelector('.ak-stick');
+  const dockBox = dock ? dock.getBoundingClientRect() : null;
+  const stageBox = stage ? stage.getBoundingClientRect() : null;
+  const stickH = stick && stick.getBoundingClientRect().height > 8 ? stick.getBoundingClientRect().height : 96;
+  const landscape = window.innerHeight <= 480 && window.innerWidth <= 940;
+  if (landscape) {
+    document.documentElement.style.setProperty('--god-stick-bottom', 'calc(env(safe-area-inset-bottom, 0px) + 8px)');
+    return;
+  }
+  let lift = dockBox && dockBox.height > 8 ? Math.ceil(window.innerHeight - dockBox.top + 12) : 18;
+  const life = document.getElementById('life-bar');
+  const lifeBox = life ? life.getBoundingClientRect() : null;
+  if (stageBox && stageBox.height > 8) {
+    const minLift = Math.ceil(window.innerHeight - stageBox.bottom + 8);
+    const maxLift = Math.floor(window.innerHeight - stageBox.top - stickH - 6);
+    lift = Math.max(minLift, 8);
+    if (maxLift >= minLift) lift = Math.min(lift, maxLift);
+    else lift = Math.max(8, Math.min(minLift, maxLift));
+  }
+  if (lifeBox && lifeBox.height > 8) {
+    const clearLife = Math.ceil(window.innerHeight - lifeBox.top + 8);
+    lift = Math.max(lift, clearLife);
+  }
+  document.documentElement.style.setProperty('--god-stick-bottom', lift + 'px');
 }
 function rememberAim(e) {
   const r = canvas.getBoundingClientRect();
@@ -700,7 +844,7 @@ function updateAimRing() {
   if (armedTask) {
     const def = TASK_RULES.tasks[armedTask];
     aimRing.scale.setScalar(def && def.siteRadius ? def.siteRadius : 4);
-    aimRing.material.color.setHex(0x8fdfff);
+    aimRing.material.color.setHex(CATEGORY_COLOR[(def && def.category) || 'tools'] || 0x8fdfff);
   } else {
     const radius = powerRadius(sim.armedPower, sim.brush);
     aimRing.scale.setScalar(radius > 0 ? radius : 2.2);
@@ -757,7 +901,15 @@ canvas.addEventListener('pointerdown', (e) => {
     }
   } else if (pointers.size === 2) {
     dragInfo = null;
-    pinch.d0 = ptDist(); pinch.cam0 = sim.mode === 'god' ? cam.god.dist : cam.close.dist;
+    const mid = ptMid();
+    pinch.d0 = ptDist();
+    pinch.cam0 = sim.mode === 'god' ? cam.god.dist : cam.close.dist;
+    pinch.a0 = ptAngle();
+    pinch.yaw0 = sim.mode === 'god' ? cam.god.yaw : cam.close.yaw;
+    pinch.mx = cam.god.focus.x;
+    pinch.mz = cam.god.focus.z;
+    pinch.midX = mid.x;
+    pinch.midY = mid.y;
   }
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -766,14 +918,29 @@ canvas.addEventListener('pointermove', (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2 && pinch.d0 > 0) {
     const ratio = pinch.d0 / Math.max(20, ptDist());
-    if (sim.mode === 'god') { cam.god.dist = clamp(pinch.cam0 * ratio, 34, 360); cam.userZoomed = true; }
-    else { cam.close.dist = clamp(pinch.cam0 * ratio, 2.8, 14); }
+    const twist = ptAngle() - pinch.a0;
+    const mid = ptMid();
+    if (sim.mode === 'god') {
+      cam.god.dist = clamp(pinch.cam0 * ratio, 34, 360);
+      cam.god.yaw = pinch.yaw0 - twist;
+      cam.userZoomed = true;
+      const yaw = cam.god.yaw;
+      const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
+      const pan = (0.058 + cam.god.dist * 0.0007);
+      const dx = mid.x - pinch.midX, dy = mid.y - pinch.midY;
+      cam.god.focus.x = pinch.mx - (rxD * dx + fxD * -dy) * pan;
+      cam.god.focus.z = pinch.mz - (rzD * dx + fzD * -dy) * pan;
+      clampGodFocus();
+    } else {
+      cam.close.dist = clamp(pinch.cam0 * ratio, 2.8, 14);
+      cam.close.yaw = pinch.yaw0 - twist;
+    }
     return;
   }
   if (!dragInfo || dragInfo.id !== e.pointerId) return;
   const dx = e.clientX - dragInfo.lx, dy = e.clientY - dragInfo.ly;
   dragInfo.lx = e.clientX; dragInfo.ly = e.clientY;
-  if (Math.hypot(e.clientX - dragInfo.sx, e.clientY - dragInfo.sy) > 7) dragInfo.moved = true;
+  if (Math.hypot(e.clientX - dragInfo.sx, e.clientY - dragInfo.sy) > 5) dragInfo.moved = true;
   if (dragInfo.moved && (sim.armedPower || armedTask) && dragInfo.button !== 2) {
     const r = canvas.getBoundingClientRect();
     const hit = sim.armedPower
@@ -831,18 +998,10 @@ function readFrameCommands(frameDt) {
     return { edges, move: { type: 'move', dx: rxD * mx + fxD * my, dy: rzD * mx + fzD * my } };
   }
   if (sim.mode === 'god') {
-    const yaw = cam.god.yaw;
-    const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
-    const sp = 16 + cam.god.dist * 0.2;
-    cam.god.focus.x += (rxD * mx + fxD * my) * sp * frameDt;
-    cam.god.focus.z += (rzD * mx + fzD * my) * sp * frameDt;
     // Owner answer 31 Dec 2026: the god camera moves further. With the sky
-    // open it pans freely to reach the far sky isles; before the sky opens
+    // open it pans far enough to reach the sky isles; before the sky opens
     // it still stops at the main-isle edge.
-    if (!sim.skyOpen) {
-      const q = world.clampToIsland(cam.god.focus.x, cam.god.focus.z, 5);
-      cam.god.focus.x = q.x; cam.god.focus.z = q.z;
-    }
+    panGod(mx, my, frameDt);
   }
   return { edges, move: null };
 }
@@ -900,6 +1059,7 @@ function updateTaskStrip() {
 function updateHud() {
   const play = sim.phase === 'playing' ? sim.mode : 'intro';
   if (document.body.dataset.play !== play) document.body.dataset.play = play;
+  syncGodStick();
   // A god task is a god-view arm. Possession puts the task aside so the
   // banner does not stay up while the player is living a citizen's life.
   if (sim.mode === 'possess') armedTask = null;
@@ -973,6 +1133,7 @@ function updateHud() {
   }
   const hand = $('hand-btn');
   if (hand && hand.__on !== !armed) { hand.__on = !armed; hand.classList.toggle('on', !armed); }
+  syncGodStick();
   document.querySelectorAll('#speedbar [data-speed]').forEach((button) => {
     const on = Number(button.dataset.speed) === sim.speed;
     if (button.__on !== on) { button.__on = on; button.classList.toggle('on', on); }
@@ -996,10 +1157,18 @@ function updateHud() {
   for (const kind of TASK_LIST) {
     const el = taskEls[kind];
     if (!el) continue;
+    const def = TASK_RULES.tasks[kind];
+    const locked = (Number.isFinite(sim.eraIndex) ? sim.eraIndex : 0) < ((def && def.minEra) || 0);
+    if (el.__locked !== locked) {
+      el.__locked = locked;
+      el.classList.toggle('locked', locked);
+      el.classList.toggle('is-hidden', el.dataset.cat !== activeCategory || locked);
+    }
     const on = armedTask === kind;
     if (el.__armed !== on) { el.__armed = on; el.classList.toggle('armed', on); }
   }
   updateTaskStrip();
+  renderStory();
 }
 function tickOverlays(dt) {
   if (toastTime > 0) { toastTime -= dt; if (toastTime <= 0) ui.toast.classList.remove('show'); }
@@ -1029,9 +1198,18 @@ function presentWorld(frameDt) {
     civs: sim.civs,
     tasks: sim.tasks,
     canals: sim.canals,
+    terrainEdits: sim.terrainEdits,
   });
   citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
   civView.present(sim, sim.elapsed);
+  ageView.present(sim, sim.elapsed);
+  const landmarkPads = [];
+  for (const kind of ['wonder', 'castle', 'cathedral', 'observatory', 'stack', 'crystal', 'lamp', 'arcology', 'star']) {
+    for (const row of ageView.landmarks(kind)) landmarkPads.push(row);
+  }
+  const cleared = (sim.clearedLand || []).map((patch) => ({ x: patch.x, z: patch.z, r: patch.radius || 7 }));
+  world.clearFoliageNear(landmarkPads.concat(cleared), 26);
+  worksView.present(sim);
   tradeView.present(sim);
   fx.presentMeteors(sim.pendingMeteors.map((m) => ({ x: m.x, z: m.z, u: 1 - m.remaining / METEOR_DELAY })));
   fx.update(frameDt, sim.elapsed, {
@@ -1151,6 +1329,7 @@ AS.expose('carried', () => sim.carried);
 AS.expose('armedPower', () => sim.armedPower || '');
 AS.expose('bloomsActive', () => sim.blooms.filter((b) => b.active).length);
 AS.expose('playerPos', () => playerPosCopy());
+AS.expose('godFocus', () => ({ x: cam.god.focus.x, z: cam.god.focus.z, dist: cam.god.dist, yaw: cam.god.yaw }));
 AS.expose('citizenPos', () => playerPosCopy());
 AS.expose('lastEvent', () => lastEvent);
 AS.expose('day', () => sim.day);
@@ -1171,6 +1350,7 @@ AS.expose('pickupCasts', () => fx.counts.pickup);
 AS.expose('particlesAlive', () => fx.particlesAlive);
 AS.expose('activeRings', () => fx.activeRings);
 AS.expose('rainTime', () => sim.rainTime);
+AS.expose('terrainEdits', () => (sim.terrainEdits || []).length);
 AS.expose('islandCount', () => world.islands.length);
 AS.expose('drawCalls', () => (renderer.info ? renderer.info.render.calls : 0));
 AS.expose('triangles', () => (renderer.info ? renderer.info.render.triangles : 0));
@@ -1277,6 +1457,74 @@ AS.exposeAction('centreGod', () => {
 });
 AS.exposeAction('snapCamera', () => { cam.init = false; });
 AS.exposeAction('save', () => saveGame());
+AS.exposeAction('lookSky', (i = 0) => {
+  const isle = world.islands[Number(i) || 0];
+  if (!isle) return false;
+  if (sim.phase === 'playing' && sim.mode !== 'possess') {
+    sim.mode = 'god';
+    sim.selectedId = 0;
+  }
+  const x = isle.position.x, z = isle.position.z;
+  cam.god.focus.set(x, isle.position.y, z);
+  cam.god.pitch = 0.72;
+  cam.god.dist = 120;
+  cam.userZoomed = true;
+  tmpFocus.set(x, isle.position.y + 4, z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
+  return { x, z, y: isle.position.y };
+});
+AS.exposeAction('lookLandmark', (kind) => {
+  const spots = ageView.landmarks(String(kind || ''));
+  if (!spots.length) return false;
+  if (sim.phase === 'playing' && sim.mode !== 'possess') {
+    sim.mode = 'god';
+    sim.selectedId = 0;
+  }
+  const kindName = String(kind || '');
+  const phoneShot = lastLayout.narrow || lastLayout.h < 500;
+  const smallMark = kindName === 'lamp' || kindName === 'star';
+  const houses = [];
+  for (const b of world.buildings || []) houses.push(b);
+  for (const b of sim.grownBuildings || []) houses.push(b);
+  let spot = spots[0];
+  let bestGap = -1;
+  for (const cand of spots) {
+    let gap = 99;
+    for (const b of houses) gap = Math.min(gap, Math.hypot(b.x - cand.x, b.z - cand.z));
+    if (gap > bestGap) {
+      bestGap = gap;
+      spot = cand;
+    }
+  }
+  // Pull back and look down. A close, low camera fills a phone frame with roofs.
+  const dist = smallMark ? (phoneShot ? 46 : 38) : (phoneShot ? 74 : 62);
+  const pitch = smallMark ? 0.98 : (phoneShot ? 1.02 : 0.92);
+  const yaw = Math.atan2(spot.x - 5, spot.z - 7);
+  cam.god.focus.set(spot.x, 2, spot.z);
+  cam.god.yaw = yaw;
+  cam.god.pitch = pitch;
+  cam.god.dist = clamp(dist, 24, 92);
+  cam.userZoomed = true;
+  tmpFocus.set(spot.x, world.groundHeight(spot.x, spot.z) + 1.6, spot.z);
+  orbitOffset(cam.god.yaw, cam.god.pitch, cam.god.dist, tmpPos).add(tmpFocus);
+  cam.pos.copy(tmpPos);
+  cam.look.copy(tmpFocus);
+  camera.position.copy(cam.pos);
+  camera.lookAt(cam.look);
+  return {
+    x: spot.x,
+    z: spot.z,
+    key: spot.key,
+    dist: cam.god.dist,
+    yaw,
+    pitch,
+    gap: bestGap,
+    count: spots.length,
+    scale: spot.object ? spot.object.scale.x : 0,
+  };
+});
 
 loadAudioAssets();
 updateHud();

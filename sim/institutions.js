@@ -60,19 +60,19 @@ export function findCivInstitution(state, civId, kind) {
 }
 
 /**
- * One step of an institution's themed bonus. `amount` in the table is the
- * bonus per second; channels are food, faith, mood, morale, wood, stone, and
- * wealth. Mutates world stores, tribe stock, or the tribe's people.
+ * One step of a tribe bonus (an institution bonus or a law bonus).
+ * `amount` is the bonus per second; channels are food, faith, mood, morale,
+ * wood, stone, and wealth. Negative amounts apply too, for a law penalty.
+ * Mutates world stores, tribe stock, or the tribe's people.
  * @param {import('./state.js').SimState} state
- * @param {{ civId: string }} row
- * @param {Record<string, any>} inst
+ * @param {string} civId
+ * @param {{ channel: string, amount: number }|null|undefined} b
  * @param {number} dt
  */
-function applyInstitutionBonus(state, row, inst, dt) {
-  const b = inst.bonus;
+export function applyBonus(state, civId, b, dt) {
   if (!b || typeof b.channel !== 'string' || dt <= 0) return;
   const amount = (Number(b.amount) || 0) * dt;
-  if (amount <= 0) return;
+  if (amount === 0) return;
   if (b.channel === 'food') {
     state.food = clamp(state.food + amount, 0, 120);
     return;
@@ -81,11 +81,11 @@ function applyInstitutionBonus(state, row, inst, dt) {
     state.faith = clamp(state.faith + amount, 0, 100);
     return;
   }
-  const civ = Array.isArray(state.civs) ? state.civs.find((c) => c.id === row.civId) : null;
+  const civ = Array.isArray(state.civs) ? state.civs.find((c) => c.id === civId) : null;
   if (!civ) return;
   if (b.channel === 'mood') {
     for (const c of state.citizens) {
-      if (c.civId === row.civId) c.mood = clamp(c.mood + amount, 5, 100);
+      if (c.civId === civId) c.mood = clamp(c.mood + amount, 5, 100);
     }
   } else if (b.channel === 'morale') {
     civ.morale = clamp(civ.morale + amount, civTable.morale.min, civTable.morale.max);
@@ -142,7 +142,7 @@ export function stepInstitutions(state, events, dt = 0) {
       }
     }
     const instRow = findInstitution(row.kind);
-    if (instRow) applyInstitutionBonus(state, row, instRow, dt);
+    if (instRow) applyBonus(state, row.civId, instRow.bonus, dt);
   }
   return state.institutions;
 }

@@ -18,7 +18,7 @@ import {
   skySurfaceAt,
 } from './sky.js';
 import { techVesselCapacity, techVesselSpeed } from './technology.js';
-import { clampToIsland, groundHeight } from './terrain.js';
+import { clampToIsland, heightAt } from './terrain.js';
 
 /** @type {typeof tradeTable} */
 export const TRADE_RULES = tradeTable;
@@ -101,7 +101,7 @@ export function harborOf(state, civ) {
   }
   const river = nearestRiverSample(civ.home.x, civ.home.z);
   const q = clampToIsland(river.x, river.z, 2.4);
-  return { x: q.x, y: groundHeight(q.x, q.z), z: q.z, isle: -1 };
+  return { x: q.x, y: heightAt(state, q.x, q.z), z: q.z, isle: -1 };
 }
 
 /**

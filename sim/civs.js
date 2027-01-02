@@ -871,7 +871,12 @@ function resolveClash(state, squad, foe, events) {
   const who = attacker && defender ? attacker.name + ' and ' + defender.name : 'Two militias';
   const loss = dead ? dead.name + ' falls' : 'the line holds';
   const roof = collapsed ? 'a house collapses' : 'a house is scarred';
-  events.push({ type: 'chronicle', text: who + ' clash — ' + loss + ', and ' + roof });
+  const clash = { type: 'chronicle', text: who + ' clash — ' + loss + ', and ' + roof };
+  if (dead) {
+    clash.citizenId = dead.id;
+    clash.civId = dead.civId;
+  }
+  events.push(clash);
   events.push({ type: 'fx', kind: 'clash', x: squad.x, z: squad.z, radius: CIV_RULES.war.clashRadius });
 }
 

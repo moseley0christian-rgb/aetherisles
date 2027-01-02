@@ -70,7 +70,14 @@ function owner(state, spot) {
 
 describe('god task commands', () => {
   it('validates the task shape and lists three kinds', () => {
-    assert.deepEqual([...TASK_LIST], ['dig_river', 'build_house', 'mine_mountain']);
+    assert.deepEqual([...TASK_LIST], [
+      'dig_river', 'build_house', 'mine_mountain',
+      'raise_hill', 'lower_land', 'flatten_land',
+      'plant_forest', 'clear_land', 'dig_well',
+      'build_farm', 'build_dock',
+      'build_road', 'build_bridge',
+      'build_temple', 'build_wall',
+    ]);
     for (const kind of TASK_LIST) assert.ok(taskDef(kind).label, kind);
     assert.equal(validateCommand({ type: 'task', kind: 'build_house', x: 1, z: 2 }).ok, true);
     assert.equal(validateCommand({ type: 'task', kind: 'explode', x: 1, z: 2 }).reason, 'bad-task');
@@ -365,6 +372,106 @@ describe('god task work', () => {
     const withoutTaskId = JSON.parse(JSON.stringify(once));
     delete withoutTaskId.nextTaskId;
     assert.match(validateSaveState(withoutTaskId), /nextTaskId must be a finite number/);
-    assert.throws(() => loadState(JSON.stringify({ format: 'aetherisles-save', version: 3, state: withoutTasks })), /tasks/);
+    assert.throws(() => loadState(JSON.stringify({ format: 'aetherisles-save', version: 3, state: withoutTasks })), /unsupported save version 3/);
+  });
+});
+
+describe('later god tasks', () => {
+  function withEra(state, era) {
+    const next = JSON.parse(JSON.stringify(state));
+    next.eraIndex = era;
+    return next;
+  }
+
+  it('marks every new task as an owner-decision placeholder and gates later ages', () => {
+    for (const kind of TASK_LIST) {
+      const def = taskDef(kind);
+      assert.ok(def.label, kind);
+      assert.match(def._ownerDecision, /\[OWNER DECISION\]/);
+      assert.equal(typeof def.minEra, 'number');
+    }
+    assert.equal(taskDef('plant_forest').minEra, 0);
+    assert.equal(taskDef('clear_land').minEra, 0);
+    assert.equal(taskDef('dig_well').minEra, 0);
+    assert.equal(taskDef('build_farm').minEra, 1);
+    assert.equal(taskDef('build_dock').minEra, 1);
+    assert.equal(taskDef('build_road').minEra, 3);
+    assert.equal(taskDef('build_bridge').minEra, 3);
+    assert.equal(taskDef('build_temple').minEra, 4);
+    assert.equal(taskDef('build_wall').minEra, 5);
+
+    const stone = rich(playing());
+    const farmSpot = findSpot(stone, 'build_farm') || { x: 40, z: 40 };
+    const early = applyCommand(stone, { type: 'task', kind: 'build_farm', x: farmSpot.x, z: farmSpot.z });
+    assert.equal(early.applied, false);
+    assert.equal(early.state, stone);
+    assert.match(early.events[0].text, /Neolithic/);
+  });
+
+  it('plants a forest, clears land, and digs a well that feeds food', () => {
+    let state = rich(playing());
+    const forest = findSpot(state, 'plant_forest');
+    assert.ok(forest, 'no forest site');
+    state = run(applyCommand(state, { type: 'task', kind: 'plant_forest', x: forest.x, z: forest.z }).state, 3600, (s) => s.tasks[0].status === 'done').state;
+    assert.equal(state.plantedForests.length, 1);
+    assert.ok(state.structures.some((row) => row.kind === 'tree' && Math.hypot(row.x - forest.x, row.z - forest.z) < 8));
+
+    const clearSpot = state.plantedForests[0];
+    state = run(applyCommand(state, { type: 'task', kind: 'clear_land', x: clearSpot.x, z: clearSpot.z }).state, 3600, (s) => (s.clearedLand || []).length === 1).state;
+    assert.equal(state.clearedLand.length, 1);
+
+    const well = findSpot(state, 'dig_well', [forest]);
+    assert.ok(well, 'no well site');
+    const started = applyCommand(state, { type: 'task', kind: 'dig_well', x: well.x, z: well.z });
+    assert.equal(started.applied, true);
+    const done = run(started.state, 3600, (s) => s.wells.length === 1).state;
+    assert.equal(done.wells.length, 1);
+    const before = done.food;
+    const later = run(done, 120).state;
+    assert.ok(later.food > before);
+  });
+
+  it('raises a farm Harvest can read, and a dock by the water', () => {
+    let state = withEra(rich(playing()), 1);
+    const farm = findSpot(state, 'build_farm');
+    assert.ok(farm, 'no farm site');
+    state = run(applyCommand(state, { type: 'task', kind: 'build_farm', x: farm.x, z: farm.z }).state, 3600, (s) => s.farms.length === 1).state;
+    assert.equal(state.farms.length, 1);
+    assert.ok(state.structures.some((row) => row.kind === 'field' && Math.hypot(row.x - state.farms[0].x, row.z - state.farms[0].z) < 0.2));
+
+    const wet = RIVER_LINE[40];
+    const dock = applyCommand(state, { type: 'task', kind: 'build_dock', x: wet.x, z: wet.z });
+    assert.equal(dock.applied, true, dock.events[0] && dock.events[0].text);
+    state = run(dock.state, 3600, (s) => s.docks.length === 1).state;
+    assert.equal(state.docks.length, 1);
+  });
+
+  it('lays a road, spans a bridge, and raises a temple and a wall', () => {
+    let state = withEra(rich(playing()), 5);
+    const road = findSpot(state, 'build_road');
+    assert.ok(road, 'no road site');
+    const roadsBefore = state.roads.length;
+    state = run(applyCommand(state, { type: 'task', kind: 'build_road', x: road.x, z: road.z }).state, 3600, (s) => s.roads.length > roadsBefore).state;
+    assert.ok(state.roads.length > roadsBefore);
+
+    const wet = RIVER_LINE[28];
+    const bridgesBefore = state.bridges.length;
+    const bridge = applyCommand(state, { type: 'task', kind: 'build_bridge', x: wet.x, z: wet.z });
+    assert.equal(bridge.applied, true, bridge.events[0] && bridge.events[0].text);
+    state = run(bridge.state, 3600, (s) => s.bridges.length > bridgesBefore).state;
+    assert.ok(state.bridges.length > bridgesBefore);
+
+    const temple = findSpot(state, 'build_temple', [road]);
+    assert.ok(temple, 'no temple site');
+    const faithBefore = state.faith;
+    state = run(applyCommand(state, { type: 'task', kind: 'build_temple', x: temple.x, z: temple.z }).state, 3600, (s) => s.temples.length === 1).state;
+    assert.equal(state.temples.length, 1);
+    const afterTemple = run(state, 120).state;
+    assert.ok(afterTemple.faith >= faithBefore);
+
+    const wall = findSpot(state, 'build_wall', [road, temple]);
+    assert.ok(wall, 'no wall site');
+    state = run(applyCommand(state, { type: 'task', kind: 'build_wall', x: wall.x, z: wall.z }).state, 3600, (s) => s.walls.length === 1).state;
+    assert.equal(state.walls.length, 1);
   });
 });

@@ -441,6 +441,34 @@ try {
   const worked = await readPage(cdp);
   if (!/takes up today's calling/.test(worked.chron)) fail('G did not take up work — ' + worked.chron);
   else console.log('work', worked.chron);
+  const storySim = () => evaluate(cdp, `({ speed: window.AuraSlice.values.speed(), brush: window.AuraSlice.values.brush(), armed: window.AuraSlice.values.armedPower() })`);
+  const storyBefore = Object.assign({ card: worked.card, possessed: worked.possessed }, await storySim());
+  await evaluate(cdp, `document.getElementById('story-btn').click()`);
+  await frames(cdp, 3);
+  const story = await evaluate(cdp, `(() => {
+    const panel = document.getElementById('story-panel');
+    const r = panel.getBoundingClientRect();
+    return {
+      hidden: panel.hidden,
+      title: document.getElementById('story-title').textContent,
+      sub: document.getElementById('story-sub').textContent,
+      lines: Array.from(document.querySelectorAll('#story-list .story-line')).map((el) => el.textContent),
+      inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1,
+      expanded: document.getElementById('story-btn').getAttribute('aria-expanded'),
+    };
+  })()`);
+  if (story.hidden || !story.inside || story.expanded !== 'true') fail('desktop citizen story did not open — ' + JSON.stringify(story));
+  if (story.title !== worked.card) fail('story title was ' + story.title + ', wanted ' + worked.card);
+  if (!/Standing \d+/.test(story.sub)) fail('story header did not show standing — ' + story.sub);
+  if (!story.lines.some((line) => /takes up today's calling/.test(line))) fail('story did not list the work deed — ' + JSON.stringify(story.lines));
+  await evaluate(cdp, `document.getElementById('story-close').click()`);
+  await frames(cdp, 3);
+  const storyClosed = await evaluate(cdp, `({ hidden: document.getElementById('story-panel').hidden, expanded: document.getElementById('story-btn').getAttribute('aria-expanded') })`);
+  const storyAfterPage = await readPage(cdp);
+  const storyAfter = Object.assign({ card: storyAfterPage.card, possessed: storyAfterPage.possessed }, await storySim());
+  if (!storyClosed.hidden || storyClosed.expanded !== 'false') fail('story did not close — ' + JSON.stringify(storyClosed));
+  if (JSON.stringify(storyAfter) !== JSON.stringify(storyBefore)) fail('opening the citizen story changed the sim — ' + JSON.stringify({ before: storyBefore, after: storyAfter }));
+  console.log('story', story.title, story.lines.length, 'entries');
   await evaluate(cdp, `window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE', bubbles: true }));`);
   await frames(cdp, 3);
   const released = await readPage(cdp);
@@ -516,7 +544,7 @@ try {
   else console.log('speed controls', controls.speeds.map((row) => row.text).join(' '));
   if ((controls.brushes || []).join(',') !== 'S,M,L') fail('brush controls were ' + JSON.stringify(controls.brushes));
   const tabNames = (controls.tabs || []).map((row) => row.text).join(',');
-  if (tabNames !== 'Miracles,Nature,Wrath,Tools') fail('power tabs were ' + tabNames);
+  if (tabNames !== 'Miracles,Nature,Wrath,Tasks,Land') fail('power tabs were ' + tabNames);
   if (controls.lightning !== '16') fail('lightning faith cost label was ' + controls.lightning);
   if (controls.display === 'none') fail('power bar is hidden on the desktop layout');
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
@@ -524,8 +552,19 @@ try {
     const r = el.getBoundingClientRect();
     return { kind: el.dataset.task, hidden: el.classList.contains('is-hidden'), box: r.width > 2 && r.height > 2, label: el.textContent };
   })`);
-  if ((taskButtons || []).length !== 3 || taskButtons.some((row) => row.hidden || !row.box)) fail('Tools tab task buttons were ' + JSON.stringify(taskButtons));
-  else console.log('task buttons', taskButtons.map((row) => row.kind).join(' '));
+  const stoneTasks = ['dig_river', 'build_house', 'mine_mountain', 'plant_forest', 'clear_land', 'dig_well'];
+  const shownTasks = (taskButtons || []).filter((row) => !row.hidden && row.box);
+  const hiddenLater = (taskButtons || []).filter((row) => row.hidden).map((row) => row.kind);
+  if (shownTasks.map((row) => row.kind).join(',') !== stoneTasks.join(',')) fail('Tasks tab buttons were ' + JSON.stringify(taskButtons));
+  else if (!hiddenLater.includes('build_farm') || !hiddenLater.includes('build_wall')) fail('later Tasks stayed visible in Stone — ' + JSON.stringify(hiddenLater));
+  else console.log('task buttons', shownTasks.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="land"]').click()`);
+  const landButtons = await evaluate(cdp, `Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+    const r = el.getBoundingClientRect();
+    return { kind: el.dataset.task, box: r.width > 2 && r.height > 2 };
+  })`);
+  if (landButtons.map((row) => row.kind).join(',') !== 'raise_hill,lower_land,flatten_land' || landButtons.some((row) => !row.box)) fail('Land tab buttons were ' + JSON.stringify(landButtons));
+  else console.log('land buttons', landButtons.map((row) => row.kind).join(' '));
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
 
   async function simNow() {
@@ -570,7 +609,7 @@ try {
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="wrath"]').click()`);
   const wrath = await readPage(cdp);
   const shown = wrath.powers.filter((p) => !p.hidden).map((p) => p.name);
-  if (shown.join(',') !== 'lightning,meteor,quake,blight') fail('Wrath tab showed ' + shown.join(','));
+  if (shown.join(',') !== 'lightning,meteor,quake,blight,wildfire,tempest') fail('Wrath tab showed ' + shown.join(','));
   else console.log('tabs', 'Wrath', shown.join(' '));
   await evaluate(cdp, `document.querySelector('.power[data-power="lightning"]').click()`);
   await frames(cdp, 2);
@@ -596,7 +635,7 @@ try {
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   const miracles = await readPage(cdp);
   const miracleNames = miracles.powers.filter((p) => !p.hidden).map((p) => p.name);
-  if (miracleNames.join(',') !== 'bless,inspire,calm') fail('Miracles tab showed ' + miracleNames.join(','));
+  if (miracleNames.join(',') !== 'bless,inspire,calm,bounty,restore') fail('Miracles tab showed ' + miracleNames.join(','));
 
   await evaluate(cdp, `window.AuraSlice.actions.setTod(0.4)`);
   await frames(cdp, 3);
@@ -626,6 +665,20 @@ try {
   await frames(cdp, 3);
   const backSky = await evaluate(cdp, `({ tod: window.AuraSlice.values.tod(), clock: window.AuraSlice.values.clock(), night: window.AuraSlice.values.night() })`);
   if (backSky.clock !== 'Morning' || !(backSky.night < 0.2)) fail('day did not return when tod did — ' + JSON.stringify(backSky));
+  await evaluate(cdp, `document.querySelector('.power[data-power="bloom"]').click()`);
+  await frames(cdp, 2);
+  await evaluate(cdp, `(() => {
+    const canvas = document.querySelector('#app canvas');
+    const r = canvas.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0 }));
+  })()`);
+  await frames(cdp, 3);
+  const bloomCast = await readPage(cdp);
+  if (!bloomCast.powers.find((p) => p.name === 'bloom' && p.cooling)) fail('bloom cast did not start its cooldown — ' + JSON.stringify(bloomCast.powers));
+  else console.log('cast', 'bloom', (bloomCast.chronLines || []).find((line) => /Spirit blooms open/.test(line)) || '');
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
 
   const advanced = await evaluate(cdp, `(() => {
@@ -695,21 +748,216 @@ try {
   await setViewport(cdp, 390, 844);
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);
+  await evaluate(cdp, `window.AuraSlice.actions.godView()`);
+  await frames(cdp, 4);
   const portrait = await layoutBoxes(cdp);
-  if (portrait.play === 'possess') fail('phone release did not leave possession — ' + portrait.play);
+  if (portrait.play !== 'god') fail('phone god view was ' + portrait.play);
   if (!portrait.collapsed || portrait.expanded !== 'false') fail('chronicle is not collapsed at 390×844');
   if (portrait.legacy !== 0) fail('legacy touch power buttons are still on screen');
-  if (portrait.boxes.stick) fail('walking stick is visible in god view');
+  if (!portrait.boxes.stick) fail('god view joystick is hidden on the phone');
+  if (!(portrait.boxes.stick.width >= 88 && portrait.boxes.stick.height >= 88)) fail('god joystick is not touch-sized');
   if (!portrait.boxes.life || portrait.assume !== 'Assume') fail('god view citizen pill was ' + portrait.assume);
   if (portrait.acts.some((a) => a.box)) fail('god view shows action buttons');
   if (!portrait.boxes.power) fail('power bar is hidden in phone god view');
   if (!(portrait.powerH && portrait.powerH.width >= 40 && portrait.powerH.height >= 40)) fail('power button is not touch-sized on a phone');
-  const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock'];
+  const godKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock', 'stick'];
   assertInside(portrait, 'portrait 390×844', godKeys);
   assertNoOverlap(portrait, 'portrait 390×844');
+  const portraitHud = await evaluate(cdp, `(() => {
+    function box(el) { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }
+    function hit(a, b) { return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom); }
+    const stick = box(document.querySelector('.ak-stick'));
+    return ['watch-btn', 'assume-btn', 'next-btn'].filter((id) => hit(stick, box(document.getElementById(id))));
+  })()`);
+  if (portraitHud.length) fail('god joystick overlaps ' + portraitHud.join(', '));
   if (!(portrait.boxes.dock && portrait.boxes.dock.height >= 24 && portrait.boxes.dock.width >= 40)) fail('phone dock toggle is not touch-sized');
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  await frames(cdp, 2);
+  const phoneTasks = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pane = document.getElementById('powers').getBoundingClientRect();
+    return {
+      pane: { left: pane.left, right: pane.right, top: pane.top, bottom: pane.bottom, height: pane.height },
+      paneOnScreen: pane.left >= -1 && pane.right <= vw + 1 && pane.top >= -1 && pane.bottom <= vh + 1 && pane.height > 40,
+      buttons: Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+        const r = el.getBoundingClientRect();
+        const onScreen = r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2;
+        const across = r.left >= -1 && r.right <= vw + 1 && r.width > 2 && r.height > 2;
+        return { kind: el.dataset.task, left: r.left, right: r.right, top: r.top, bottom: r.bottom, onScreen, across };
+      }),
+    };
+  })()`);
+  const phoneNeed = ['dig_river', 'build_house', 'mine_mountain', 'plant_forest', 'clear_land', 'dig_well'];
+  if (!phoneTasks.paneOnScreen || !phoneTasks.buttons.length || phoneNeed.some((kind) => !phoneTasks.buttons.some((row) => row.kind === kind && row.onScreen)) || phoneTasks.buttons.some((row) => !row.across)) fail('phone Tasks buttons are cut off — ' + JSON.stringify(phoneTasks));
+  else console.log('phone tasks', phoneTasks.buttons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="land"]').click()`);
+  await frames(cdp, 2);
+  const phoneLand = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    return Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { kind: el.dataset.task, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
+    });
+  })()`);
+  if (phoneLand.map((row) => row.kind).join(',') !== 'raise_hill,lower_land,flatten_land' || phoneLand.some((row) => !row.onScreen)) fail('phone Land tab buttons are cut off — ' + JSON.stringify(phoneLand));
+  else console.log('phone land', phoneLand.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('.task-arm[data-task="raise_hill"]').click()`);
+  await frames(cdp, 2);
+  const landArmed = await evaluate(cdp, `document.getElementById('armed-text') ? document.getElementById('armed-text').textContent : ''`);
+  if (!/Raise Hill armed/.test(landArmed || '')) fail('phone touch did not arm Raise Hill — ' + landArmed);
+  await evaluate(cdp, `document.querySelector('.task-arm[data-task="raise_hill"]').click()`);
+  await frames(cdp, 2);
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+  await frames(cdp, 2);
+  const wantPowers = {
+    miracles: 'bless,inspire,calm,bounty,restore',
+    nature: 'harvest,rain,new_life,shift_sky,magnet,bloom',
+    wrath: 'lightning,meteor,quake,blight,wildfire,tempest',
+  };
+  const phonePowerRows = async () => evaluate(cdp, `(() => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const want = ${JSON.stringify(Object.keys(wantPowers))};
+    const out = {};
+    for (const cat of want) {
+      document.querySelector('#power-tabs [data-cat="' + cat + '"]').click();
+      out[cat] = Array.from(document.querySelectorAll('#powers .power')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { name: el.dataset.power, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
+      });
+    }
+    document.querySelector('#power-tabs [data-cat="miracles"]').click();
+    return out;
+  })()`);
+  const checkPowers = (rowsByCat, label) => {
+    const bad = [];
+    for (const [cat, names] of Object.entries(wantPowers)) {
+      const rows = rowsByCat[cat] || [];
+      if (rows.map((row) => row.name).join(',') !== names) bad.push(cat + ' showed ' + rows.map((row) => row.name).join(','));
+      else if (rows.some((row) => !row.onScreen)) bad.push(cat + ' cut off ' + rows.filter((row) => !row.onScreen).map((row) => row.name).join(','));
+    }
+    if (bad.length) fail(label + ' power buttons — ' + bad.join(' | '));
+    else console.log(label, 'powers', 'miracles nature wrath on screen');
+  };
+  checkPowers(await phonePowerRows(), 'phone');
+  await evaluate(cdp, `document.querySelector('.power[data-power="bounty"]').click()`);
+  await frames(cdp, 2);
+  const bountyArmed = await evaluate(cdp, `document.getElementById('armed-text') ? document.getElementById('armed-text').textContent : ''`);
+  if (!/Bounty armed/.test(bountyArmed || '')) fail('phone touch did not arm Bounty — ' + bountyArmed);
+  await evaluate(cdp, `document.getElementById('hand-btn').click()`);
+  await frames(cdp, 3);
   await saveShot(cdp, 'phone-portrait-390x844.png');
   console.log('phone', '390×844', 'god', Math.round(portrait.powerH.width) + '×' + Math.round(portrait.powerH.height));
+  const focusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    stick.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: cx, clientY: cy }));
+    stick.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: cx + 28, clientY: cy - 34 }));
+  })()`);
+  await frames(cdp, 24);
+  const focusAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    stick.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  })()`);
+  const pan = Math.hypot(focusAfter.x - focusBefore.x, focusAfter.z - focusBefore.z);
+  if (!(pan > 1.2)) fail('god joystick did not pan the camera — ' + pan.toFixed(2));
+  else console.log('joystick', 'portrait pan', pan.toFixed(2));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+  await evaluate(cdp, `document.querySelector('.power[data-power="bless"]').click()`);
+  await frames(cdp, 3);
+  const armedStick = await layoutBoxes(cdp);
+  if (armedStick.boxes.stick) fail('armed god power still shows the joystick');
+  await evaluate(cdp, `document.getElementById('hand-btn').click()`);
+  await frames(cdp, 3);
+  const disarmed = await layoutBoxes(cdp);
+  if (!disarmed.boxes.stick) fail('disarming the power did not restore the god joystick');
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  await evaluate(cdp, `document.querySelector('.task-arm[data-task="dig_river"]').click()`);
+  await frames(cdp, 3);
+  const armedTaskStick = await layoutBoxes(cdp);
+  if (armedTaskStick.boxes.stick) fail('armed god task still shows the joystick');
+  await evaluate(cdp, `document.getElementById('hand-btn').click()`);
+  await frames(cdp, 3);
+  const taskDisarmed = await layoutBoxes(cdp);
+  if (!taskDisarmed.boxes.stick) fail('disarming the task did not restore the god joystick');
+  await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+  await frames(cdp, 3);
+  const future = await evaluate(cdp, `(() => {
+    const fn = window.AuraSlice && window.AuraSlice.actions && window.AuraSlice.actions.addProgress;
+    if (typeof fn !== 'function') return 'missing';
+    fn(80);
+    return 'ok';
+  })()`);
+  if (future !== 'ok') fail('Future addProgress hook was ' + future);
+  await until(cdp, (p) => /Sky Open · 4\/4/.test(p.sky), 'the far sky isles did not open', 12000);
+  for (let i = 0; i < 24; i++) {
+    const era = await evaluate(cdp, `window.AuraSlice.values.eraName()`);
+    if (era === 'Future') break;
+    await evaluate(cdp, `window.AuraSlice.actions.addProgress(40)`);
+    await frames(cdp, 2);
+  }
+  const eraNow = await evaluate(cdp, `window.AuraSlice.values.eraName()`);
+  if (eraNow !== 'Future') fail('Future did not arrive for the landmark check — ' + eraNow);
+  await frames(cdp, 8);
+  const marks = await evaluate(cdp, `(() => {
+    const kinds = ['wonder', 'castle', 'cathedral', 'observatory', 'stack', 'crystal', 'lamp', 'arcology', 'star'];
+    return kinds.map((kind) => {
+      const hit = window.AuraSlice.actions.lookLandmark(kind);
+      return hit && hit.key ? { kind, key: hit.key, gap: hit.gap, count: hit.count, scale: hit.scale } : { kind, key: '' };
+    });
+  })()`);
+  if (marks.some((m) => !m.key)) fail('age landmarks missing — ' + JSON.stringify(marks));
+  else {
+    const cramped = marks.filter((m) => (m.kind === 'lamp' ? m.count < 6 || m.scale < 2.4 : m.gap < 8));
+    if (cramped.length) fail('age landmarks lack room from houses — ' + JSON.stringify(cramped));
+    else console.log('landmarks', marks.map((m) => m.key).join(', '));
+  }
+  await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+  await frames(cdp, 3);
+  const skyIsle = { x: -220, z: 334, r: 27 };
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    stick.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: cx, clientY: cy }));
+  })()`);
+  let skyAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  for (let step = 0; step < 48; step++) {
+    const dx = skyIsle.x - skyAfter.x, dz = skyIsle.z - skyAfter.z;
+    if (Math.hypot(dx, dz) < skyIsle.r + 36) break;
+    const yaw = skyAfter.yaw;
+    const fxD = -Math.sin(yaw), fzD = -Math.cos(yaw), rxD = Math.cos(yaw), rzD = -Math.sin(yaw);
+    let mx = dx * rxD + dz * rzD;
+    let my = dx * fxD + dz * fzD;
+    const len = Math.hypot(mx, my) || 1;
+    mx /= len; my /= len;
+    await evaluate(cdp, `(() => {
+      const stick = document.querySelector('.ak-stick');
+      const r = stick.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const reach = r.width * 0.36;
+      stick.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: cx + (${mx}) * reach, clientY: cy - (${my}) * reach }));
+    })()`);
+    await frames(cdp, 10);
+    skyAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  }
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    stick.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 23, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  })()`);
+  const skyGap = Math.hypot(skyAfter.x - skyIsle.x, skyAfter.z - skyIsle.z);
+  const skyRadius = Math.hypot(skyAfter.x, skyAfter.z);
+  if (!(skyRadius > 220 && skyGap < skyIsle.r + 48)) {
+    fail('god joystick did not reach the far sky isle — r=' + skyRadius.toFixed(1) + ' gap=' + skyGap.toFixed(1));
+  } else console.log('joystick', 'sky isle', skyRadius.toFixed(1), 'gap', skyGap.toFixed(1));
+  await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
+  await frames(cdp, 3);
 
   await evaluate(cdp, `document.querySelector('#speedbar [data-speed="0"]').click()`);
   await frames(cdp, 2);
@@ -773,20 +1021,110 @@ try {
   }
   assertInside(held, 'portrait possess', ['top', 'chronicle', 'life', 'stick']);
   assertNoOverlap(held, 'portrait possess');
+  const storyBtnBox = await evaluate(cdp, `(() => { const btn = document.getElementById('story-btn'); const r = btn.getBoundingClientRect(); return { w: r.width, h: r.height, display: getComputedStyle(btn).display }; })()`);
+  if (storyBtnBox.display === 'none' || storyBtnBox.w < 24 || storyBtnBox.h < 24) fail('phone story button is not visible — ' + JSON.stringify(storyBtnBox));
+  const beforeStory = await simSnap(cdp);
+  await evaluate(cdp, `document.getElementById('story-btn').click()`);
+  await frames(cdp, 3);
+  const phoneStory = await evaluate(cdp, `(() => {
+    const panel = document.getElementById('story-panel');
+    const r = panel.getBoundingClientRect();
+    return {
+      hidden: panel.hidden,
+      title: document.getElementById('story-title').textContent,
+      card: document.getElementById('card-name').textContent,
+      items: document.querySelectorAll('#story-list li').length,
+      lines: Array.from(document.querySelectorAll('#story-list .story-line')).map((el) => el.textContent),
+      inside: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1 && r.width > 100 && r.height > 30,
+    };
+  })()`);
+  if (phoneStory.hidden || !phoneStory.inside) fail('phone story panel is not on screen — ' + JSON.stringify(phoneStory));
+  if (phoneStory.title !== phoneStory.card) fail('phone story title did not match the possessed citizen — ' + JSON.stringify(phoneStory));
+  if (phoneStory.items < 1) fail('phone story panel showed no entry or empty note');
+  await evaluate(cdp, `document.getElementById('story-close').click()`);
+  await frames(cdp, 3);
+  const storyGone = await evaluate(cdp, `document.getElementById('story-panel').hidden`);
+  if (!storyGone) fail('phone story panel did not close');
+  const afterStory = await simSnap(cdp);
+  if (afterStory.speed !== beforeStory.speed || afterStory.pop !== beforeStory.pop || afterStory.faith !== beforeStory.faith || afterStory.mode !== beforeStory.mode || afterStory.era !== beforeStory.era || afterStory.brush !== beforeStory.brush) {
+    fail('opening the phone citizen story changed the sim — ' + JSON.stringify({ before: beforeStory, after: afterStory }));
+  }
+  console.log('phone', 'citizen story', phoneStory.title, phoneStory.items, 'entries');
   await saveShot(cdp, 'phone-portrait-possess-390x844.png');
   console.log('phone', '390×844', 'possess');
 
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);
   await setViewport(cdp, 844, 390);
+  await evaluate(cdp, `window.AuraSlice.actions.godView()`);
+  await frames(cdp, 4);
   const land = await layoutBoxes(cdp);
-  if (land.play === 'possess') fail('landscape did not return to god view');
+  if (land.play !== 'god') fail('landscape did not return to god view — ' + land.play);
   if (!land.collapsed) fail('landscape chronicle is not collapsed');
-  if (land.boxes.stick) fail('landscape god view shows the walking stick');
+  if (!land.boxes.stick) fail('landscape god view hides the joystick');
+  if (!(land.boxes.stick.width >= 64 && land.boxes.stick.height >= 64)) fail('landscape god joystick is not touch-sized');
   if (!land.boxes.power || !land.boxes.life) fail('landscape god view lost the power bar or citizen pill');
-  const landKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock'];
+  const landKeys = ['top', 'chronicle', 'life', 'power', 'speed', 'camera', 'brush', 'tabs', 'dock', 'stick'];
   assertInside(land, 'landscape 844×390', landKeys);
   assertNoOverlap(land, 'landscape 844×390');
+  const landHud = await evaluate(cdp, `(() => {
+    function box(el) { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; }
+    function hit(a, b) { return !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom); }
+    const stick = box(document.querySelector('.ak-stick'));
+    return ['watch-btn', 'assume-btn', 'next-btn'].filter((id) => hit(stick, box(document.getElementById(id))));
+  })()`);
+  if (landHud.length) fail('landscape god joystick overlaps ' + landHud.join(', '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
+  await frames(cdp, 2);
+  const landTasks = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pane = document.getElementById('powers').getBoundingClientRect();
+    return {
+      paneOnScreen: pane.left >= -1 && pane.right <= vw + 1 && pane.top >= -1 && pane.bottom <= vh + 1 && pane.height > 24,
+      buttons: Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+        const r = el.getBoundingClientRect();
+        const onScreen = r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2;
+        const across = r.left >= -1 && r.right <= vw + 1 && r.width > 2 && r.height > 2;
+        return { kind: el.dataset.task, left: r.left, right: r.right, top: r.top, bottom: r.bottom, onScreen, across };
+      }),
+    };
+  })()`);
+  if (!landTasks.paneOnScreen || !landTasks.buttons.length || phoneNeed.some((kind) => !landTasks.buttons.some((row) => row.kind === kind && row.onScreen)) || landTasks.buttons.some((row) => !row.across)) fail('landscape Tasks buttons are cut off — ' + JSON.stringify(landTasks));
+  else console.log('landscape tasks', landTasks.buttons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="land"]').click()`);
+  await frames(cdp, 2);
+  const landLand = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    return Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { kind: el.dataset.task, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
+    });
+  })()`);
+  if (landLand.map((row) => row.kind).join(',') !== 'raise_hill,lower_land,flatten_land' || landLand.some((row) => !row.onScreen)) fail('landscape Land tab buttons are cut off — ' + JSON.stringify(landLand));
+  else console.log('landscape land', landLand.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
+  await frames(cdp, 2);
+  checkPowers(await phonePowerRows(), 'landscape');
+  const landFocusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    stick.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: cx, clientY: cy }));
+    stick.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: cx + 22, clientY: cy - 26 }));
+  })()`);
+  await frames(cdp, 24);
+  const landFocusAfter = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
+  await evaluate(cdp, `(() => {
+    const stick = document.querySelector('.ak-stick');
+    const r = stick.getBoundingClientRect();
+    stick.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 22, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+  })()`);
+  const landPan = Math.hypot(landFocusAfter.x - landFocusBefore.x, landFocusAfter.z - landFocusBefore.z);
+  if (!(landPan > 1.2)) fail('landscape god joystick did not pan the camera — ' + landPan.toFixed(2));
+  else console.log('joystick', 'landscape pan', landPan.toFixed(2));
   await evaluate(cdp, `document.getElementById('assume-btn').click()`);
   await frames(cdp, 3);
   const landHeld = await layoutBoxes(cdp);

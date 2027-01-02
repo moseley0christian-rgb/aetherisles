@@ -62,6 +62,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
 
+  const tallPlants = [];
   const reedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, flatShading: true });
   const fernMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true });
   const mossRockMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, flatShading: true });
@@ -421,7 +422,7 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
    * @param {number} night
    * @param {number} dusk
    */
-  function plant(name, count, scale, glow) {
+  function plant(name, count, scale, glow, tall = false) {
     if (!art || !art.models || !art.models[name]) return;
     const parts = instancedFromGltf(scene, art.models[name], count, { receive: true, textures: art.textures });
     if (glow) {
@@ -444,18 +445,36 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
       dummy.rotation.set(0, rng() * TAU, 0);
       dummy.scale.setScalar(scale * (0.85 + rng() * 0.4));
       setParts(parts, placed, dummy);
+      if (tall) {
+        dummy.updateMatrix();
+        tallPlants.push({ x, z, parts, index: placed, matrix: dummy.matrix.clone(), hidden: false });
+      }
       placed++;
     }
     finishParts(parts, placed);
   }
 
-  plant('plant_big', Math.round((phone ? 28 : 48) * dens), 1.15, false);
-  plant('plant_fan', Math.round((phone ? 22 : 40) * dens), 1.05, false);
+  function clearNear(points, radius) {
+    const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const plant of tallPlants) {
+      const near = points.some((p) => Math.hypot(p.x - plant.x, p.z - plant.z) < (Number.isFinite(p.r) ? p.r : radius));
+      if (near === plant.hidden) continue;
+      plant.hidden = near;
+      const matrix = near ? hide : plant.matrix;
+      for (const mesh of plant.parts) {
+        mesh.setMatrixAt(plant.index, matrix);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+
+  plant('plant_big', Math.round((phone ? 28 : 48) * dens), 1.15, false, true);
+  plant('plant_fan', Math.round((phone ? 22 : 40) * dens), 1.05, false, true);
   plant('fern_soft', Math.round((phone ? 36 : 64) * dens), 1.2, false);
   plant('bush_soft', Math.round((phone ? 18 : 32) * dens), 1.1, false);
   plant('bush_flower', Math.round((phone ? 14 : 26) * dens), 1.05, true);
   plant('flower_soft', Math.round((phone ? 24 : 42) * dens), 1.15, true);
-  plant('bamboo', Math.round((phone ? 16 : 28) * dens), 1.2, false);
+  plant('bamboo', Math.round((phone ? 16 : 28) * dens), 1.2, false, true);
   plant('mushroom_soft', Math.round((phone ? 12 : 22) * dens), 1.1, true);
 
   if (art && art.models && art.models.lily) {
@@ -524,5 +543,5 @@ export function createJungle({ scene, phone = false, foliage = 1, blocked, art =
     hazeMat.opacity = 0.015 + dusk * 0.04 + night * 0.06;
   }
 
-  return { update };
+  return { update, clearNear, plants: tallPlants };
 }

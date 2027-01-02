@@ -64,9 +64,12 @@ describe('JSON save and load', () => {
     assert.throws(() => loadState('[]'), /no envelope/);
     assert.throws(() => loadState(JSON.stringify({ format: 'other', version: SAVE_VERSION, state })), /format/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /version/);
-    assert.equal(SAVE_VERSION, 3);
+    assert.equal(SAVE_VERSION, 6);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 1, state })), /unsupported save version 1/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 2, state })), /unsupported save version 2/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 3, state })), /unsupported save version 3/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 4, state })), /unsupported save version 4/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 5, state })), /unsupported save version 5/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION })), /state is invalid/);
 
     const broken = JSON.parse(text);
@@ -87,6 +90,9 @@ describe('JSON save and load', () => {
     broken.state.history = 'old';
     assert.throws(() => loadState(JSON.stringify(broken)), /history must be an array/);
     broken.state = JSON.parse(text).state;
+    delete broken.state.skyVisitWave;
+    assert.throws(() => loadState(JSON.stringify(broken)), /skyVisitWave/);
+    broken.state = JSON.parse(text).state;
     delete broken.state.history;
     assert.throws(() => loadState(JSON.stringify(broken)), /history must be an array/);
     broken.state = JSON.parse(text).state;
@@ -102,7 +108,7 @@ describe('JSON save and load', () => {
     broken.state = JSON.parse(text).state;
     broken.state.institutions = {};
     assert.throws(() => loadState(JSON.stringify(broken)), /institutions must be an array/);
-    for (const key of ['tasks', 'canals', 'mines']) {
+    for (const key of ['tasks', 'canals', 'mines', 'plantedForests', 'clearedLand', 'wells', 'farms', 'docks', 'temples', 'walls', 'terrainEdits']) {
       broken.state = JSON.parse(text).state;
       delete broken.state[key];
       assert.throws(() => loadState(JSON.stringify(broken)), new RegExp(key + ' must be an array'));
