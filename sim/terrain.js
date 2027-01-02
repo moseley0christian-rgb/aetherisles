@@ -75,6 +75,9 @@ function applyTerrainEdits(h, x, z, edits) {
     } else if (e.kind === 'flatten') {
       const blend = Math.max(0, Math.min(1, (e.blend == null ? 1 : e.blend) * w));
       h = lerp(h, e.height, blend);
+    } else if (e.kind === 'paint' && e.surface === 'water') {
+      const depth = Number.isFinite(e.depth) ? e.depth : 0;
+      h -= Math.min(depth * w, Math.max(0, h));
     }
   }
   return h;

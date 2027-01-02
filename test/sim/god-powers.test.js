@@ -40,11 +40,12 @@ function ready(state, power) {
 
 describe('god power table', () => {
   it('keeps the baseline four and locks the starting numbers for the new eight', () => {
-    assert.deepEqual(POWER_LIST, [
+    assert.deepEqual(POWER_LIST.slice(0, 17), [
       'bless', 'harvest', 'meteor', 'rain',
       'lightning', 'inspire', 'new_life', 'quake', 'shift_sky', 'calm', 'magnet', 'blight',
       'bounty', 'restore', 'bloom', 'wildfire', 'tempest',
     ]);
+    assert.ok(POWER_LIST.length >= 40, 'the registry grew to WorldBox scale');
     assert.equal(POWERS.bless.cd, 4.2);
     assert.equal(POWERS.harvest.cd, 5.5);
     assert.equal(POWERS.meteor.cd, 7);
