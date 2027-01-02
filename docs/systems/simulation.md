@@ -71,7 +71,7 @@ The clock, when `phase` is `'playing'`:
 | `release` | — | While possessing. `mode` becomes `'watch'`. The citizen returns to AI. On a sky isle, release also sends them to the plaza. See [Citizens](citizens.md). |
 | `travel` | `isle` integer `-1` or `0..3` | While playing and possessing. `-1` returns to the skyport. `0..3` lands on that sky isle only when the isle is open and airships have unlocked. |
 
-Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside `POWER_LIST` (`bad-power`), a speed outside `0/1/2/5` (`bad-speed`), a brush outside `S/M/L` (`bad-brush`), a travel isle other than `-1` or `0..3` (`bad-isle`), an action id outside `data/actions.json` (`bad-action`), a task kind outside `data/tasks.json` (`bad-task`).
+Rejected shapes: non-finite `dx`/`dy`/`x`/`z`/`citizenId` (`non-finite`), an arm or cast power outside `POWER_LIST` (`bad-power`), a speed outside `0/1/2/5` (`bad-speed`), a brush outside `S/M/L` (`bad-brush`), a travel isle other than `-1` or `0..3` (`bad-isle`), an action id outside `data/actions.json` (`bad-action`), a `career` field on `act` that is not a string (`bad-career`), a task kind outside `data/tasks.json` (`bad-task`).
 
 `sim/place.js` (`placeNear`, `placeAtSkyport`, `placeAtPad`) clones state and stands a citizen at a site. Tests and the page’s debug hooks call it directly. It is not a command, and the play path does not need it.
 

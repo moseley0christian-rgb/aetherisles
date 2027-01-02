@@ -18,8 +18,16 @@ Only deeds by the possessed citizen change reputation (`applyDeed` returns `null
 | `campaign` | `performAction` | `+2` |
 | `vote` | `performAction` | `+2` |
 | `offering` | `interact` at the World Tree altar | `+4` |
+| `vocation` | `performAction` (take up a trade) | `+1` |
+| `befriend` | `performAction` (shared action) | `+2` |
+| `theft` | `performAction` (theft, unseen) | `-5` |
+| `theft_seen` | `performAction` (theft with a witness) | `-10` |
+| `burglary` | `performAction` (burglary, unseen) | `-6` |
+| `burglary_seen` | `performAction` (burglary with a witness) | `-12` |
 
-The Story panel header on the citizen card shows the current `Standing` next to role, tribe, and age. Save version `6` carries the field as part of the citizen; no save fields are added at the top level.
+`standingTier(rep)` maps a standing to `respected` (`>= laws.respectedAt`), `disgraced` (`<= laws.disgracedAt`), or `steady`. When a deed moves the citizen into a different tier, `applyDeed` pushes one actor-tagged `chronicle` row: `<name>’s standing rises to Respected`, `<name>’s standing falls to Disgraced`, or `<name>’s standing returns to Steady`, with the rounded standing in parentheses. That row, the law row, any recall rows, and office or campaign rows all carry `citizenId` and `civId`, so the citizen story shows how the player’s deeds changed standing, laws, leaders, and the tribe’s path.
+
+The Story panel header on the citizen card shows the current `Standing` next to role, tribe, and age. The field is optional citizen data; no save fields are added at the top level and save version `7` needs no new migration for it.
 
 ## Elections react to standing
 

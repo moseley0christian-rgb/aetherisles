@@ -15,6 +15,17 @@
 | `steal` | Steal | More panel, `X` | Takes up to `food` and `wealth` from another tribe on the same land into the thief's tribe stock. The pair's relation score drops by `relationHit`, which can lead to war on a later diplomacy tick. Lifts the thief's mood. The victim is a seeded `rngNext` pick. Fails with a toast when no same-land tribe has anything to take. |
 | `campaign` | Campaign | More panel, `C` | Campaigns in the newest civic body the citizen's tribe has founded. Adds `support` to the row and records `campaignerId`. At `officeAt` support the campaigner becomes the row's `holderId`, support resets to `0`, and the office mood lift applies. Lifts the campaigner's mood. Fails with a toast until the tribe has a body (the first playing step founds the Stone body). |
 | `vote` | Vote | More panel, `V` | Votes in the newest civic body of the citizen's tribe. Adds one ballot to `row.votes` and lifts the voter's mood. At `quorum` ballots the current campaigner is confirmed in office (else the sitting holder, else the voter), ballots and support reset to `0`, and every living member of the tribe gets the office mood lift. Fails with a toast until the tribe has a body. |
+| `vocation` | Vocation | More panel, `N` | Takes up a trade from `data/careers.json`: Carpenter (`wood`), Farmer (`food`), Trader (`wealth`), Guard (`morale`), or Priest (`faith`). With no `career` field on the command, it cycles to the next trade; with `{type:'act', citizenId, action:'vocation', career:'guard'}` it picks that trade. Sets `citizen.career`, resets `citizen.careerProgress` to `0`, and lifts mood. Fails with a toast for an unknown trade. |
+| `befriend` | Befriend | More panel, `O` | Shares time with the nearest other main-isle citizen within `reach`. Raises the mutual bond on both citizens (`citizen.bonds`) by `befriendBond` from `data/relationships.json`, lifts both moods, and announces a friendship once when the bond reaches `friendAt`. Fails with a toast when no one is close enough. |
+| `theft` | Theft | More panel, `Z` | Takes up to `food` and `wealth` from the tribe of the nearest other-tribe citizen within `reach`, moving real stock into the thief's tribe and lowering the pair's relation by `relationHit`. Anyone other than the thief within `witnessRadius` sees it: a seen theft applies the harsher `theft_seen` deed, lowers each witness's mood by `witnessMood`, and writes a witness memory. Fails when no other-tribe neighbour is close or there is nothing to take. |
+| `burglary` | Burglary | More panel, `U` | Robs the nearest standing house (`kind === 'building'`) of another tribe within `searchRadius`, taking up to `food` and `wealth` from that tribe's stock and lowering the pair's relation by `relationHit`. Anyone other than the thief within `witnessRadius` of the house sees it: a seen burglary applies the harsher `burglary_seen` deed, lowers each witness's mood by `witnessMood`, and writes a witness memory. Fails when no other tribe's house is in reach or the house's tribe has nothing to take. |
+
+### Careers, crime, and relationships
+
+- **Careers** (`data/careers.json`, `sim/actions.js`): `work` adds one shift to `citizen.careerProgress` for any citizen with a `career` (AI or player, through the same `performAction`). At `workNeeded` (3) shifts the trade pays its job yield once through `applyBonus` (`wood`, `food`, `wealth`, `morale`, or `faith`), lifts the worker's mood, increments `citizen.careerJobs`, resets progress to `0`, and adds ` — finishes a <trade>’s job (+<amount> <channel>)` to the work chronicle line. Citizens without a career work exactly as before. `career`, `careerProgress`, `careerJobs`, and `bonds` are optional citizen fields, so save version `7` needs no migration for them.
+- **Witnesses and consequences**: `theft` and `burglary` call `applyDeed` with `theft_seen` or `burglary_seen` when at least one witness is in range, and `theft` or `burglary` when unseen. The deltas live in `data/consequences.json`; a seen crime can cross the disgraced line, pass Harsh Codes, and recall the thief from office. Each witness gets a `witness` memory and the mood change from the action row. The existing `steal` action is unchanged.
+- **Relationships** (`data/relationships.json`): `talk` (socialize) and `befriend` raise the mutual bond stored as `citizen.bonds[otherId]` on both citizens, clamped to `max` (20). A `become friends` chronicle row tagged with the acting citizen is written once when the bond reaches `friendAt` (6). AI quiet socialize passes an empty event list, so bonds still grow without chronicle noise.
+- **History consequences**: standing tier changes now write actor-tagged chronicle rows (`<name>’s standing falls to Disgraced (22)`), next to the existing law, recall, campaign, and vote rows; `citizenStory` shows them all. See [Consequences](consequences.md).
 
 ## Placeholder numbers
 
@@ -32,6 +43,16 @@ Each of these is an `[OWNER DECISION]` placeholder in `data/actions.json` until 
 | `campaign` | `mood` / `officeMood` | 2 / 8 |
 | `vote` | `quorum` | 4 |
 | `vote` | `mood` / `officeMood` | 1 / 3 |
+| `vocation` | `mood` | 2 |
+| `befriend` | `reach` / `mood` | 4.5 / 2 |
+| `theft` | `food` / `wealth` | 1 / 1 |
+| `theft` | `reach` / `witnessRadius` / `relationHit` | 4.5 / 2.5 / 3 |
+| `theft` | `witnessMood` / `mood` | −3 / 2 |
+| `burglary` | `food` / `wealth` | 3 / 2 |
+| `burglary` | `searchRadius` / `witnessRadius` / `relationHit` | 16 / 9 / 5 |
+| `burglary` | `witnessMood` / `mood` | −4 / 3 |
+| `vocation` | careers table | `data/careers.json`: `workNeeded` 3; wood 2, food 2, wealth 2, morale 2, faith 1.5 |
+| `befriend` / talk | bond table | `data/relationships.json`: talk 1, befriend 2, friendAt 6, max 20 |
 
 Stock caps, reserves, and the soft caps are the existing values in `data/civs.json` and `data/buildings.json`. No prototype number changed.
 
@@ -70,7 +91,7 @@ While playing, only the possessed citizen can act through this command. Any othe
 While the player possesses a citizen, the page sends `{ type: 'act', citizenId, action }` for the possessed citizen:
 
 - On a phone, the life bar shows `Work` and `Socialize` as its two basic `.act-btn` buttons. A `More` button opens a small panel with `Build`, `Trade`, `Steal`, `Campaign`, and `Vote`. The panel closes after a pick. Quiet actions (`sleep`, `leisure`) get no button. All of them are hidden in god and watch view, and the sim refuses an action with its toast when it cannot run.
-- On desktop, the life bar is phone-only, so keys are the control: `G` work, `R` socialize, `B` build, `T` trade, `X` steal, `C` campaign, and `V` vote. Outside possession they show the toast "Assume a life to …".
+- On desktop, the life bar is phone-only, so keys are the control: `G` work, `R` socialize, `B` build, `T` trade, `X` steal, `C` campaign, `V` vote, `N` vocation, `O` befriend, `Z` theft, and `U` burglary. Outside possession they show the toast "Assume a life to …".
 - On a phone the action buttons sit in a second row of the life bar at the right, clear of the walking stick. A collapsed dock hides them with the rest of the dock.
 
 The owner kept `G` and `R` on 31 Dec 2026. The five new letters are `[OWNER DECISION]`; the owner can pick other keys. The five new actions carry `"page": false` in `data/actions.json`, which keeps them in the More panel instead of the basic row.
@@ -78,7 +99,7 @@ The owner kept `G` and `R` on 31 Dec 2026. The five new letters are `[OWNER DECI
 ## What is not here yet
 
 - The AI work, sleep, and leisure phases all go through `performAction` today. `sleep` and `leisure` are quiet catalog actions: no chronicle line and no page control. The work phase can also take a trait-nudged quiet `socialize` pick.
-- The AI routine still picks only `work`, `sleep`, `leisure`, and the trait-nudged `socialize`. It does not choose the five new actions on its own yet; the player and the shared doorway reach them.
+- The AI routine still picks only `work`, `sleep`, `leisure`, and the trait-nudged `socialize`. It does not choose `build`, `trade`, `steal`, `campaign`, `vote`, `vocation`, `befriend`, `theft`, or `burglary` on its own yet; the player and the shared doorway reach them, and AI citizens work any career they are given through the same `work` action.
 - Possession works at every age (owner decision, 31 Dec 2026). A possessed citizen waits for the player, and the camera keeps the close follow orbit (owner decisions, 31 Dec 2026).
 - AI work adds no chronicle line (owner decision, 31 Dec 2026).
 - The numbers above stay placeholders until the owner sets them.

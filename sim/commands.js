@@ -158,6 +158,7 @@ export function validateCommand(command) {
     if (isle !== -1 && !onSky) return { ok: false, reason: 'bad-isle' };
   } else if (type === 'act') {
     if (!findAction(row.action)) return { ok: false, reason: 'bad-action' };
+    if (row.career !== undefined && typeof row.career !== 'string') return { ok: false, reason: 'bad-career' };
   } else if (type === 'task') {
     if (!TASK_LIST.includes(/** @type {string} */ (row.kind))) return { ok: false, reason: 'bad-task' };
     if (!finiteNumber(row.x) || !finiteNumber(row.z)) return { ok: false, reason: 'non-finite' };
@@ -418,7 +419,8 @@ export function applyCommand(state, command, dt = FIXED_DT) {
     const next = cloneState(state);
     const who = findCitizen(next, cmd.citizenId);
     const rng = { s: next.citizenRng | 0 };
-    const result = performAction(next, who, cmd.action, rng, events);
+    const opts = typeof cmd.career === 'string' ? { career: cmd.career } : {};
+    const result = performAction(next, who, cmd.action, rng, events, opts);
     if (!result.applied) return { ok: true, applied: false, state, events };
     next.citizenRng = rng.s;
     return { ok: true, applied: true, state: next, events };

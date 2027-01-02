@@ -79,6 +79,17 @@ export function voteWeightFor(c) {
 }
 
 /**
+ * Standing band for a reputation value: `respected`, `disgraced`, or `steady`.
+ * @param {number} rep
+ * @returns {'respected'|'disgraced'|'steady'}
+ */
+export function standingTier(rep) {
+  if (rep >= table.laws.respectedAt) return 'respected';
+  if (rep <= table.laws.disgracedAt) return 'disgraced';
+  return 'steady';
+}
+
+/**
  * The newest civic body of a tribe, or null.
  * @param {import('./state.js').SimState} state
  * @param {string} civId
@@ -188,7 +199,16 @@ export function applyDeed(state, citizen, kind, events) {
   const r = table.reputation;
   const delta = r.deeds && typeof r.deeds[kind] === 'number' ? r.deeds[kind] : 0;
   if (delta !== 0) {
-    citizen.reputation = clamp(reputationOf(citizen) + delta, r.min, r.max);
+    const beforeRep = reputationOf(citizen);
+    citizen.reputation = clamp(beforeRep + delta, r.min, r.max);
+    const beforeTier = standingTier(beforeRep);
+    const afterTier = standingTier(reputationOf(citizen));
+    if (afterTier !== beforeTier) {
+      const label = afterTier === 'respected' ? 'rises to Respected' : afterTier === 'disgraced' ? 'falls to Disgraced' : 'returns to Steady';
+      const line = citizen.name + '\u2019s standing ' + label + ' (' + Math.round(reputationOf(citizen)) + ')';
+      remember(citizen, { kind: 'standing', day: state.day, elapsed: state.elapsed, text: line });
+      if (events) events.push({ type: 'chronicle', text: line, citizenId: citizen.id, civId: citizen.civId });
+    }
   }
   const rep = reputationOf(citizen);
   let law = null;

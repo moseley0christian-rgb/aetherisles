@@ -12,7 +12,13 @@
       "steal": -8,
       "campaign": 2,
       "vote": 2,
-      "offering": 4
+      "offering": 4,
+      "vocation": 1,
+      "befriend": 2,
+      "theft": -5,
+      "theft_seen": -10,
+      "burglary": -6,
+      "burglary_seen": -12
     },
     "campaignPerRep": 20,
     "campaignBonusMin": -2,
@@ -29,13 +35,19 @@
         "id": "civic_charter",
         "label": "Civic Charter",
         "trigger": "respected",
-        "bonus": { "channel": "mood", "amount": 0.01 }
+        "bonus": {
+          "channel": "mood",
+          "amount": 0.01
+        }
       },
       {
         "id": "harsh_codes",
         "label": "Harsh Codes",
         "trigger": "disgraced",
-        "bonus": { "channel": "mood", "amount": -0.02 }
+        "bonus": {
+          "channel": "mood",
+          "amount": -0.02
+        }
       }
     ],
     "_ownerDecision": "[OWNER DECISION] Reputation lines that make a tribe's civic body pass a law, and each law's per-second mood bonus or penalty. Temporary placeholders for playtesting."
