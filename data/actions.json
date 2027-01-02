@@ -38,7 +38,11 @@
       "page": false,
       "effect": "build",
       "text": "builds a house for the tribe",
-      "cost": { "food": 2, "wood": 6, "stone": 2 },
+      "cost": {
+        "food": 2,
+        "wood": 6,
+        "stone": 2
+      },
       "mood": 4,
       "_ownerDecision": "[OWNER DECISION] Build cost (food, wood, stone) paid from tribe stock and the builder's mood lift. Temporary placeholders."
     },
@@ -49,8 +53,14 @@
       "page": false,
       "effect": "trade",
       "text": "trades at the market",
-      "give": { "good": "wealth", "amount": 2 },
-      "get": { "good": "food", "amount": 3 },
+      "give": {
+        "good": "wealth",
+        "amount": 2
+      },
+      "get": {
+        "good": "food",
+        "amount": 3
+      },
       "relationGain": 2,
       "mood": 2,
       "_ownerDecision": "[OWNER DECISION] Give and get goods and amounts, relation gain, and the trader's mood lift. Temporary placeholders."
@@ -92,6 +102,59 @@
       "mood": 1,
       "officeMood": 3,
       "_ownerDecision": "[OWNER DECISION] Ballots needed to confirm an office holder, voter mood lift, and mood lift for the tribe when a holder is confirmed. Temporary placeholders."
+    },
+    {
+      "id": "vocation",
+      "label": "Vocation",
+      "ready": true,
+      "page": false,
+      "effect": "vocation",
+      "text": "takes up a trade",
+      "mood": 2,
+      "_ownerDecision": "[OWNER DECISION] Trade list, work requirement, and job yields live in data/careers.json; the vocation mood lift is a placeholder."
+    },
+    {
+      "id": "befriend",
+      "label": "Befriend",
+      "ready": true,
+      "page": false,
+      "effect": "befriend",
+      "text": "shares time with a neighbour",
+      "reach": 4.5,
+      "mood": 2,
+      "_ownerDecision": "[OWNER DECISION] Befriend reach and mood lift are placeholders; bond values live in data/relationships.json."
+    },
+    {
+      "id": "theft",
+      "label": "Theft",
+      "ready": true,
+      "page": false,
+      "effect": "theft",
+      "text": "snatches goods from a neighbour",
+      "food": 1,
+      "wealth": 1,
+      "reach": 4.5,
+      "witnessRadius": 2.5,
+      "witnessMood": -3,
+      "relationHit": 3,
+      "mood": 2,
+      "_ownerDecision": "[OWNER DECISION] Theft reach, goods taken, witness radius, witness mood hit, relation hit, and thief mood lift are placeholders. Reputation deltas live in data/consequences.json."
+    },
+    {
+      "id": "burglary",
+      "label": "Burglary",
+      "ready": true,
+      "page": false,
+      "effect": "burglary",
+      "text": "breaks into a house",
+      "food": 3,
+      "wealth": 2,
+      "searchRadius": 16,
+      "witnessRadius": 9,
+      "witnessMood": -4,
+      "relationHit": 5,
+      "mood": 3,
+      "_ownerDecision": "[OWNER DECISION] Burglary search radius, goods taken, witness radius, witness mood hit, relation hit, and thief mood lift are placeholders. Reputation deltas live in data/consequences.json."
     }
   ]
 }

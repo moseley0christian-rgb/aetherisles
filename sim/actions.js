@@ -7,12 +7,14 @@
  * as an `[OWNER DECISION]` placeholder.
  */
 import actionsTable from '../data/actions.json' with { type: 'json' };
+import careersTable from '../data/careers.json' with { type: 'json' };
+import relationshipsTable from '../data/relationships.json' with { type: 'json' };
 import { applyCallingYield } from './callings.js';
 import { CIV_RULES, civById, relationBetween } from './civs.js';
 import { applyDeed, campaignBonusFor, voteWeightFor } from './consequences.js';
 import { sendToLeisure, sendToSleep, sendToWork, talk } from './citizens.js';
 import { tryGrow } from './growth.js';
-import { findInstitution } from './institutions.js';
+import { applyBonus, findInstitution } from './institutions.js';
 import { clamp } from './math.js';
 import { remember } from './persona.js';
 import { rngNext } from './rng.js';
@@ -20,11 +22,121 @@ import { rngNext } from './rng.js';
 /** Action rows from `data/actions.json`. */
 export const CITIZEN_ACTIONS = actionsTable.actions;
 
+/** Trade table from `data/careers.json`. */
+export const CAREER_RULES = careersTable;
+
+/** Bond table from `data/relationships.json`. */
+export const RELATIONSHIP_RULES = relationshipsTable;
+
 /** Effect names `performAction` knows how to run. */
-const EFFECTS = new Set(['work', 'talk', 'sleep', 'leisure', 'build', 'trade', 'steal', 'campaign', 'vote']);
+const EFFECTS = new Set(['work', 'talk', 'sleep', 'leisure', 'build', 'trade', 'steal', 'campaign', 'vote', 'vocation', 'befriend', 'theft', 'burglary']);
 
 /** Stock keys a tribe can hold. */
 const STOCK_KEYS = new Set(['food', 'wood', 'stone', 'wealth']);
+
+/**
+ * Look up one trade row by id.
+ * @param {unknown} id
+ * @returns {Record<string, any>|null}
+ */
+export function careerOf(id) {
+  if (typeof id !== 'string') return null;
+  for (const row of CAREER_RULES.careers) {
+    if (row.id === id) return row;
+  }
+  return null;
+}
+
+/**
+ * One side of a bond score between two citizens, or `0` when unset.
+ * @param {Record<string, any>|null|undefined} citizen
+ * @param {number} otherId
+ * @returns {number}
+ */
+export function bondFor(citizen, otherId) {
+  if (!citizen || !citizen.bonds || typeof citizen.bonds !== 'object') return 0;
+  const value = Number(citizen.bonds[String(otherId)]);
+  return Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Raise the mutual bond between two citizens, clamped to the table cap.
+ * @param {Record<string, any>} a
+ * @param {Record<string, any>} b
+ * @param {number} amount
+ * @returns {number} the new bond
+ */
+function addBond(a, b, amount) {
+  if (!a || !b || a.id === b.id) return 0;
+  if (!a.bonds || typeof a.bonds !== 'object') a.bonds = {};
+  if (!b.bonds || typeof b.bonds !== 'object') b.bonds = {};
+  const cap = Number(RELATIONSHIP_RULES.max) || 20;
+  const next = clamp((Number(a.bonds[String(b.id)]) || 0) + (Number(amount) || 0), 0, cap);
+  a.bonds[String(b.id)] = next;
+  b.bonds[String(a.id)] = next;
+  return next;
+}
+
+/**
+ * Announce a new friendship once when a bond reaches `friendAt`.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} a
+ * @param {Record<string, any>} b
+ * @param {number} before
+ * @param {number} after
+ * @param {object[]} events
+ * @returns {boolean}
+ */
+function noteFriendship(state, a, b, before, after, events) {
+  const at = Number(RELATIONSHIP_RULES.friendAt) || 0;
+  if (!(at > 0) || before >= at || after < at) return false;
+  const line = a.name + ' and ' + b.name + ' become friends';
+  if (events) events.push(deed(a, line));
+  remember(a, { kind: 'friend', day: state.day, elapsed: state.elapsed, text: line });
+  remember(b, { kind: 'friend', day: state.day, elapsed: state.elapsed, text: line });
+  return true;
+}
+
+/**
+ * Nearest other main-isle citizen within reach (ties to the lowest id).
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {number} reach
+ * @returns {Record<string, any>|null}
+ */
+function nearestOther(state, citizen, reach) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const c of state.citizens) {
+    if (c.id === citizen.id || c.skyIsle >= 0) continue;
+    const dist = Math.hypot(c.x - citizen.x, c.z - citizen.z);
+    if (dist > reach) continue;
+    if (dist < bestDist || (dist === bestDist && (!best || c.id < best.id))) {
+      bestDist = dist;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/**
+ * Main-isle citizens other than the actor who can see a crime point.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} actor
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ * @returns {Record<string, any>[]}
+ */
+function witnessesNear(state, actor, x, z, radius) {
+  /** @type {Record<string, any>[]} */
+  const out = [];
+  for (const c of state.citizens) {
+    if (c.id === actor.id || c.skyIsle >= 0) continue;
+    if (Math.hypot(c.x - x, c.z - z) <= radius) out.push(c);
+  }
+  return out;
+}
 
 /**
  * @param {unknown} id
@@ -329,6 +441,161 @@ function doVote(state, citizen, action, events) {
 }
 
 /**
+ * Pick up a trade (or cycle to the next one when no explicit career is given).
+ * The trade is worked through the shared `work` action loop.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {{ career?: string }} opts
+ * @param {object[]} events
+ */
+function doVocation(state, citizen, action, opts, events) {
+  const list = CAREER_RULES.careers;
+  if (!Array.isArray(list) || !list.length) return refuse(action, events, 'no-careers', 'No trades are open today');
+  const wanted = opts && typeof opts.career === 'string' ? opts.career : '';
+  let job = wanted ? careerOf(wanted) : null;
+  if (wanted && !job) return refuse(action, events, 'bad-career', 'No such trade: ' + wanted);
+  if (!job) {
+    const idx = list.findIndex((row) => row.id === citizen.career);
+    job = list[(idx + 1) % list.length];
+  }
+  citizen.career = job.id;
+  citizen.careerProgress = 0;
+  if (!Number.isFinite(citizen.careerJobs)) citizen.careerJobs = 0;
+  liftMood(citizen, Number(action.mood) || 0);
+  const line = citizen.name + ' takes up the trade of ' + job.label;
+  events.push(deed(citizen, line));
+  remember(citizen, { kind: 'vocation', day: state.day, elapsed: state.elapsed, text: line });
+  applyDeed(state, citizen, 'vocation', events);
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
+ * Share time with a neighbour to build a mutual bond.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {object[]} events
+ */
+function doBefriend(state, citizen, action, events) {
+  const other = nearestOther(state, citizen, Number(action.reach) || 4.5);
+  if (!other) return refuse(action, events, 'no-one-nearby', 'No one is close enough to talk with');
+  const before = bondFor(citizen, other.id);
+  const bond = addBond(citizen, other, Number(RELATIONSHIP_RULES.befriendBond) || 1);
+  liftMood(citizen, Number(action.mood) || 0);
+  liftMood(other, Number(action.mood) || 0);
+  const line = citizen.name + ' ' + action.text + ' — ' + other.name + ' (bond ' + bond + ')';
+  events.push(deed(citizen, line));
+  remember(citizen, { kind: 'befriend', day: state.day, elapsed: state.elapsed, text: line });
+  remember(other, { kind: 'befriend', day: state.day, elapsed: state.elapsed, text: line });
+  noteFriendship(state, citizen, other, before, bond, events);
+  applyDeed(state, citizen, 'befriend', events);
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
+ * Steal food and coin from a nearby citizen of another tribe. Nearby
+ * bystanders see the crime; a seen theft is a harsher deed.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {object[]} events
+ */
+function doTheft(state, citizen, action, events) {
+  const civ = tribeOf(state, citizen);
+  if (!civ) return refuse(action, events, 'no-civ', citizen.name + ' has no tribe to bring the loot to');
+  const reach = Number(action.reach) || 4.5;
+  let victim = null;
+  let best = Infinity;
+  for (const c of state.citizens) {
+    if (c.id === citizen.id || c.skyIsle >= 0) continue;
+    if (c.civId === citizen.civId) continue;
+    const d = Math.hypot(c.x - citizen.x, c.z - citizen.z);
+    if (d <= reach && d < best) {
+      best = d;
+      victim = c;
+    }
+  }
+  if (!victim) return refuse(action, events, 'no-mark', 'No neighbour from another tribe is close enough');
+  const target = civById(state, victim.civId);
+  if (!target) return refuse(action, events, 'no-mark', 'No neighbour from another tribe is close enough');
+  const tookFood = moveStock(target, civ, 'food', Number(action.food) || 0);
+  const tookWealth = moveStock(target, civ, 'wealth', Number(action.wealth) || 0);
+  if (!(tookFood > 0) && !(tookWealth > 0)) return refuse(action, events, 'nothing-to-steal', 'Nothing nearby is worth stealing');
+  const rel = relationBetween(state, civ.id, target.id);
+  if (rel) rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+  const witnesses = witnessesNear(state, citizen, citizen.x, citizen.z, Number(action.witnessRadius) || 0);
+  const seen = witnesses.length > 0;
+  const bits = [];
+  if (tookFood > 0) bits.push(tookFood + ' food');
+  if (tookWealth > 0) bits.push(tookWealth + ' coin');
+  const line = citizen.name + ' steals ' + bits.join(' and ') + ' from ' + victim.name + (seen ? ' — seen by ' + witnesses.length + (witnesses.length === 1 ? ' witness' : ' witnesses') : ' — unseen');
+  events.push(deed(citizen, line));
+  remember(citizen, { kind: 'theft', day: state.day, elapsed: state.elapsed, text: line });
+  if (seen) {
+    for (const w of witnesses) {
+      w.mood = clamp(w.mood + (Number(action.witnessMood) || 0), 5, 100);
+      remember(w, { kind: 'witness', day: state.day, elapsed: state.elapsed, text: 'Saw ' + citizen.name + ' steal from ' + victim.name });
+    }
+    events.push({ type: 'toast', text: 'Theft witnessed — ' + citizen.name + ' is marked', tone: 'fire' });
+  }
+  liftMood(citizen, Number(action.mood) || 0);
+  applyDeed(state, citizen, seen ? 'theft_seen' : 'theft', events);
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
+ * Break into another tribe's house and take food and coin. Nearby bystanders
+ * see the crime; a seen burglary is a harsher deed.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>} action
+ * @param {object[]} events
+ */
+function doBurglary(state, citizen, action, events) {
+  const civ = tribeOf(state, citizen);
+  if (!civ) return refuse(action, events, 'no-civ', citizen.name + ' has no tribe to bring the loot to');
+  const search = Number(action.searchRadius) || 16;
+  let house = null;
+  let best = Infinity;
+  for (const s of state.structures || []) {
+    if (!s || s.kind !== 'building' || s.collapsed) continue;
+    if (!s.civId || s.civId === citizen.civId) continue;
+    const d = Math.hypot(s.x - citizen.x, s.z - citizen.z);
+    if (d <= search && d < best) {
+      best = d;
+      house = s;
+    }
+  }
+  if (!house) return refuse(action, events, 'no-house', 'No other tribe\u2019s house is in reach');
+  const target = civById(state, house.civId);
+  if (!target) return refuse(action, events, 'no-house', 'No other tribe\u2019s house is in reach');
+  const tookFood = moveStock(target, civ, 'food', Number(action.food) || 0);
+  const tookWealth = moveStock(target, civ, 'wealth', Number(action.wealth) || 0);
+  if (!(tookFood > 0) && !(tookWealth > 0)) return refuse(action, events, 'nothing-to-steal', 'Nothing in that house is worth taking');
+  const rel = relationBetween(state, civ.id, target.id);
+  if (rel) rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+  const witnesses = witnessesNear(state, citizen, house.x, house.z, Number(action.witnessRadius) || 0);
+  const seen = witnesses.length > 0;
+  const bits = [];
+  if (tookFood > 0) bits.push(tookFood + ' food');
+  if (tookWealth > 0) bits.push(tookWealth + ' coin');
+  const line = citizen.name + ' burgles ' + bits.join(' and ') + ' from a ' + target.name + ' house' + (seen ? ' — seen by ' + witnesses.length + (witnesses.length === 1 ? ' witness' : ' witnesses') : ' — unseen');
+  events.push(deed(citizen, line));
+  remember(citizen, { kind: 'burglary', day: state.day, elapsed: state.elapsed, text: line });
+  if (seen) {
+    for (const w of witnesses) {
+      w.mood = clamp(w.mood + (Number(action.witnessMood) || 0), 5, 100);
+      remember(w, { kind: 'witness', day: state.day, elapsed: state.elapsed, text: 'Saw ' + citizen.name + ' rob a ' + target.name + ' house' });
+    }
+    events.push({ type: 'toast', text: 'Burglary witnessed — ' + citizen.name + ' is marked', tone: 'fire' });
+  }
+  liftMood(citizen, Number(action.mood) || 0);
+  applyDeed(state, citizen, seen ? 'burglary_seen' : 'burglary', events);
+  return { ok: true, applied: true, reason: null, action };
+}
+
+/**
  * Apply one action for a citizen. Only ready effects run; planned ones
  * return `applied: false` with `not-ready`. Events are pushed for the view.
  * @param {import('./state.js').SimState} state
@@ -336,9 +603,10 @@ function doVote(state, citizen, action, events) {
  * @param {unknown} id
  * @param {{ s: number }} rng Citizen generator the work picker draws from.
  * @param {object[]} events
+ * @param {{ career?: string }} [opts] Extra choice for `vocation` (explicit trade id).
  * @returns {{ ok: boolean, applied: boolean, reason: string|null, action: Record<string, any>|null }}
  */
-export function performAction(state, citizen, id, rng, events) {
+export function performAction(state, citizen, id, rng, events, opts = {}) {
   const check = canAct(citizen, id);
   if (!check.ok) return { ok: false, applied: false, reason: check.reason, action: check.action };
   const action = /** @type {Record<string, any>} */ (check.action);
@@ -347,7 +615,20 @@ export function performAction(state, citizen, id, rng, events) {
     // The calling's work changes food, faith, or the calling's resource.
     // AI picks pass an empty event list, so this stays quiet.
     applyCallingYield(state, citizen);
-    events.push(deed(citizen, citizen.name + ' ' + action.text + ' — ' + citizen.role));
+    let jobLine = '';
+    const job = careerOf(citizen.career);
+    if (job) {
+      const need = Math.max(1, Number(CAREER_RULES.workNeeded) || 1);
+      citizen.careerProgress = (Number(citizen.careerProgress) || 0) + 1;
+      if (citizen.careerProgress >= need) {
+        citizen.careerProgress = 0;
+        citizen.careerJobs = (Number(citizen.careerJobs) || 0) + 1;
+        applyBonus(state, citizen.civId, { channel: job.channel, amount: job.amount }, 1);
+        liftMood(citizen, Number(job.mood) || 0);
+        jobLine = ' — finishes a ' + job.label.toLowerCase() + '\u2019s job (+' + job.amount + ' ' + job.channel + ')';
+      }
+    }
+    events.push(deed(citizen, citizen.name + ' ' + action.text + ' — ' + citizen.role + jobLine));
     applyDeed(state, citizen, 'work', events);
     return { ok: true, applied: true, reason: null, action };
   }
@@ -357,7 +638,10 @@ export function performAction(state, citizen, id, rng, events) {
       events.push({ type: 'toast', text: 'No one is close enough to talk with' });
       return { ok: true, applied: false, reason: 'no-one-nearby', action };
     }
+    const before = bondFor(citizen, other.id);
+    const bond = addBond(citizen, other, Number(RELATIONSHIP_RULES.talkBond) || 0);
     events.push(deed(citizen, citizen.name + ' talks with ' + other.name));
+    if (events.length) noteFriendship(state, citizen, other, before, bond, events);
     applyDeed(state, citizen, 'socialize', events);
     return { ok: true, applied: true, reason: null, action };
   }
@@ -374,5 +658,9 @@ export function performAction(state, citizen, id, rng, events) {
   if (action.effect === 'steal') return doSteal(state, citizen, action, rng, events);
   if (action.effect === 'campaign') return doCampaign(state, citizen, action, events);
   if (action.effect === 'vote') return doVote(state, citizen, action, events);
+  if (action.effect === 'vocation') return doVocation(state, citizen, action, opts, events);
+  if (action.effect === 'befriend') return doBefriend(state, citizen, action, events);
+  if (action.effect === 'theft') return doTheft(state, citizen, action, events);
+  if (action.effect === 'burglary') return doBurglary(state, citizen, action, events);
   return { ok: false, applied: false, reason: 'no-effect', action };
 }

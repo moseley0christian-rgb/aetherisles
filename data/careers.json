@@ -1,0 +1,12 @@
+{
+  "_comment": "Shared trades for citizens with a work loop. Every work action (AI or possessed, through sim/actions.js performAction('work')) adds one shift to citizen.careerProgress; at workNeeded shifts the trade pays its job yield once and the loop resets. The active trade lives in citizen.career, progress in citizen.careerProgress, and finished jobs in citizen.careerJobs. The Vocation action picks a trade.",
+  "_ownerDecision": "[OWNER DECISION] Career work requirements and job yields are placeholders until the owner sets the economy.",
+  "workNeeded": 3,
+  "careers": [
+    { "id": "carpenter", "label": "Carpenter", "channel": "wood", "amount": 2, "mood": 2 },
+    { "id": "farmer", "label": "Farmer", "channel": "food", "amount": 2, "mood": 1 },
+    { "id": "trader", "label": "Trader", "channel": "wealth", "amount": 2, "mood": 2 },
+    { "id": "guard", "label": "Guard", "channel": "morale", "amount": 2, "mood": 2 },
+    { "id": "priest", "label": "Priest", "channel": "faith", "amount": 1.5, "mood": 2 }
+  ]
+}

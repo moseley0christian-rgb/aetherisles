@@ -1,0 +1,8 @@
+{
+  "_comment": "Citizen bonds from shared actions. Talk (socialize) adds talkBond; Befriend adds befriendBond. Bonds are stored on both citizens in citizen.bonds as a map from the other citizen's id to a score clamped to max. Reaching friendAt announces a friendship once.",
+  "_ownerDecision": "[OWNER DECISION] Bond gained per shared action, friend threshold, and bond cap are placeholders.",
+  "talkBond": 1,
+  "befriendBond": 2,
+  "friendAt": 6,
+  "max": 20
+}

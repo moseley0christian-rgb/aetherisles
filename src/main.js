@@ -61,7 +61,7 @@ const READY_ACTIONS = CITIZEN_ACTIONS.filter((action) => action.ready && !action
 const PAGE_ACTIONS = READY_ACTIONS.filter((action) => action.page !== false);
 /** Extra ready actions behind the phone life bar's More panel; desktop uses their keys. */
 const MORE_ACTIONS = READY_ACTIONS.filter((action) => action.page === false);
-const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR', build: 'KeyB', trade: 'KeyT', steal: 'KeyX', campaign: 'KeyC', vote: 'KeyV' };
+const ACTION_KEYS = { work: 'KeyG', socialize: 'KeyR', build: 'KeyB', trade: 'KeyT', steal: 'KeyX', campaign: 'KeyC', vote: 'KeyV', vocation: 'KeyN', befriend: 'KeyO', theft: 'KeyZ', burglary: 'KeyU' };
 const actionInputs = {};
 for (const action of READY_ACTIONS) {
   if (ACTION_KEYS[action.id]) actionInputs['action-' + action.id] = { keys: [ACTION_KEYS[action.id]] };
