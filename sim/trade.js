@@ -6,7 +6,7 @@
 import tradeTable from '../data/trade.json' with { type: 'json' };
 import { makeCitizen } from './citizens.js';
 import { linkFamily } from './persona.js';
-import { civById, relationBetween, resolveArrival } from './civs.js';
+import { CIV_RULES, civById, relationBetween, resolveArrival } from './civs.js';
 import { nearestRiverSample } from './river.js';
 import { rngNext } from './rng.js';
 import {
@@ -322,22 +322,26 @@ function loadCargo(from, vessel, capacity) {
  */
 export function settleTrade(from, to, vessel) {
   const price = TRADE_RULES.coinPerGood;
+  const cap = CIV_RULES.stockMax;
   let goods = vessel.cargo.food + vessel.cargo.wood + vessel.cargo.stone;
   const affordable = price > 0 ? Math.floor(to.stock.wealth / price) : goods;
   let sell = Math.min(goods, Math.max(0, affordable));
   const sold = { food: 0, wood: 0, stone: 0 };
   for (const key of GOODS) {
-    const take = Math.min(vessel.cargo[key], sell);
+    // The buyer only takes what its store can hold. Leftover cargo goes home
+    // the same way, and neither side may pass the civilization stock ceiling.
+    const room = Math.max(0, cap - to.stock[key]);
+    const take = Math.min(vessel.cargo[key], sell, room);
     sold[key] = take;
     sell -= take;
     vessel.cargo[key] -= take;
     to.stock[key] += take;
-    from.stock[key] += vessel.cargo[key];
+    from.stock[key] = Math.min(cap, from.stock[key] + vessel.cargo[key]);
     vessel.cargo[key] = 0;
   }
   const coin = (sold.food + sold.wood + sold.stone) * price;
   to.stock.wealth -= coin;
-  from.stock.wealth += coin;
+  from.stock.wealth = Math.min(cap, from.stock.wealth + coin);
   vessel.cargo.coin = 0;
   return { sold, coin };
 }

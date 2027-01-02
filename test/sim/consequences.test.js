@@ -163,6 +163,33 @@ describe('deed consequences: reputation, elections, and laws', () => {
     }
   });
 
+  it('recalls a disgraced holder from every civic body they hold', () => {
+    const state = founded(7);
+    const c = state.citizens.find((row) => row.id === 1);
+    state.eraIndex = 1;
+    stepInstitutions(state, [], 0);
+    const bodies = state.institutions.filter((row) => row.civId === c.civId);
+    assert.ok(bodies.length >= 2, 'the tribe has a Stone and a Neolithic body');
+    for (const row of bodies) {
+      row.holderId = c.id;
+      row.support = 2;
+      row.campaignerId = c.id;
+      row.votes = 1;
+    }
+    c.reputation = 35;
+    const ev = [];
+    applyDeed(state, c, 'steal', ev);
+    for (const row of bodies) {
+      assert.notEqual(row.holderId, c.id, row.kind + ' kept the disgraced holder');
+      assert.equal(row.support, 0);
+      assert.equal(row.campaignerId, 0);
+      assert.equal(row.votes, 0);
+      const heir = state.citizens.find((m) => m.id === row.holderId && m.civId === c.civId);
+      assert.ok(heir, 'a living tribe member took the seat');
+    }
+    assert.equal(ev.filter((e) => /recalled from/.test(e.text) && e.citizenId === c.id).length, bodies.length);
+  });
+
   it('elections react to standing in campaign support and vote weight', () => {
     const state = founded(7);
     const c = state.citizens.find((row) => row.id === 1);

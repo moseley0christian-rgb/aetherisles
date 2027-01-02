@@ -5,12 +5,16 @@
  * string lives. A loaded state resumes the same seeded stream.
  */
 import { BRUSH_LIST, POWER_LIST, SPEED_LIST } from './constants.js';
+import { prepareCitizen } from './persona.js';
 
 /** Envelope marker on every save string. */
 export const SAVE_FORMAT = 'aetherisles-save';
 
-/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. Version 3 added god tasks. Version 4 added the later god-task works. Version 5 added saved terrain edits. Version 6 added the sky-visit wave marker. */
+/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. Version 3 added god tasks. Version 4 added the later god-task works. Version 5 added saved terrain edits. Version 6 added the sky-visit wave marker. Older versions 1..5 are upgraded by `migrateSaveState`. */
 export const SAVE_VERSION = 6;
+
+/** Oldest save version that still loads through migration. */
+export const OLDEST_SAVE_VERSION = 1;
 
 const FINITE_KEYS = [
   'seed',
@@ -126,6 +130,74 @@ export function validateSaveState(state) {
 }
 
 /**
+ * Copy a field onto an older save when its version did not have it yet.
+ * @param {Record<string, any>} state
+ * @param {string} key
+ * @param {unknown} value
+ */
+function fillMissing(state, key, value) {
+  if (key in state && state[key] !== undefined) return;
+  state[key] = typeof value === 'function' ? value() : value;
+}
+
+/**
+ * Upgrade an older saved state in place to the current shape. Missing fields
+ * are filled with the defaults a fresh world uses, removed fields are dropped,
+ * and version 1 citizens get the persona fields added later. Validation still
+ * runs on the result, so a broken old save is rejected.
+ * @param {Record<string, any>} state deep copy of the saved state
+ * @param {number} version envelope version already checked as 1..SAVE_VERSION-1
+ * @returns {Record<string, any>}
+ */
+export function migrateSaveState(state, version) {
+  if (version < 2) {
+    // Version 2 removed the four sky shrines and added the history ledger,
+    // institutions, age technologies, and the starvation timer.
+    delete state.skyShrines;
+    delete state.skyShrineCount;
+    delete state.pilgrimDone;
+    if (state.cooldowns && typeof state.cooldowns === 'object' && !Array.isArray(state.cooldowns)) {
+      for (const name of POWER_LIST) {
+        const cd = state.cooldowns[name];
+        if (typeof cd !== 'number' || !Number.isFinite(cd)) state.cooldowns[name] = 0;
+      }
+    }
+    fillMissing(state, 'starveTimer', 0);
+    fillMissing(state, 'history', () => []);
+    fillMissing(state, 'nextHistorySeq', 1);
+    fillMissing(state, 'institutions', () => []);
+    fillMissing(state, 'tech', () => ({ ideas: 0, science: 0, steel: 0, crystals: 0, energy: 0, wonders: [] }));
+    if (Array.isArray(state.citizens)) {
+      for (const c of state.citizens) {
+        if (c && typeof c === 'object' && !Array.isArray(c)) prepareCitizen(state, c);
+      }
+    }
+  }
+  if (version < 3) {
+    // Version 3 added god task state.
+    fillMissing(state, 'tasks', () => []);
+    fillMissing(state, 'nextTaskId', 1);
+    fillMissing(state, 'canals', () => []);
+    fillMissing(state, 'mines', () => []);
+  }
+  if (version < 4) {
+    // Version 4 added the later god-task works.
+    for (const key of ['plantedForests', 'clearedLand', 'wells', 'farms', 'docks', 'temples', 'walls']) {
+      fillMissing(state, key, () => []);
+    }
+  }
+  if (version < 5) {
+    // Version 5 added saved terrain edits.
+    fillMissing(state, 'terrainEdits', () => []);
+  }
+  if (version < 6) {
+    // Version 6 added the sky-visit wave marker.
+    fillMissing(state, 'skyVisitWave', 0);
+  }
+  return state;
+}
+
+/**
  * Serialize the full world state to a versioned JSON string.
  * @param {import('./state.js').SimState} state
  * @returns {string}
@@ -153,8 +225,14 @@ export function loadState(text) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('save has no envelope');
   if (/** @type {Record<string, unknown>} */ (data).format !== SAVE_FORMAT) throw new Error('save format is not ' + SAVE_FORMAT);
   const version = /** @type {Record<string, unknown>} */ (data).version;
-  if (version !== SAVE_VERSION) throw new Error('unsupported save version ' + String(version));
-  const state = /** @type {Record<string, unknown>} */ (data).state;
+  const supported = typeof version === 'number' && Number.isInteger(version) && version >= OLDEST_SAVE_VERSION && version <= SAVE_VERSION;
+  if (!supported) throw new Error('unsupported save version ' + String(version));
+  let state = /** @type {Record<string, unknown>} */ (data).state;
+  if (version < SAVE_VERSION) {
+    if (!state || typeof state !== 'object' || Array.isArray(state)) throw new Error('save state is invalid: state must be an object');
+    const migrated = migrateSaveState(/** @type {Record<string, any>} */ (JSON.parse(JSON.stringify(state))), version);
+    state = migrated;
+  }
   const reason = validateSaveState(state);
   if (reason) throw new Error('save state is invalid: ' + reason);
   return /** @type {import('./state.js').SimState} */ (JSON.parse(JSON.stringify(state)));

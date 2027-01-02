@@ -38,7 +38,7 @@ Civ and trade movement no longer teleports. A vessel stores owner, endpoints, ca
 
 A route forms between two civs whose stance is `trade` or `allied` and who are reachable: boats for two surface civs, airships when either civ lives on a sky isle.
 
-A civ pays the vessel build cost once to own that hull, then reuses it. Each sailing loads surplus food, wood, and stone up to capacity. On arrival the destination buys as much cargo as its wealth can pay, at `coinPerGood`. Unsold goods return to the origin. Goods and coin are conserved by that settlement. Diplomacy no longer moves food or wealth instantly.
+A civ pays the vessel build cost once to own that hull, then reuses it. Each sailing loads surplus food, wood, and stone up to capacity. On arrival the destination buys as much cargo as its wealth can pay and its stores can hold under the stock ceiling (`stockMax`), at `coinPerGood`. Unsold goods return to the origin, clamped to the same ceiling, so neither side's stock passes `stockMax`. Goods and coin are conserved when there is room. Diplomacy no longer moves food or wealth instantly.
 
 Sky-isle raids after Iron fly as airships and resolve with the existing raid stock and house rules.
 
@@ -54,7 +54,7 @@ When an empty isle opens and airships exist, the surface tribe with the largest 
 
 **Isle life.** Sky residents keep a phase routine on their own isle. In work hours they walk to a forage spot around their home and add `residents.forageFood` to their tribe's food stock (clamped to `CIV_RULES.stockMax`), lifting mood by `residents.forageMood`. At leisure they visit neighbours and lift nearby sky-dweller mood by `residents.socialMood` within `residents.socialRadius`. At night they rest near home and lift mood by `residents.restMood`. Waits and radii are placeholders in `data/sky.json`. Resident work stays quiet: no chronicle rows. The card status names what a resident or visitor is doing.
 
-Visitor markers (`visitTarget`, `visitIsle`, `visitUntil`, `skyVisitWave`) sit on citizens and on `state.skyVisitWave`. Save version `6` adds `skyVisitWave` and rejects version `5` saves with `unsupported save version 5`. The sky-visit wave is plain state, so visits replay from the seed and resume after a reload.
+Visitor markers (`visitTarget`, `visitIsle`, `visitUntil`, `skyVisitWave`) sit on citizens and on `state.skyVisitWave`. Save version `6` adds `skyVisitWave`; versions `1` to `5` load through `migrateSaveState` (ADR 0010), with `skyVisitWave: 0`. The sky-visit wave is plain state, so visits replay from the seed and resume after a reload.
 
 ## Placeholders in `data/trade.json`
 

@@ -111,7 +111,7 @@ AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip l
 
 ## Possession
 
-`possess` sets that citizen’s `state` to `'player'`, forces `skyIsle` to `-1`, and samples `groundHeight` at their current `x, z`. They leave the AI loop. A possessed citizen waits for the player (owner decision, 31 Dec 2026): the calling is suspended for as long as `state` is `'player'`.
+`possess` sets that citizen’s `state` to `'player'` and forces `skyIsle` to `-1`. A citizen who was on a sky isle (a resident or a visitor) comes home first through `sendHome`, parked near the plaza, so they never stay at the far sky-isle world point; anyone on the main isle stays in place and samples `groundHeight` at their current `x, z`. They leave the AI loop. A possessed citizen waits for the player (owner decision, 31 Dec 2026): the calling is suspended for as long as `state` is `'player'`.
 
 `move` normalizes `dx, dy` and steps `MOVE_SPEED` (`8.4`) times `dt`. On the main isle the point is obstacle-resolved (radius `0.42`) and clamped with margin `2.2`. On a sky isle it uses `skyClampToIsland` with margin `1.8` and `skySurfaceAt` for `y`. A stick shorter than `0.01` does not move. After that step’s sky ease, every citizen with `skyIsle >= 0` samples `skySurfaceAt` again from the pose at the step’s final `skyBlend` and `elapsed`. A possessed citizen standing still follows the bobbing surface. `x` and `z` stay put until a move.
 

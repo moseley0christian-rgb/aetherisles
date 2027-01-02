@@ -11,7 +11,9 @@ import { ISLAND_DEFS, poseOn, skyClampToIsland } from '../../sim/sky.js';
 import { SKY_RULES, stepSkyResident } from '../../sim/sky-life.js';
 import { createInitialState } from '../../sim/state.js';
 import { stepSim } from '../../sim/step.js';
+import { placeAtSkyport } from '../../sim/place.js';
 import { gainProgress } from '../../sim/powers.js';
+import { PLAZA, radiusAt } from '../../sim/terrain.js';
 
 function playing(seed = 7) {
   return applyCommand(createInitialState(seed), { type: 'begin' }).state;
@@ -147,6 +149,38 @@ describe('sky visits and isle life', () => {
     assert.equal(who.visitTarget, -1);
     assert.equal(who.visitIsle, -1);
     assert.equal(who.skyIsle, -1);
+  });
+
+  it('brings a possessed sky resident or sky visitor back to the main isle', () => {
+    const state = iron(7);
+    const resident = state.citizens.find((row) => row.civId === 'ashen-court' && row.skyIsle === 0);
+    assert.ok(resident);
+    assert.ok(Math.hypot(resident.x, resident.z) > 300, 'resident starts on the far sky isle');
+    const possessed = applyCommand(state, { type: 'possess', citizenId: resident.id }).state;
+    const who = possessed.citizens.find((row) => row.id === resident.id);
+    assert.equal(who.state, 'player');
+    assert.equal(who.skyIsle, -1);
+    assert.ok(Math.hypot(who.x, who.z) <= radiusAt(Math.atan2(who.z, who.x)) - 2.2 + 1e-6, 'possessed resident is on the main isle');
+    assert.ok(Math.hypot(who.x - PLAZA.x, who.z - PLAZA.z) < 6, 'possessed resident parks near the plaza');
+
+    // A visitor who reached a sky isle and is then assumed also comes home.
+    let visit = iron(7);
+    nextWave(visit);
+    visit = stepSim(visit, [], FIXED_DT).state;
+    const walker = visit.citizens.find((c) => c.visitTarget >= 0);
+    assert.ok(walker);
+    const placed = placeAtSkyport(visit, walker.id);
+    assert.equal(placed.error, undefined);
+    visit = stepSim(placed.state, [], FIXED_DT).state;
+    const arrived = visit.citizens.find((c) => c.id === walker.id);
+    assert.ok(arrived && arrived.skyIsle >= 0 && arrived.visitIsle >= 0, 'visitor reached the sky isle');
+    const taken = applyCommand(visit, { type: 'possess', citizenId: walker.id }).state;
+    const again = taken.citizens.find((row) => row.id === walker.id);
+    assert.equal(again.state, 'player');
+    assert.equal(again.skyIsle, -1);
+    assert.equal(again.visitIsle, -1);
+    assert.ok(Math.hypot(again.x, again.z) <= radiusAt(Math.atan2(again.z, again.x)) - 2.2 + 1e-6, 'possessed visitor is on the main isle');
+    assert.ok(Math.hypot(again.x - PLAZA.x, again.z - PLAZA.z) < 6);
   });
 
   it('sky residents forage, rest, and socialize by phase', () => {

@@ -127,43 +127,48 @@ function passLaw(state, citizen, law, events) {
 }
 
 /**
- * Remove a disgraced seat holder. The seat passes to the living tribe member
- * with the highest standing (lowest id on a tie), and any pending campaign,
- * support, or ballots reset. Does nothing when there is no other member.
+ * Remove a disgraced seat holder from every civic body of their tribe that
+ * they hold. Each seat passes to the living tribe member with the highest
+ * standing (lowest id on a tie), and any pending campaign, support, or
+ * ballots reset. A seat with no other member stays with its holder.
  * @param {import('./state.js').SimState} state
  * @param {Record<string, any>} citizen
  * @param {object[]} events
- * @returns {boolean} true when the holder was recalled
+ * @returns {boolean} true when the holder was recalled from at least one seat
  */
 function recallHolder(state, citizen, events) {
-  const row = newestBody(state, citizen.civId);
-  if (!row || row.holderId !== citizen.id) return false;
-  let next = null;
-  let bestRep = -Infinity;
-  for (const c of state.citizens) {
-    if (c.civId !== citizen.civId || c.id === citizen.id) continue;
-    const rep = reputationOf(c);
-    if (rep > bestRep || (rep === bestRep && (!next || c.id < next.id))) {
-      bestRep = rep;
-      next = c;
+  if (!Array.isArray(state.institutions)) return false;
+  let recalled = false;
+  for (const row of state.institutions) {
+    if (row.civId !== citizen.civId || row.holderId !== citizen.id) continue;
+    let next = null;
+    let bestRep = -Infinity;
+    for (const c of state.citizens) {
+      if (c.civId !== citizen.civId || c.id === citizen.id) continue;
+      const rep = reputationOf(c);
+      if (rep > bestRep || (rep === bestRep && (!next || c.id < next.id))) {
+        bestRep = rep;
+        next = c;
+      }
     }
+    if (!next) continue;
+    row.holderId = next.id;
+    row.support = 0;
+    row.campaignerId = 0;
+    row.votes = 0;
+    const inst = findInstitution(row.kind);
+    const civ = Array.isArray(state.civs) ? state.civs.find((c) => c.id === citizen.civId) : null;
+    const line = citizen.name + ' is recalled from the ' + (inst ? inst.label : row.kind) + (civ ? ' of ' + civ.name : '') + ' — ' + next.name + ' takes the seat';
+    remember(citizen, { kind: 'recall', day: state.day, elapsed: state.elapsed, text: line });
+    events.push({
+      type: 'chronicle',
+      text: line,
+      citizenId: citizen.id,
+      civId: citizen.civId,
+    });
+    recalled = true;
   }
-  if (!next) return false;
-  row.holderId = next.id;
-  row.support = 0;
-  row.campaignerId = 0;
-  row.votes = 0;
-  const inst = findInstitution(row.kind);
-  const civ = Array.isArray(state.civs) ? state.civs.find((c) => c.id === citizen.civId) : null;
-  const line = citizen.name + ' is recalled from the ' + (inst ? inst.label : row.kind) + (civ ? ' of ' + civ.name : '') + ' — ' + next.name + ' takes the seat';
-  remember(citizen, { kind: 'recall', day: state.day, elapsed: state.elapsed, text: line });
-  events.push({
-    type: 'chronicle',
-    text: line,
-    citizenId: citizen.id,
-    civId: citizen.civId,
-  });
-  return true;
+  return recalled;
 }
 
 /**
