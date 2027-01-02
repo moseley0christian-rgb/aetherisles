@@ -227,3 +227,14 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - View only: `sim/` is untouched and no balance number changed. No binary file under `assets/` changed.
 - Tests: `node --check` passed on the changed files. No Chrome in the sandbox, so `npm run test:browser` and the page view were not run locally; CI runs the browser smoke check.
 - Stacked on PR #55 (`freebuff/terraforming`). Next: more WorldBox-style data-driven god powers with phone controls.
+
+## 2027-01-02 — PR [#57](https://github.com/moseley0christian-rgb/aetherisles/pull/57) — Five more data-driven god powers with phone controls
+
+- `data/powers.json`, `sim/constants.js`, `sim/powers.js`: added Bounty (`bounty`, Miracles), Restore (`restore`, Miracles), Bloom (`bloom`, Nature), Wildfire (`wildfire`, Wrath), and Tempest (`tempest`, Wrath). All are area powers with cooldown and Faith cost placeholders in `data/powers.json` and `_ownerDecision` notes. `POWER_LIST` is 17 entries; the tabs now hold 5, 6, and 6 buttons.
+- Bounty gives each main-isle tribe whose home or people are inside the brush real stock (`food`, `wood`, `stone`, `wealth`, clamped to `CIV_RULES.stockMax`) and morale, lifts citizens' mood, and advances progress; no tribe in reach is refused. Restore mends damaged and collapsed works by `repair`, lifts blight, douses wildfires touching the brush, eases citizens, adds Faith and progress; nothing in reach is refused. Bloom scatters 5 spirit blooms under the cap 28, lifts mood, advances progress; a full bloom cap is refused. Wildfire adds a real `wildfire` disaster with the `data/disasters.json` wildfire duration, intensity, pulse, spread, and damage and the brush radius; it is refused at `maxActive` disasters. Tempest drops 3 lightning bolts at fixed points, kills inside the brush-scaled smite radius, lifts survivors, adds Faith and progress, and damages squads.
+- `sim/commands.js`: refusal toasts for `blooms-full`, `no-tribe`, `nothing`, and `disaster-full`.
+- `test/sim/god-powers-more.test.js`: 10 tests for the table, each power's real effect, caps and refusals, failure toasts, and replay. `test/sim/god-powers.test.js` follows the new `POWER_LIST`.
+- `test/browser/smoke.mjs`: Wrath and Miracles tab lists updated, a desktop Bloom cast, every power button checked on-screen for all three tabs on portrait and landscape phones, and Bounty armed on touch.
+- `docs/systems/powers.md`: new rows, failure rules, and the section for the five powers.
+- Tests: focused sim run (38 pass, 0 fail) for the power, constants, content, save, and stage2 files. Full `npm test` was started in the background. No Chrome in the sandbox, so `npm run test:browser` and the page view were not run locally; CI runs the browser smoke check.
+- Stacked on PR #56 (`freebuff/landmark-polish`). Next: citizen story view over `state.history`.
