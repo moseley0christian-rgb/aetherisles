@@ -12,6 +12,7 @@ import { followSkyResidents, stepSkyBlends, stepTrade, syncSkyUnlocks } from './
 import { stepTechnology } from './technology.js';
 import { stepMeteors, stepRain } from './powers.js';
 import { stepTasks } from './tasks.js';
+import { stepSkyVisits } from './sky-life.js';
 import { recordHistory } from './history.js';
 import { cloneState, createInitialState } from './state.js';
 
@@ -65,6 +66,7 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   }
   stepBlooms(next, dt, events);
   stepTasks(next, dt, events);
+  stepSkyVisits(next, events);
   stepCitizens(next, dt, events);
   stepLife(next, dt, events, granaryAtStart);
   stepRain(next, dt);

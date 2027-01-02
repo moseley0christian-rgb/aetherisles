@@ -46,6 +46,16 @@ Sky-isle raids after Iron fly as airships and resolve with the existing raid sto
 
 When an empty isle opens and airships exist, the surface tribe with the largest population sends colonists if it can pay the founding cost and an airship. Arrival founds a new civ on that isle. Starting population, cost, and stock are placeholders in `data/trade.json`.
 
+## Sky visits and isle life
+
+`sim/sky-life.js` reads `data/sky.json`. Every number there is an `[OWNER DECISION]` placeholder.
+
+**Visits.** Once airships exist, one wave starts every `visits.interval` seconds. A wave marks `state.skyVisitWave` and picks one eligible AI citizen on the main isle (not on a god task, not already visiting) with a seeded hash. That citizen keeps their normal phase routine and walks to the Skyport. Within `visits.walkReach` of the Skyport they step onto an open isle chosen by a seeded hash, stay `visits.stay` seconds, and wander near the isle home glade. At most `visits.maxVisitors` main-isle visitors may be away or walking at once. When the stay ends, the visitor returns to the Skyport, clears the visit markers, and picks the routine for the current phase in the same step. Visitors count toward the main-isle birth cap while they are away, so a return never pushes the main isle over its cap. The departure, arrival, and return write tagged history rows, so a citizen's story shows the trip. Assuming a visitor's life cancels the visit.
+
+**Isle life.** Sky residents keep a phase routine on their own isle. In work hours they walk to a forage spot around their home and add `residents.forageFood` to their tribe's food stock (clamped to `CIV_RULES.stockMax`), lifting mood by `residents.forageMood`. At leisure they visit neighbours and lift nearby sky-dweller mood by `residents.socialMood` within `residents.socialRadius`. At night they rest near home and lift mood by `residents.restMood`. Waits and radii are placeholders in `data/sky.json`. Resident work stays quiet: no chronicle rows. The card status names what a resident or visitor is doing.
+
+Visitor markers (`visitTarget`, `visitIsle`, `visitUntil`, `skyVisitWave`) sit on citizens and on `state.skyVisitWave`. Save version `6` adds `skyVisitWave` and rejects version `5` saves with `unsupported save version 5`. The sky-visit wave is plain state, so visits replay from the seed and resume after a reload.
+
 ## Placeholders in `data/trade.json`
 
 The owner kept these stand-in numbers on 31 Dec 2026 until playtest.
@@ -64,5 +74,27 @@ The owner kept these stand-in numbers on 31 Dec 2026 until playtest.
 | `colony.buildCost` | food 12, wood 8, stone 6, wealth 6 | `[OWNER DECISION]` |
 | `colony.stock` | food 18, wood 10, stone 8, wealth 6 | `[OWNER DECISION]` |
 | `maxVessels` | 8 | `[OWNER DECISION]` |
+
+## Placeholders in `data/sky.json`
+
+| Key | Placeholder | Status |
+| --- | --- | --- |
+| `visits.interval` | 80 s between visit waves | `[OWNER DECISION]` |
+| `visits.stay` | 14 s on the isle | `[OWNER DECISION]` |
+| `visits.maxVisitors` | 1 away or walking at once | `[OWNER DECISION]` |
+| `visits.walkReach` | 4.6 m from the Skyport | `[OWNER DECISION]` |
+| `visits.wanderRadius` | 5 m around the isle home | `[OWNER DECISION]` |
+| `visits.wanderWaitMin` / `wanderWaitMax` | 3–4 s between wanders | `[OWNER DECISION]` |
+| `residents.workRadiusMin` / `workRadiusMax` | 3–9 m forage ring | `[OWNER DECISION]` |
+| `residents.leisureRadius` | 7 m | `[OWNER DECISION]` |
+| `residents.restRadius` | 2.2 m | `[OWNER DECISION]` |
+| `residents.workWaitMin` / `workWaitMax` | 6–10 s | `[OWNER DECISION]` |
+| `residents.leisureWaitMin` / `leisureWaitMax` | 4–7 s | `[OWNER DECISION]` |
+| `residents.sleepWaitMin` / `sleepWaitMax` | 10–14 s | `[OWNER DECISION]` |
+| `residents.forageFood` | 0.5 food per forage | `[OWNER DECISION]` |
+| `residents.forageMood` | +2 mood | `[OWNER DECISION]` |
+| `residents.socialMood` | +3 mood | `[OWNER DECISION]` |
+| `residents.socialRadius` | 3.6 m | `[OWNER DECISION]` |
+| `residents.restMood` | +2 mood | `[OWNER DECISION]` |
 
 Owner-set values, not placeholders: `landScale` 1.5, boat unlock Neolithic, airship unlock Iron, isle unlocks Bronze / Iron / Classical / Medieval. `godFocusClamp` 168 is dropped by the owner answer of 31 Dec 2026 (see `docs/decisions/0009-owner-decisions-31-dec-2026.md`). `data/islands.json` `x` and `z` are `[OWNER DECISION]` placeholders.

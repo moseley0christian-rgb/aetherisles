@@ -22,7 +22,8 @@ import {
 } from './roles.js';
 import { distToRiver } from './river.js';
 import { prefersRoad, roadAim, roadSpeedScale } from './routes.js';
-import { isleIsOpen, poseOn, skyClampToIsland, skySurfaceAt } from './sky.js';
+import { poseOn, skyClampToIsland, skySurfaceAt } from './sky.js';
+import { arriveAtSkyport, clearSkyVisit, countsForMainCap, skyVisitAim, stepSkyResident } from './sky-life.js';
 import { techHousingBonus, techMoodBonus } from './technology.js';
 import { PLAZA, clampToIsland, heightAt } from './terrain.js';
 
@@ -373,42 +374,6 @@ function movementObstacles(state) {
 }
 
 /**
- * Sky residents wander their own isle. They do not use main-isle roads.
- * @param {import('./state.js').SimState} state
- * @param {{ s: number }} rng
- * @param {Record<string, any>} c
- * @param {number} dt
- */
-function updateSkyAI(state, rng, c, dt) {
-  if (!isleIsOpen(state, c.skyIsle)) return;
-  const pose = poseOn(c.skyIsle, state);
-  if (!pose) return;
-  const dist = Math.hypot(c.tx - c.x, c.tz - c.z);
-  if (dist > 0.42) {
-    const step = Math.min(dist, c.speed * dt);
-    const nx = c.x + ((c.tx - c.x) / dist) * step;
-    const nz = c.z + ((c.tz - c.z) / dist) * step;
-    const q = skyClampToIsland(c.skyIsle, nx, nz, 1.8, pose);
-    c.x = q.x;
-    c.z = q.z;
-    c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
-    c.targetHeading = Math.atan2(c.tx - c.x, c.tz - c.z);
-    c.moving = true;
-  } else {
-    c.wait -= dt;
-    if (c.wait <= 0) {
-      const ang = rngNext(rng) * TAU;
-      const rad = 2 + rngNext(rng) * 8;
-      const q = skyClampToIsland(c.skyIsle, c.home.x + Math.cos(ang) * rad, c.home.z + Math.sin(ang) * rad, 2.0, pose);
-      c.tx = q.x;
-      c.tz = q.z;
-      c.wait = 4 + rngNext(rng) * 6;
-    }
-  }
-  c.y = skySurfaceAt(c.skyIsle, c.x, c.z, pose);
-}
-
-/**
  * Pick the next routine target. Work, sleep, and leisure all go through the
  * shared action doorway. The quiet `sleep` and `leisure` actions and the AI
  * `work` pick pass an empty event list: the chronicle line is for the
@@ -455,9 +420,9 @@ function trySocialize(state, rng, c) {
   return true;
 }
 
-function updateAI(state, rng, c, dt, phase) {
+function updateAI(state, rng, c, dt, phase, events) {
   if (c.skyIsle >= 0) {
-    updateSkyAI(state, rng, c, dt);
+    stepSkyResident(state, rng, c, dt);
     stepNeeds(state, c, dt);
     updateMood(c, dt, techMoodBonus(state));
     return;
@@ -468,12 +433,18 @@ function updateAI(state, rng, c, dt, phase) {
   let aimX = c.tx;
   let aimZ = c.tz;
   let bonus = 1;
-  const trip = Math.hypot(c.tx - c.x, c.tz - c.z);
-  if (c.state !== 'player' && state.roads && prefersRoad(infoNow.spot, phase, trip)) {
-    const aim = roadAim(c.x, c.z, c.tx, c.tz, state.roads);
-    aimX = aim.x;
-    aimZ = aim.z;
-    bonus = roadSpeedScale(aim.onRoad);
+  const visitAim = skyVisitAim(state, c);
+  if (visitAim) {
+    aimX = visitAim.x;
+    aimZ = visitAim.z;
+  } else {
+    const trip = Math.hypot(c.tx - c.x, c.tz - c.z);
+    if (c.state !== 'player' && state.roads && prefersRoad(infoNow.spot, phase, trip)) {
+      const aim = roadAim(c.x, c.z, c.tx, c.tz, state.roads);
+      aimX = aim.x;
+      aimZ = aim.z;
+      bonus = roadSpeedScale(aim.onRoad);
+    }
   }
   const dx = aimX - c.x;
   const dz = aimZ - c.z;
@@ -497,6 +468,13 @@ function updateAI(state, rng, c, dt, phase) {
     if (c.wait <= 0) c.wait = waitForPhase(phase, rngNext(rng));
     c.wait -= dt;
     if (c.wait <= 0) chooseRoutine(state, rng, c, phase);
+  }
+  if (visitAim && Math.hypot(visitAim.x - c.x, visitAim.z - c.z) <= visitAim.reach) {
+    if (arriveAtSkyport(state, c, events)) {
+      stepNeeds(state, c, dt);
+      updateMood(c, dt, techMoodBonus(state));
+      return;
+    }
   }
   let diff = c.targetHeading - c.heading;
   while (diff > Math.PI) diff -= TAU;
@@ -533,9 +511,11 @@ export function setPlayer(state, c, on) {
   c.state = on ? 'player' : 'ai';
   if (on) {
     c.skyIsle = -1;
+    clearSkyVisit(c);
     c.y = heightAt(state, c.x, c.z);
   } else {
     if (c.skyIsle >= 0) sendHome(state, c);
+    clearSkyVisit(c);
     c.routine = '';
     c.wait = 0;
     c.tx = c.x;
@@ -701,7 +681,7 @@ export function stepCitizens(state, dt, events) {
   for (const c of state.citizens) {
     // Citizens on a god task are walked by `sim/tasks.js`. Needs and mood
     // still drift, because the life rules apply to every living AI citizen.
-    if (c.state === 'ai' && !c.taskId) updateAI(state, rng, c, dt, phase);
+    if (c.state === 'ai' && !c.taskId) updateAI(state, rng, c, dt, phase, events);
     else if (c.state === 'ai' && c.taskId) {
       stepNeeds(state, c, dt);
       updateMood(c, dt, techMoodBonus(state));
@@ -709,7 +689,7 @@ export function stepCitizens(state, dt, events) {
   }
   state.spawnTimer -= dt;
   const cap = populationCap(state);
-  const mainCount = state.citizens.filter((c) => c.skyIsle < 0).length;
+  const mainCount = state.citizens.filter(countsForMainCap).length;
   const canGrow = state.phase === 'playing' && state.food > 18;
   if (canGrow && mainCount < cap && state.spawnTimer <= 0) {
     const c = makeCitizen(state, rng, {

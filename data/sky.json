@@ -1,0 +1,31 @@
+{
+  "_comment": "Sky visits and isle life. The rules live in sim/sky-life.js. Every number is a temporary placeholder until playtesting.",
+  "visits": {
+    "interval": 80,
+    "stay": 14,
+    "maxVisitors": 1,
+    "walkReach": 4.6,
+    "wanderRadius": 5,
+    "wanderWaitMin": 3,
+    "wanderWaitMax": 4,
+    "_ownerDecision": "[OWNER DECISION] Seconds between sky-visit waves, seconds a main-isle visitor stays on a sky isle, how many visitors may be away at once, how close they must stand to the Skyport to ascend, and how far and how long visitors wander on the isle. Temporary placeholders for playtesting."
+  },
+  "residents": {
+    "workRadiusMin": 3,
+    "workRadiusMax": 9,
+    "leisureRadius": 7,
+    "restRadius": 2.2,
+    "workWaitMin": 6,
+    "workWaitMax": 10,
+    "leisureWaitMin": 4,
+    "leisureWaitMax": 7,
+    "sleepWaitMin": 10,
+    "sleepWaitMax": 14,
+    "forageFood": 0.5,
+    "forageMood": 2,
+    "socialMood": 3,
+    "socialRadius": 3.6,
+    "restMood": 2,
+    "_ownerDecision": "[OWNER DECISION] Sky-resident work, leisure, and sleep waits and radii, food gathered per forage, and mood gains for forage, talk, and rest. Temporary placeholders for playtesting."
+  }
+}

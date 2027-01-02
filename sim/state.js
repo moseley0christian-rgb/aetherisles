@@ -84,6 +84,7 @@ import { createRng } from './rng.js';
  * @property {number} nextVesselId
  * @property {number} tradeRng
  * @property {number} sailTimer
+ * @property {number} skyVisitWave Last sky-visit wave already offered.
  * @property {number} coloniesFounded
  * @property {number} tradeVoyages
  * @property {object[]} tasks God tasks, oldest first. Finished tasks stay until trimmed.
@@ -144,6 +145,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
     pendingMeteors: [],
     history: [],
     nextHistorySeq: 1,
+    skyVisitWave: 0,
     tasks: [],
     nextTaskId: 1,
     canals: [],
