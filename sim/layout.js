@@ -15,6 +15,7 @@ import {
 import { mulberry32 } from './rng.js';
 import { BRIDGE, RIVER_LINE, distToRiver, riverFrame, riverHalfW } from './river.js';
 import { distToCanal } from './canals.js';
+import { paintBlocked } from './nature.js';
 import { PLAZA, TREE_POS, clampToIsland, groundHeight, layoutRadiusAt, radiusAt, slopeAt } from './terrain.js';
 
 const TAU = Math.PI * 2;
@@ -146,6 +147,7 @@ export function buildingSiteOk(x, z, world) {
   for (const canal of world.canals || []) {
     if (distToCanal(x, z, canal) < (canal.halfWidth || 0) + p.riverClearance) return false;
   }
+  if (paintBlocked(world.terrainEdits, x, z)) return false;
   return true;
 }
 

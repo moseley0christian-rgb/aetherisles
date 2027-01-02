@@ -64,10 +64,10 @@ describe('JSON save and load', () => {
     assert.throws(() => loadState('[]'), /no envelope/);
     assert.throws(() => loadState(JSON.stringify({ format: 'other', version: SAVE_VERSION, state })), /format/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /version/);
-    assert.equal(SAVE_VERSION, 6);
+    assert.equal(SAVE_VERSION, 7);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 0, state })), /unsupported save version 0/);
-    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: '6', state })), /unsupported save version 6/);
-    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /unsupported save version 7/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: '7', state })), /unsupported save version 7/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /unsupported save version 8/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION })), /state is invalid/);
 
     const broken = JSON.parse(text);
@@ -132,11 +132,17 @@ describe('JSON save and load', () => {
     assert.notEqual(loadState(text).citizens[0].x, 0);
   });
 
-  it('migrates version 1 to 5 saves to the current shape', () => {
+  it('migrates version 1 to 6 saves to the current shape', () => {
     let state = applyCommand(createInitialState(7), { type: 'begin' }).state;
     state = advance(state, 120);
-    for (let version = 1; version <= 5; version++) {
+    for (let version = 1; version <= 6; version++) {
       const old = JSON.parse(JSON.stringify(state));
+      if (version < 7) {
+        delete old.weather;
+        delete old.wildlife;
+        delete old.nextWildlifeId;
+        delete old.wildlifeRng;
+      }
       if (version < 6) delete old.skyVisitWave;
       if (version < 5) delete old.terrainEdits;
       if (version < 4) for (const key of ['plantedForests', 'clearedLand', 'wells', 'farms', 'docks', 'temples', 'walls']) delete old[key];
@@ -167,6 +173,10 @@ describe('JSON save and load', () => {
       const loaded = loadState(text);
       assert.equal(validateSaveState(loaded), null, 'version ' + version + ' validates');
       assert.equal(loaded.skyVisitWave, 0);
+      assert.deepEqual(loaded.weather, { kind: '', time: 0 });
+      assert.deepEqual(loaded.wildlife, []);
+      assert.equal(loaded.nextWildlifeId, 1);
+      assert.ok(Number.isFinite(loaded.wildlifeRng));
       assert.deepEqual(loaded.terrainEdits, []);
       for (const key of ['tasks', 'canals', 'mines', 'plantedForests', 'clearedLand', 'wells', 'farms', 'docks', 'temples', 'walls']) {
         assert.deepEqual(loaded[key], [], 'version ' + version + ' ' + key);
