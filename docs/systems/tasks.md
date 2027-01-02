@@ -32,12 +32,12 @@ A refused command returns the same state object and a toast. A legal command clo
 `stepTasks(state, dt, events)` runs each playing step before `stepCitizens`. It does two things:
 
 - Each finished channel adds `foodPerSecond` to the global food pool (cap `120`, the prototype global food cap).
-- For each active task, it keeps up to `workers` AI citizens on the main isle. The nearest free citizens are picked deterministically (distance, then id) and marked with `citizen.taskId`. The citizen AI skips them; `sim/tasks.js` walks them to the site with the normal walk speed, grounded and clamped to the isle.
+- For each active task, it keeps up to `workers` AI citizens on the main isle. The nearest free citizens are picked deterministically (distance, then id) and marked with `citizen.taskId`. The citizen AI skips them; `sim/tasks.js` walks them to the site with the normal walk speed, grounded and clamped to the isle. When a house blocks the direct line, the worker tries both sides and takes the reachable point closest to the site, so a far task site is never stranded behind the village.
 
 When at least one worker is within `workerReach` of the site:
 
 - **Gathering.** Each missing material is added to the tribe's real stock at `gatherRate` per worker per second, with a seeded ±`gatherVariance` roll from the citizen generator. Stock is capped at the civilization stock ceiling (`stockMax`). Once the stock covers every missing key, the cost is deducted, `materials` is zeroed, the task becomes `'working'`, and a ready line is logged.
-- **Working.** `progress` advances at `workRate` per worker per second, in work units, until `work`. A `mine_mountain` task instead turns each work unit into `yieldPerWork` real stone in the tribe's stock, up to `quota = work × yieldPerWork`. Stone that cannot fit under the stock ceiling is not counted; the mine waits.
+- **Working.** `progress` advances at `workRate` per worker per second, in work units, until `work`. A `mine_mountain` task instead turns each work unit into `yieldPerWork` real stone in the tribe's stock, up to `quota = work × yieldPerWork`. The quarry meter always finishes: stone that cannot fit under the stock ceiling is not delivered, the mine closes with `remaining: 0`, and the crew is released instead of waiting on a full store.
 
 Finished tasks become `status: 'done'`, release their workers (the workers return to normal AI), keep their `result`, and log a finish line. `state.tasks` keeps at most `maxFinished` finished records, oldest first out. A finished task is a record, not a worker pool.
 
@@ -69,7 +69,7 @@ The seeded river polyline in `sim/river.js` is untouched. Channels are new recor
 
 ## State and save
 
-`state.tasks`, `state.canals`, `state.mines`, `state.plantedForests`, `state.clearedLand`, `state.wells`, `state.farms`, `state.docks`, `state.temples`, `state.walls`, `state.terrainEdits`, and `state.nextTaskId` are part of the JSON state. The strict save shape check requires those arrays and the finite counter. Save version `5` rejects version `4` saves with a clear error. A saved task resumes its progress, workers, and materials; saved terrain edits keep their shape on reload.
+`state.tasks`, `state.canals`, `state.mines`, `state.plantedForests`, `state.clearedLand`, `state.wells`, `state.farms`, `state.docks`, `state.temples`, `state.walls`, `state.terrainEdits`, and `state.nextTaskId` are part of the JSON state. The strict save shape check requires those arrays and the finite counter. Older saves (versions `1` to `5`) are upgraded by `migrateSaveState`, which fills missing task and work arrays with empty lists (ADR 0010). A saved task resumes its progress, workers, and materials; saved terrain edits keep their shape on reload.
 
 ## Page
 

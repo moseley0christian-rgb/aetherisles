@@ -510,6 +510,10 @@ export function setPlayer(state, c, on) {
   if (!c) return;
   c.state = on ? 'player' : 'ai';
   if (on) {
+    // Assuming a life on a sky isle (resident or visitor) brings the citizen
+    // to the main isle. Their x/z would otherwise stay at the far sky isle's
+    // world point while skyIsle is cleared, leaving them off the map.
+    if (c.skyIsle >= 0) sendHome(state, c);
     c.skyIsle = -1;
     clearSkyVisit(c);
     c.y = heightAt(state, c.x, c.z);

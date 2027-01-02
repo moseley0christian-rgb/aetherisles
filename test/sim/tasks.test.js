@@ -313,6 +313,43 @@ describe('god task work', () => {
     assert.ok(state.civs.find((c) => c.id === civId).stock.stone >= 4 + quota - 1e-9);
   });
 
+  it('mine mountain finishes even when the tribe stone stock is full', () => {
+    const base = rich(playing());
+    const spot = findSpot(base, 'mine_mountain');
+    assert.ok(spot);
+    const civ = owner(base, spot);
+    for (const row of base.civs) row.stock.wood = 0;
+    civ.stock.stone = 80;
+    const start = applyCommand(base, { type: 'task', kind: 'mine_mountain', x: spot.x, z: spot.z });
+    assert.equal(start.applied, true);
+    const working = run(start.state, 4000, (state) => state.tasks[0].status === 'done');
+    assert.ok(working.doneAt >= 0, 'the mine stalled on a full stone stock');
+    const task = working.state.tasks[0];
+    assert.equal(task.status, 'done');
+    assert.ok(Math.abs(task.progress - task.work) < 1e-9, 'the quarry meter is complete');
+    assert.equal(task.yielded, 0, 'no stone fit under the stock ceiling');
+    const mine = working.state.mines.find((row) => row.taskId === task.id);
+    assert.ok(mine, 'mine record kept');
+    assert.equal(mine.remaining, 0);
+    assert.equal(owner(working.state, spot).stock.stone, 80);
+    assert.equal(working.state.citizens.some((c) => c.taskId === task.id), false, 'workers released');
+  });
+
+  it('task workers steer around village houses to reach a far site', () => {
+    const base = rich(playing());
+    let spot = null;
+    for (let r = 34; r <= 90 && !spot; r += 2) {
+      if (!taskFailure(base, 'raise_hill', 0, -r)) spot = { x: 0, z: -r };
+    }
+    assert.ok(spot, 'no legal northern site');
+    const start = applyCommand(base, { type: 'task', kind: 'raise_hill', x: spot.x, z: spot.z });
+    assert.equal(start.applied, true);
+    const walked = run(start.state, 5400, (state) => state.tasks[0].status === 'done');
+    assert.ok(walked.doneAt >= 0, 'workers got stuck on the way to the site');
+    assert.equal(walked.state.terrainEdits.length, 1);
+    assert.equal(walked.state.terrainEdits[0].kind, 'raise');
+  });
+
   it('dig river: leaves a real channel, blocks house pads there, and feeds food over time', () => {
     const base = rich(playing());
     const spot = findSpot(base, 'dig_river');
@@ -372,7 +409,8 @@ describe('god task work', () => {
     const withoutTaskId = JSON.parse(JSON.stringify(once));
     delete withoutTaskId.nextTaskId;
     assert.match(validateSaveState(withoutTaskId), /nextTaskId must be a finite number/);
-    assert.throws(() => loadState(JSON.stringify({ format: 'aetherisles-save', version: 3, state: withoutTasks })), /unsupported save version 3/);
+    // A version 3 save must already carry tasks; migration does not invent them.
+    assert.throws(() => loadState(JSON.stringify({ format: 'aetherisles-save', version: 3, state: withoutTasks })), /tasks must be an array/);
   });
 });
 

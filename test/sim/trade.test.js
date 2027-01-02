@@ -133,6 +133,30 @@ describe('sky isles, vessels, and trade', () => {
     assert.equal(from.stock.wealth + to.stock.wealth + vessel.cargo.coin, before.wealth);
   });
 
+  it('keeps a settled cargo from pushing either tribe past the stock ceiling', () => {
+    const from = { stock: { food: 20, wood: 10, stone: 8, wealth: 4 } };
+    const to = { stock: { food: 78, wood: 3, stone: 2, wealth: 12 } };
+    const vessel = { cargo: { food: 5, wood: 2, stone: 1, coin: 0 } };
+    const settled = settleTrade(from, to, vessel);
+    assert.equal(settled.sold.food, 2, 'only two food fit under the ceiling');
+    assert.equal(settled.sold.wood, 2);
+    assert.equal(settled.sold.stone, 1);
+    assert.equal(settled.coin, 5);
+    assert.equal(to.stock.food, 80);
+    assert.equal(from.stock.food, 23, 'unsold food returns to the sender');
+    assert.ok(to.stock.food <= 80 + 1e-9 && from.stock.food <= 80 + 1e-9);
+
+    const full = { stock: { food: 79, wood: 10, stone: 8, wealth: 79 } };
+    const buyer = { stock: { food: 79, wood: 3, stone: 2, wealth: 30 } };
+    const ship = { cargo: { food: 4, wood: 0, stone: 0, coin: 0 } };
+    const second = settleTrade(full, buyer, ship);
+    assert.equal(second.sold.food, 1);
+    for (const key of ['food', 'wood', 'stone', 'wealth']) {
+      assert.ok(full.stock[key] <= 80 + 1e-9, 'sender ' + key + ' over the ceiling');
+      assert.ok(buyer.stock[key] <= 80 + 1e-9, 'buyer ' + key + ' over the ceiling');
+    }
+  });
+
   it('forms reachable routes and keeps a live voyage conserved after launch', () => {
     let state = playing();
     toEra(state, 3);

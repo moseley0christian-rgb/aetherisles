@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { FIXED_DT } from '../../sim/constants.js';
+import { FIXED_DT, POWER_LIST } from '../../sim/constants.js';
 import { loadState, saveState, SAVE_FORMAT, SAVE_VERSION, validateSaveState } from '../../sim/save.js';
 import { applyCommand } from '../../sim/commands.js';
 import { createInitialState } from '../../sim/state.js';
@@ -65,11 +65,9 @@ describe('JSON save and load', () => {
     assert.throws(() => loadState(JSON.stringify({ format: 'other', version: SAVE_VERSION, state })), /format/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /version/);
     assert.equal(SAVE_VERSION, 6);
-    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 1, state })), /unsupported save version 1/);
-    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 2, state })), /unsupported save version 2/);
-    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 3, state })), /unsupported save version 3/);
-    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 4, state })), /unsupported save version 4/);
-    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 5, state })), /unsupported save version 5/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: 0, state })), /unsupported save version 0/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: '6', state })), /unsupported save version 6/);
+    assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION + 1, state })), /unsupported save version 7/);
     assert.throws(() => loadState(JSON.stringify({ format: SAVE_FORMAT, version: SAVE_VERSION })), /state is invalid/);
 
     const broken = JSON.parse(text);
@@ -132,5 +130,70 @@ describe('JSON save and load', () => {
     first.citizens[0].x = 0;
     assert.equal(loadState(text).food, 68);
     assert.notEqual(loadState(text).citizens[0].x, 0);
+  });
+
+  it('migrates version 1 to 5 saves to the current shape', () => {
+    let state = applyCommand(createInitialState(7), { type: 'begin' }).state;
+    state = advance(state, 120);
+    for (let version = 1; version <= 5; version++) {
+      const old = JSON.parse(JSON.stringify(state));
+      if (version < 6) delete old.skyVisitWave;
+      if (version < 5) delete old.terrainEdits;
+      if (version < 4) for (const key of ['plantedForests', 'clearedLand', 'wells', 'farms', 'docks', 'temples', 'walls']) delete old[key];
+      if (version < 3) {
+        delete old.tasks;
+        delete old.nextTaskId;
+        delete old.canals;
+        delete old.mines;
+      }
+      if (version < 2) {
+        delete old.tech;
+        delete old.history;
+        delete old.nextHistorySeq;
+        delete old.institutions;
+        delete old.starveTimer;
+        old.skyShrines = [false, false, false, false];
+        old.skyShrineCount = 0;
+        old.pilgrimDone = false;
+        old.cooldowns = { bless: 0, harvest: 0, meteor: 0, rain: 0 };
+        for (const c of old.citizens) {
+          delete c.traits;
+          delete c.needs;
+          delete c.family;
+          delete c.memory;
+        }
+      }
+      const text = JSON.stringify({ format: SAVE_FORMAT, version, state: old });
+      const loaded = loadState(text);
+      assert.equal(validateSaveState(loaded), null, 'version ' + version + ' validates');
+      assert.equal(loaded.skyVisitWave, 0);
+      assert.deepEqual(loaded.terrainEdits, []);
+      for (const key of ['tasks', 'canals', 'mines', 'plantedForests', 'clearedLand', 'wells', 'farms', 'docks', 'temples', 'walls']) {
+        assert.deepEqual(loaded[key], [], 'version ' + version + ' ' + key);
+      }
+      assert.equal('skyShrines' in loaded, false);
+      assert.equal('skyShrineCount' in loaded, false);
+      assert.equal('pilgrimDone' in loaded, false);
+      assert.equal(loaded.tech.ideas, 0);
+      assert.ok(Array.isArray(loaded.tech.wonders));
+      assert.equal(loaded.nextTaskId, 1);
+      assert.ok(Array.isArray(loaded.history));
+      assert.ok(Array.isArray(loaded.institutions));
+      for (const name of POWER_LIST) assert.equal(loaded.cooldowns[name], 0, 'version ' + version + ' cooldown ' + name);
+      for (const c of loaded.citizens) {
+        assert.ok(Array.isArray(c.traits), 'version ' + version + ' traits');
+        assert.ok(c.needs && Array.isArray(c.family.childIds), 'version ' + version + ' persona');
+      }
+      assert.equal(JSON.parse(saveState(loaded)).version, SAVE_VERSION);
+      const next = stepSim(loaded, [], FIXED_DT).state;
+      assert.equal(next.eraIndex, loaded.eraIndex);
+      assert.ok(Number.isFinite(next.food));
+      assert.equal(loadState(saveState(next)).citizens.length, next.citizens.length);
+    }
+    const broken = JSON.parse(JSON.stringify({ format: SAVE_FORMAT, version: 1, state }));
+    delete broken.state.citizens;
+    assert.throws(() => loadState(JSON.stringify(broken)), /citizens must be an array/);
+    const badState = { format: SAVE_FORMAT, version: 2, state: null };
+    assert.throws(() => loadState(JSON.stringify(badState)), /state is invalid/);
   });
 });

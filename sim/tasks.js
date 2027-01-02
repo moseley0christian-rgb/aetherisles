@@ -448,14 +448,31 @@ function moveWorker(task, def, c, dt, obstacles, edits) {
   const reach = TASK_RULES.workerReach;
   if (dist > reach) {
     const step = Math.min(dist, c.speed * dt);
-    const nx = c.x + (dx / dist) * step;
-    const nz = c.z + (dz / dist) * step;
-    const p = resolveObstacles(nx, nz, 0.42, obstacles);
-    const q = clampToIsland(p.x, p.z, 2.4);
-    c.x = q.x;
-    c.z = q.z;
+    const base = Math.atan2(dz, dx);
+    const side = c.id % 2 === 0 ? 1 : -1;
+    // A head-on obstacle makes the direct step slide nowhere. Try the direct
+    // line plus both sides and take the reachable point closest to the site.
+    const offsets = [0, side * 0.6, -side * 0.6, side * 1.1, -side * 1.1, side * 1.55, -side * 1.55, Math.PI];
+    let bestX = c.x;
+    let bestZ = c.z;
+    let bestDist = Infinity;
+    let bestAim = base;
+    for (const off of offsets) {
+      const ang = base + off;
+      const p = resolveObstacles(c.x + Math.cos(ang) * step, c.z + Math.sin(ang) * step, 0.42, obstacles);
+      const q = clampToIsland(p.x, p.z, 2.4);
+      const d = Math.hypot(task.x - q.x, task.z - q.z);
+      if (d < bestDist - 1e-9) {
+        bestDist = d;
+        bestX = q.x;
+        bestZ = q.z;
+        bestAim = ang;
+      }
+    }
+    c.x = bestX;
+    c.z = bestZ;
     c.y = groundHeight(c.x, c.z, edits);
-    c.targetHeading = Math.atan2(dx, dz);
+    c.targetHeading = bestAim;
     let diff = c.targetHeading - c.heading;
     while (diff > Math.PI) diff -= TAU;
     while (diff < -Math.PI) diff += TAU;
@@ -517,18 +534,25 @@ function gather(state, task, def, civ, onsite, dt, events) {
 function advanceWork(state, task, def, civ, onsite, dt, events) {
   const step = def.workRate * onsite * dt;
   if (task.kind === 'mine_mountain') {
+    // The work meter tracks the quarry, not the stock room. A full stone
+    // store must not deadlock the mine: the crew finishes the quota and the
+    // stone that cannot fit under the stock ceiling is simply lost.
     const cap = CIV_RULES.stockMax;
-    const want = Math.min(step * task.yieldPerWork, task.quota - task.yielded);
+    const left = Math.max(0, task.work - task.progress);
+    const workDone = Math.min(left, step);
+    task.progress += workDone;
+    const want = workDone * task.yieldPerWork;
     const before = Math.max(0, civ.stock.stone || 0);
     const after = Math.min(cap, before + want);
     const actual = after - before;
     civ.stock.stone = after;
     task.yielded += actual;
     const mine = (state.mines || []).find((m) => m.taskId === task.id);
-    if (task.yielded + 1e-9 >= task.quota) {
-      task.yielded = task.quota;
+    if (task.progress + 1e-9 >= task.work) {
+      task.progress = task.work;
+      if (task.quota - task.yielded <= 1e-6) task.yielded = task.quota;
       if (mine) {
-        mine.yielded = task.quota;
+        mine.yielded = task.yielded;
         mine.remaining = 0;
       }
       finishTask(state, task, def, civ, events);
@@ -538,7 +562,6 @@ function advanceWork(state, task, def, civ, onsite, dt, events) {
       mine.yielded = task.yielded;
       mine.remaining = Math.max(0, task.quota - task.yielded);
     }
-    task.progress = task.yieldPerWork > 0 ? task.yielded / task.yieldPerWork : 0;
     return;
   }
   const left = Math.max(0, task.work - task.progress);
