@@ -7,6 +7,7 @@
  * as an `[OWNER DECISION]` placeholder.
  */
 import actionsTable from '../data/actions.json' with { type: 'json' };
+import aiActionsTable from '../data/ai-actions.json' with { type: 'json' };
 import careersTable from '../data/careers.json' with { type: 'json' };
 import relationshipsTable from '../data/relationships.json' with { type: 'json' };
 import { applyCallingYield } from './callings.js';
@@ -28,6 +29,9 @@ export const CAREER_RULES = careersTable;
 /** Bond table from `data/relationships.json`. */
 export const RELATIONSHIP_RULES = relationshipsTable;
 
+/** AI choice table from `data/ai-actions.json`. */
+export const AI_CHOICE_RULES = aiActionsTable;
+
 /** Effect names `performAction` knows how to run. */
 const EFFECTS = new Set(['work', 'talk', 'sleep', 'leisure', 'build', 'trade', 'steal', 'campaign', 'vote', 'vocation', 'befriend', 'theft', 'burglary']);
 
@@ -45,6 +49,38 @@ export function careerOf(id) {
     if (row.id === id) return row;
   }
   return null;
+}
+
+/**
+ * The trade an AI citizen's calling maps to, or null when none maps. The
+ * role lists live on each career row in `data/careers.json`.
+ * @param {unknown} role
+ * @returns {Record<string, any>|null}
+ */
+export function careerForRole(role) {
+  if (typeof role !== 'string' || !role) return null;
+  for (const row of CAREER_RULES.careers) {
+    if (Array.isArray(row.roles) && row.roles.includes(role)) return row;
+  }
+  return null;
+}
+
+/**
+ * Remember which possessed deed last changed a pair's relation so a later
+ * war, peace, or pact in the same pair can be recorded as its consequence.
+ * AI deeds and gods do not set a cause.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} citizen
+ * @param {Record<string, any>|null} rel
+ * @param {string} kind
+ */
+function notePathCause(state, citizen, rel, kind) {
+  if (!rel || !citizen || citizen.state !== 'player') return;
+  rel.deedCitizenId = citizen.id;
+  rel.deedName = citizen.name;
+  rel.deedCivId = typeof citizen.civId === 'string' ? citizen.civId : '';
+  rel.deedKind = kind;
+  rel.deedElapsed = state.elapsed;
 }
 
 /**
@@ -321,7 +357,10 @@ function doTrade(state, citizen, action, rng, events) {
   partner.stock[getGood] -= getAmount;
   civ.stock[getGood] += getAmount;
   const rel = relationBetween(state, civ.id, partner.id);
-  if (rel) rel.score = clamp(rel.score + (Number(action.relationGain) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+  if (rel) {
+    rel.score = clamp(rel.score + (Number(action.relationGain) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+    notePathCause(state, citizen, rel, 'trade');
+  }
   liftMood(citizen, Number(action.mood) || 0);
   const line = citizen.name + ' ' + action.text + ' — ' + giveAmount + ' ' + giveGood + ' for ' + getAmount + ' ' + getGood + ' with ' + partner.name;
   events.push(deed(citizen, line));
@@ -357,7 +396,10 @@ function doSteal(state, citizen, action, rng, events) {
   const tookWealth = moveStock(target, civ, 'wealth', wantWealth);
   if (!(tookFood > 0) && !(tookWealth > 0)) return refuse(action, events, 'nothing-to-steal', 'Nothing nearby is worth stealing');
   const rel = relationBetween(state, civ.id, target.id);
-  if (rel) rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+  if (rel) {
+    rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+    notePathCause(state, citizen, rel, 'steal');
+  }
   liftMood(citizen, Number(action.mood) || 0);
   const bits = [];
   if (tookFood > 0) bits.push(tookFood + ' food');
@@ -522,10 +564,13 @@ function doTheft(state, citizen, action, events) {
   const tookFood = moveStock(target, civ, 'food', Number(action.food) || 0);
   const tookWealth = moveStock(target, civ, 'wealth', Number(action.wealth) || 0);
   if (!(tookFood > 0) && !(tookWealth > 0)) return refuse(action, events, 'nothing-to-steal', 'Nothing nearby is worth stealing');
-  const rel = relationBetween(state, civ.id, target.id);
-  if (rel) rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
   const witnesses = witnessesNear(state, citizen, citizen.x, citizen.z, Number(action.witnessRadius) || 0);
   const seen = witnesses.length > 0;
+  const rel = relationBetween(state, civ.id, target.id);
+  if (rel) {
+    rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+    notePathCause(state, citizen, rel, seen ? 'theft_seen' : 'theft');
+  }
   const bits = [];
   if (tookFood > 0) bits.push(tookFood + ' food');
   if (tookWealth > 0) bits.push(tookWealth + ' coin');
@@ -573,10 +618,13 @@ function doBurglary(state, citizen, action, events) {
   const tookFood = moveStock(target, civ, 'food', Number(action.food) || 0);
   const tookWealth = moveStock(target, civ, 'wealth', Number(action.wealth) || 0);
   if (!(tookFood > 0) && !(tookWealth > 0)) return refuse(action, events, 'nothing-to-steal', 'Nothing in that house is worth taking');
-  const rel = relationBetween(state, civ.id, target.id);
-  if (rel) rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
   const witnesses = witnessesNear(state, citizen, house.x, house.z, Number(action.witnessRadius) || 0);
   const seen = witnesses.length > 0;
+  const rel = relationBetween(state, civ.id, target.id);
+  if (rel) {
+    rel.score = clamp(rel.score - (Number(action.relationHit) || 0), CIV_RULES.scoreMin, CIV_RULES.scoreMax);
+    notePathCause(state, citizen, rel, seen ? 'burglary_seen' : 'burglary');
+  }
   const bits = [];
   if (tookFood > 0) bits.push(tookFood + ' food');
   if (tookWealth > 0) bits.push(tookWealth + ' coin');

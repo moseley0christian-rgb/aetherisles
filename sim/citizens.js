@@ -1,7 +1,7 @@
 // `actions.js` and `technology.js` import `sendToWork`, `talk`, and the
 // population helpers from this module. The cycle is safe: each side calls the
 // other only inside functions, never at load time.
-import { performAction } from './actions.js';
+import { AI_CHOICE_RULES, careerForRole, performAction } from './actions.js';
 import { ERAS } from './constants.js';
 import { createLayout, obstaclesFor, resolveObstacles } from './layout.js';
 import { stepNeeds, updateMood } from './life.js';
@@ -384,7 +384,13 @@ function movementObstacles(state) {
  * @param {string} phase
  */
 function chooseRoutine(state, rng, c, phase) {
-  if (phase === 'work' && trySocialize(state, rng, c)) return;
+  if (phase === 'work') {
+    // A calling can nudge an AI citizen into a trade, and low tribe food can
+    // push a bold or crafty citizen to steal before the work routine runs.
+    tryAiVocation(state, rng, c);
+    tryAiCrime(state, rng, c);
+    if (trySocialize(state, rng, c)) return;
+  }
   const id = phase === 'sleep' || phase === 'leisure' ? phase : 'work';
   const result = performAction(state, c, id, rng, []);
   if (result.applied) return;
@@ -392,21 +398,87 @@ function chooseRoutine(state, rng, c, phase) {
 }
 
 /**
+ * Quiet hash roll for an AI choice. It uses the world seed, the citizen id,
+ * a salt, and the step count, so no RNG stream moves. Chances live in
+ * `data/ai-actions.json`.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} c
+ * @param {number} salt
+ * @param {number} chance 0..1
+ * @returns {boolean}
+ */
+function aiRoll(state, c, salt, chance) {
+  if (!(chance > 0)) return false;
+  const tick = Math.floor(state.elapsed * 60) % 100000;
+  return personaHash(state.seed, c.id, salt + tick) < Math.min(1, chance);
+}
+
+/**
+ * Let an AI citizen whose calling maps to a trade adopt it through the shared
+ * `vocation` action. The pick stays quiet (empty event list). A citizen
+ * already in a trade, the player, and a calling with no mapped trade are
+ * skipped.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {boolean} true when the citizen took up a trade
+ */
+export function tryAiVocation(state, rng, c) {
+  if (!c || c.state === 'player' || c.career) return false;
+  const job = careerForRole(c.role);
+  if (!job) return false;
+  if (!aiRoll(state, c, 2100, Number(AI_CHOICE_RULES.vocationChance) || 0)) return false;
+  const result = performAction(state, c, 'vocation', rng, [], { career: job.id });
+  return result.applied;
+}
+
+/**
+ * Let a hungry AI citizen with a bold or crafty trait try a crime through the
+ * shared `burglary` or `theft` action when their tribe's food is below the
+ * table threshold. The pick stays quiet; the shared action still moves real
+ * stock, hits the pair's relation, and warns nearby witnesses.
+ * @param {import('./state.js').SimState} state
+ * @param {{ s: number }} rng
+ * @param {Record<string, any>} c
+ * @returns {boolean} true when a crime applied
+ */
+export function tryAiCrime(state, rng, c) {
+  if (!c || c.state === 'player' || !c.civId || !Array.isArray(state.civs)) return false;
+  const rules = AI_CHOICE_RULES.crime || {};
+  const civ = state.civs.find((row) => row.id === c.civId);
+  if (!civ || !civ.stock) return false;
+  const foodBelow = Number(rules.foodBelow) || 0;
+  if (!(foodBelow > 0) || !(civ.stock.food < foodBelow)) return false;
+  const traits = Array.isArray(rules.traits) ? rules.traits : [];
+  if (traits.length && !(Array.isArray(c.traits) && c.traits.some((t) => traits.includes(t)))) return false;
+  let id = null;
+  if (aiRoll(state, c, 2500, Number(rules.burglaryChance) || 0)) id = 'burglary';
+  else if (aiRoll(state, c, 2700, Number(rules.theftChance) || 0)) id = 'theft';
+  if (!id) return false;
+  const result = performAction(state, c, id, rng, []);
+  return result.applied;
+}
+
+/**
  * Traits nudge the work routine toward a socialize break. The roll uses the
  * seed-and-id hash with the step count, so no RNG stream moves, and the AI
- * pick stays quiet (empty event list). Succeeds only when someone is in reach
- * to talk with; otherwise the citizen goes to work as usual.
+ * pick stays quiet (empty event list). A successful roll becomes `befriend`
+ * with `befriendChance`, falling back to `socialize`. Succeeds only when
+ * someone is in reach; otherwise the citizen goes to work as usual.
  * @param {import('./state.js').SimState} state
  * @param {{ s: number }} rng
  * @param {Record<string, any>} c
  * @returns {boolean}
  */
-function trySocialize(state, rng, c) {
+export function trySocialize(state, rng, c) {
   const chance = socialChanceFor(c);
   if (chance <= 0) return false;
-  const tick = Math.floor(state.elapsed * 60) % 100000;
-  if (personaHash(state.seed, c.id, 1000 + tick) >= chance) return false;
-  const result = performAction(state, c, 'socialize', rng, []);
+  if (!aiRoll(state, c, 1000, chance)) return false;
+  let result = null;
+  if (aiRoll(state, c, 2300, Number(AI_CHOICE_RULES.befriendChance) || 0)) {
+    result = performAction(state, c, 'befriend', rng, []);
+  }
+  if (!result || !result.applied) result = performAction(state, c, 'socialize', rng, []);
   if (!result.applied) return false;
   c.routine = c.role;
   c.tx = c.x;

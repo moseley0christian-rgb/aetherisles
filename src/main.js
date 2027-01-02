@@ -455,7 +455,7 @@ function renderStory() {
     const li = document.createElement('li');
     const when = document.createElement('span');
     when.className = 'story-when';
-    const label = row.kind === 'birth' ? 'Born' : row.kind === 'era' ? 'New age' : row.kind === 'milestone' ? 'Milestone' : row.personal ? 'Deed' : 'World';
+    const label = row.kind === 'birth' ? 'Born' : row.kind === 'era' ? 'New age' : row.kind === 'milestone' ? 'Milestone' : row.path && !row.personal ? 'Tribe' : row.personal ? 'Deed' : 'World';
     when.textContent = 'Day ' + row.day + ' · ' + label;
     const line = document.createElement('span');
     line.className = 'story-line';

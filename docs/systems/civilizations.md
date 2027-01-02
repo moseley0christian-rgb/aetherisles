@@ -26,7 +26,9 @@ Buildings, fields, and forest spots are copied onto `state.structures` with `int
 
 Relations are one record per pair (`neutral`, `trade`, `allied`, or `war`) plus a score. All ten pairs start `neutral` at 0.
 
-Citizen actions move real stock between tribes on the same land. `trade` swaps goods and coin with another tribe and warms the pair's score by `relationGain`. `steal` moves food and coin into the thief's tribe and lowers the pair's score by `relationHit`. Both numbers are `[OWNER DECISION]` placeholders in `data/actions.json`. Like raids, a lower score can lead to war on a later diplomacy tick. See [Actions](actions.md).
+Citizen actions move real stock between tribes on the same land. `trade` swaps goods and coin with another tribe and warms the pair's score by `relationGain`. `steal`, `theft`, and `burglary` move goods into the actor's tribe and lower the pair's score by their relation hit. All numbers are `[OWNER DECISION]` placeholders in `data/actions.json`. Like raids, a lower score can lead to war on a later diplomacy tick. See [Actions](actions.md).
+
+When a possessed citizen's trade, theft, or burglary changes a pair's score, the relation remembers the actor, deed word, and elapsed time (`deedCitizenId`, `deedName`, `deedCivId`, `deedKind`, `deedElapsed`). A later war declaration, bitter peace, alliance, trade pact, or lapsed pact in that same pair within `causeWindow` seconds (`data/history.json`, a `[OWNER DECISION]` placeholder) adds ` — after <name>’s <trade|theft|burglary>` to its chronicle line, tags the row with the actor's `citizenId` and `civId`, and marks it `path: true`. `pathCauseFor(state, rel)` reads the fresh cause; AI deeds and gods do not set one. Path rows join that tribe's members' citizen stories. See [Simulation](simulation.md).
 
 ## Diplomacy
 
