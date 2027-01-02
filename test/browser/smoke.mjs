@@ -830,11 +830,15 @@ try {
     const kinds = ['wonder', 'castle', 'cathedral', 'observatory', 'stack', 'crystal', 'lamp', 'arcology', 'star'];
     return kinds.map((kind) => {
       const hit = window.AuraSlice.actions.lookLandmark(kind);
-      return hit && hit.key ? hit.key : '';
+      return hit && hit.key ? { kind, key: hit.key, gap: hit.gap, count: hit.count, scale: hit.scale } : { kind, key: '' };
     });
   })()`);
-  if (marks.some((key) => !key)) fail('age landmarks missing — ' + JSON.stringify(marks));
-  else console.log('landmarks', marks.join(', '));
+  if (marks.some((m) => !m.key)) fail('age landmarks missing — ' + JSON.stringify(marks));
+  else {
+    const cramped = marks.filter((m) => (m.kind === 'lamp' ? m.count < 6 || m.scale < 2.4 : m.gap < 8));
+    if (cramped.length) fail('age landmarks lack room from houses — ' + JSON.stringify(cramped));
+    else console.log('landmarks', marks.map((m) => m.key).join(', '));
+  }
   await evaluate(cdp, `window.AuraSlice.actions.centreGod()`);
   await frames(cdp, 3);
   const skyIsle = { x: -220, z: 334, r: 27 };

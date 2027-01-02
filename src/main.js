@@ -1456,7 +1456,17 @@ AS.exposeAction('lookLandmark', (kind) => {
   cam.look.copy(tmpFocus);
   camera.position.copy(cam.pos);
   camera.lookAt(cam.look);
-  return { x: spot.x, z: spot.z, key: spot.key, dist: cam.god.dist, yaw, pitch, gap: bestGap };
+  return {
+    x: spot.x,
+    z: spot.z,
+    key: spot.key,
+    dist: cam.god.dist,
+    yaw,
+    pitch,
+    gap: bestGap,
+    count: spots.length,
+    scale: spot.object ? spot.object.scale.x : 0,
+  };
 });
 
 loadAudioAssets();
