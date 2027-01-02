@@ -609,7 +609,7 @@ try {
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="wrath"]').click()`);
   const wrath = await readPage(cdp);
   const shown = wrath.powers.filter((p) => !p.hidden).map((p) => p.name);
-  if (shown.join(',') !== 'lightning,meteor,quake,blight,wildfire,tempest,swarm,deluge,pestilence,hail,sinkhole,tornado') fail('Wrath tab showed ' + shown.join(','));
+  if (shown.join(',') !== 'lightning,meteor,quake,blight,wildfire,tempest') fail('Wrath tab showed ' + shown.join(','));
   else console.log('tabs', 'Wrath', shown.join(' '));
   await evaluate(cdp, `document.querySelector('.power[data-power="lightning"]').click()`);
   await frames(cdp, 2);
@@ -635,7 +635,7 @@ try {
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   const miracles = await readPage(cdp);
   const miracleNames = miracles.powers.filter((p) => !p.hidden).map((p) => p.name);
-  if (miracleNames.join(',') !== 'bless,inspire,calm,bounty,restore,festival,oracle,feast,accord,benediction') fail('Miracles tab showed ' + miracleNames.join(','));
+  if (miracleNames.join(',') !== 'bless,inspire,calm,bounty,restore') fail('Miracles tab showed ' + miracleNames.join(','));
 
   await evaluate(cdp, `window.AuraSlice.actions.setTod(0.4)`);
   await frames(cdp, 3);
@@ -797,7 +797,6 @@ try {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     return Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
-      el.scrollIntoView({ block: 'nearest' });
       const r = el.getBoundingClientRect();
       return { kind: el.dataset.task, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
     });
@@ -813,9 +812,9 @@ try {
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   await frames(cdp, 2);
   const wantPowers = {
-    miracles: 'bless,inspire,calm,bounty,restore,festival,oracle,feast,accord,benediction',
-    nature: 'harvest,rain,new_life,shift_sky,magnet,bloom,snow,fog,storm,sunbreak,herd,flock',
-    wrath: 'lightning,meteor,quake,blight,wildfire,tempest,swarm,deluge,pestilence,hail,sinkhole,tornado',
+    miracles: 'bless,inspire,calm,bounty,restore',
+    nature: 'harvest,rain,new_life,shift_sky,magnet,bloom',
+    wrath: 'lightning,meteor,quake,blight,wildfire,tempest',
   };
   const phonePowerRows = async () => evaluate(cdp, `(() => {
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -824,7 +823,6 @@ try {
     for (const cat of want) {
       document.querySelector('#power-tabs [data-cat="' + cat + '"]').click();
       out[cat] = Array.from(document.querySelectorAll('#powers .power')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
-        el.scrollIntoView({ block: 'nearest' });
         const r = el.getBoundingClientRect();
         return { name: el.dataset.power, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
       });
@@ -1100,7 +1098,6 @@ try {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     return Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
-      el.scrollIntoView({ block: 'nearest' });
       const r = el.getBoundingClientRect();
       return { kind: el.dataset.task, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
     });

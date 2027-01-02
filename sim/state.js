@@ -98,11 +98,7 @@ import { createRng } from './rng.js';
  * @property {object[]} docks Docks raised by the Build Dock task.
  * @property {object[]} temples Temples raised by the Build Temple task.
  * @property {object[]} walls Walls raised by the Build Wall task.
- * @property {object[]} terrainEdits God-shaped terrain edits applied to terrain height on top of the seed, oldest first. Painted surfaces use `kind: 'paint'`.
- * @property {{ kind: string, time: number }} weather Active weather kind and seconds left.
- * @property {object[]} wildlife Animals and swarms roaming the main isle.
- * @property {number} nextWildlifeId Next id for a wildlife record.
- * @property {number} wildlifeRng Saved wildlife generator integer.
+ * @property {object[]} terrainEdits God-shaped terrain edits applied to terrain height on top of the seed, oldest first.
  */
 
 /**
@@ -162,10 +158,6 @@ export function createInitialState(seed = CITIZEN_SEED) {
     temples: [],
     walls: [],
     terrainEdits: [],
-    weather: { kind: '', time: 0 },
-    wildlife: [],
-    nextWildlifeId: 1,
-    wildlifeRng: (seed + 7919) | 0,
   };
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);

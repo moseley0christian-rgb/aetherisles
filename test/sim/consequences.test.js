@@ -250,7 +250,7 @@ describe('deed consequences: reputation, elections, and laws', () => {
     assert.equal(row.votes, 1);
   });
 
-  it('round-trips reputation and law fields through the current save version', () => {
+  it('round-trips reputation and law fields through save version 6', () => {
     const state = founded(7);
     const c = state.citizens.find((row) => row.id === 1);
     c.reputation = 66;
@@ -259,7 +259,7 @@ describe('deed consequences: reputation, elections, and laws', () => {
     assert.equal(row.law, 'civic_charter');
     const text = saveState(state);
     assert.equal(JSON.parse(text).version, SAVE_VERSION);
-    assert.equal(SAVE_VERSION, 7);
+    assert.equal(SAVE_VERSION, 6);
     const loaded = loadState(text);
     const lc = loaded.citizens.find((item) => item.id === 1);
     assert.equal(reputationOf(lc), 71);

@@ -242,7 +242,7 @@ describe('sky visits and isle life', () => {
     assert.ok(a.skyVisitWave >= 1);
     const text = saveState(a);
     assert.equal(JSON.parse(text).version, SAVE_VERSION);
-    assert.equal(SAVE_VERSION, 7);
+    assert.equal(SAVE_VERSION, 6);
     const loaded = loadState(text);
     assert.equal(loaded.skyVisitWave, a.skyVisitWave);
     const walker = a.citizens.find((c) => c.visitTarget >= 0 || c.visitIsle >= 0);

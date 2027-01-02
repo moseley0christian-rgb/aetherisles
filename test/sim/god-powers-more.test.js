@@ -50,9 +50,9 @@ describe('more god powers table', () => {
       assert.ok(POWERS[name].hint.length > 0, name);
     }
     const cats = Object.fromEntries(POWER_CATEGORIES.map((cat) => [cat.id, cat.powers]));
-    assert.deepEqual(cats.miracles.slice(0, 5), ['bless', 'inspire', 'calm', 'bounty', 'restore']);
-    assert.deepEqual(cats.nature.slice(0, 6), ['harvest', 'rain', 'new_life', 'shift_sky', 'magnet', 'bloom']);
-    assert.deepEqual(cats.wrath.slice(0, 6), ['lightning', 'meteor', 'quake', 'blight', 'wildfire', 'tempest']);
+    assert.deepEqual(cats.miracles, ['bless', 'inspire', 'calm', 'bounty', 'restore']);
+    assert.deepEqual(cats.nature, ['harvest', 'rain', 'new_life', 'shift_sky', 'magnet', 'bloom']);
+    assert.deepEqual(cats.wrath, ['lightning', 'meteor', 'quake', 'blight', 'wildfire', 'tempest']);
     assert.equal(POWERS.bounty.cd, 7.5);
     assert.equal(POWERS.bounty.faithCost, 12);
     assert.equal(POWERS.bounty.radius, 16);

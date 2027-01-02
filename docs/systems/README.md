@@ -12,8 +12,7 @@ The page is still the renderer. It reads this state and draws it. `sim/` does no
 | [World](world.md) | Terrain, river, sites, buildings, sky isles |
 | [Citizens](citizens.md) | Roster, callings, daily walk, possession, birth, death |
 | [Actions](actions.md) | Citizen action catalog, shared action doorway, and the act command |
-| [Powers](powers.md) | Forty-two god powers, brush radius, Faith cost |
-| [Nature](nature.md) | Weather, wildlife, terrain painting, and their data rules |
+| [Powers](powers.md) | Twelve god powers, brush radius, Faith cost |
 | [Resources](resources.md) | Food, faith, mood, ages, spirit blooms |
 | [Civilizations](civilizations.md) | Tribes, diplomacy, wars, raids, disasters, and the health bands |
 | [Buildings](building.md) | Terrain placement, river bridges, roads, five architectural families, organic growth |

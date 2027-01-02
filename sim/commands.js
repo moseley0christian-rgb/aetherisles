@@ -246,14 +246,6 @@ export function applyCommand(state, command, dt = FIXED_DT) {
       events.push({ type: 'toast', text: 'The isle already bears enough disaster' });
       return { ok: true, applied: false, state, events };
     }
-    if (fail === 'edits-full') {
-      events.push({ type: 'toast', text: 'The land holds all the shaping it can' });
-      return { ok: true, applied: false, state, events };
-    }
-    if (fail === 'wildlife-full') {
-      events.push({ type: 'toast', text: 'The wilds already teem with life — wait for it to pass' });
-      return { ok: true, applied: false, state, events };
-    }
     if (fail) return { ok: true, applied: false, state, events };
     const next = cloneState(state);
     applyCast(next, cmd.power, cmd.x, cmd.z, events);

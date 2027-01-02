@@ -16,123 +16,19 @@
     "restore",
     "bloom",
     "wildfire",
-    "tempest",
-    "festival",
-    "oracle",
-    "feast",
-    "accord",
-    "benediction",
-    "snow",
-    "fog",
-    "storm",
-    "sunbreak",
-    "herd",
-    "flock",
-    "swarm",
-    "deluge",
-    "pestilence",
-    "hail",
-    "sinkhole",
-    "tornado",
-    "paint_meadow",
-    "paint_sand",
-    "paint_ice",
-    "paint_forest",
-    "paint_rocks",
-    "paint_water",
-    "paint_lava",
-    "volcano"
+    "tempest"
   ],
-  "baseline": [
-    "bless",
-    "harvest",
-    "meteor",
-    "rain"
-  ],
+  "baseline": ["bless", "harvest", "meteor", "rain"],
   "categories": [
-    {
-      "id": "miracles",
-      "label": "Miracles",
-      "powers": [
-        "bless",
-        "inspire",
-        "calm",
-        "bounty",
-        "restore",
-        "festival",
-        "oracle",
-        "feast",
-        "accord",
-        "benediction"
-      ]
-    },
-    {
-      "id": "nature",
-      "label": "Nature",
-      "powers": [
-        "harvest",
-        "rain",
-        "new_life",
-        "shift_sky",
-        "magnet",
-        "bloom",
-        "snow",
-        "fog",
-        "storm",
-        "sunbreak",
-        "herd",
-        "flock"
-      ]
-    },
-    {
-      "id": "wrath",
-      "label": "Wrath",
-      "powers": [
-        "lightning",
-        "meteor",
-        "quake",
-        "blight",
-        "wildfire",
-        "tempest",
-        "swarm",
-        "deluge",
-        "pestilence",
-        "hail",
-        "sinkhole",
-        "tornado"
-      ]
-    },
-    {
-      "id": "tools",
-      "label": "Tasks",
-      "powers": []
-    },
-    {
-      "id": "land",
-      "label": "Land",
-      "powers": [
-        "paint_meadow",
-        "paint_sand",
-        "paint_ice",
-        "paint_forest",
-        "paint_rocks",
-        "paint_water",
-        "paint_lava",
-        "volcano"
-      ]
-    }
+    { "id": "miracles", "label": "Miracles", "powers": ["bless", "inspire", "calm", "bounty", "restore"] },
+    { "id": "nature", "label": "Nature", "powers": ["harvest", "rain", "new_life", "shift_sky", "magnet", "bloom"] },
+    { "id": "wrath", "label": "Wrath", "powers": ["lightning", "meteor", "quake", "blight", "wildfire", "tempest"] },
+    { "id": "tools", "label": "Tasks", "powers": [] },
+    { "id": "land", "label": "Land", "powers": [] }
   ],
   "brush": {
-    "order": [
-      "S",
-      "M",
-      "L"
-    ],
-    "scale": {
-      "S": 0.62,
-      "M": 1,
-      "L": 1.48
-    },
+    "order": ["S", "M", "L"],
+    "scale": { "S": 0.62, "M": 1, "L": 1.48 },
     "radiusMin": 1.25,
     "radiusMax": 36
   },
@@ -143,7 +39,7 @@
       "faithCost": 0,
       "radius": 14,
       "area": true,
-      "hint": "Blessing armed \u2014 tap or drag to lift spirits, faith and progress"
+      "hint": "Blessing armed — tap or drag to lift spirits, faith and progress"
     },
     "harvest": {
       "label": "Harvest",
@@ -156,7 +52,7 @@
       "faithGain": 2,
       "progress": 0.1,
       "_ownerDecision": "[OWNER DECISION] Harvest field radius (9 at brush M), yield per field, and the field cap are placeholders. Faith gain 2 and progress 0.10 are the prototype harvest numbers.",
-      "hint": "Harvest armed \u2014 tap or drag the fields to fill the granaries"
+      "hint": "Harvest armed — tap or drag the fields to fill the granaries"
     },
     "meteor": {
       "label": "Meteor",
@@ -164,7 +60,7 @@
       "faithCost": 0,
       "radius": 6.5,
       "area": true,
-      "hint": "Meteor armed \u2014 tap or drag to call down a star"
+      "hint": "Meteor armed — tap or drag to call down a star"
     },
     "rain": {
       "label": "Rain",
@@ -172,7 +68,7 @@
       "faithCost": 0,
       "radius": 0,
       "area": false,
-      "hint": "Rain armed \u2014 tap the world to send gentle rain"
+      "hint": "Rain armed — tap the world to send gentle rain"
     },
     "lightning": {
       "label": "Lightning",
@@ -184,7 +80,7 @@
       "faithGain": 5,
       "progress": 0.06,
       "area": true,
-      "hint": "Lightning armed \u2014 tap or drag for a pinpoint strike"
+      "hint": "Lightning armed — tap or drag for a pinpoint strike"
     },
     "inspire": {
       "label": "Inspire",
@@ -194,7 +90,7 @@
       "mood": 28,
       "progress": 0.64,
       "area": true,
-      "hint": "Inspire armed \u2014 tap or drag to surge spirits and the age"
+      "hint": "Inspire armed — tap or drag to surge spirits and the age"
     },
     "new_life": {
       "label": "New Life",
@@ -205,7 +101,7 @@
       "spawnBlooms": 2,
       "bloomCap": 28,
       "area": true,
-      "hint": "New Life armed \u2014 tap or drag to call souls and spirit blooms"
+      "hint": "New Life armed — tap or drag to call souls and spirit blooms"
     },
     "quake": {
       "label": "Quake",
@@ -215,7 +111,7 @@
       "push": 5.2,
       "mood": -14,
       "area": true,
-      "hint": "Quake armed \u2014 tap or drag to throw a shockwave"
+      "hint": "Quake armed — tap or drag to throw a shockwave"
     },
     "shift_sky": {
       "label": "Shift Sky",
@@ -224,7 +120,7 @@
       "radius": 0,
       "phase": 0.5,
       "area": false,
-      "hint": "Shift Sky armed \u2014 tap to jump the heavens half a day"
+      "hint": "Shift Sky armed — tap to jump the heavens half a day"
     },
     "calm": {
       "label": "Calm",
@@ -234,7 +130,7 @@
       "mood": 18,
       "faithGain": 6,
       "area": true,
-      "hint": "Calm armed \u2014 tap or drag a wide soothing wave"
+      "hint": "Calm armed — tap or drag a wide soothing wave"
     },
     "magnet": {
       "label": "Magnet",
@@ -244,7 +140,7 @@
       "pull": 0.62,
       "pullMax": 4.8,
       "area": true,
-      "hint": "Magnet armed \u2014 tap or drag to gather mortals"
+      "hint": "Magnet armed — tap or drag to gather mortals"
     },
     "blight": {
       "label": "Blight",
@@ -254,7 +150,7 @@
       "mood": -20,
       "faithDrain": 8,
       "area": true,
-      "hint": "Blight armed \u2014 tap or drag to drain spirit and faith"
+      "hint": "Blight armed — tap or drag to drain spirit and faith"
     },
     "bounty": {
       "label": "Bounty",
@@ -262,17 +158,12 @@
       "faithCost": 12,
       "radius": 16,
       "area": true,
-      "stock": {
-        "food": 6,
-        "wood": 4,
-        "stone": 3,
-        "wealth": 2
-      },
+      "stock": { "food": 6, "wood": 4, "stone": 3, "wealth": 2 },
       "morale": 6,
       "mood": 10,
       "progress": 0.08,
       "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, stock gift per tribe, morale, mood, and progress are placeholders.",
-      "hint": "Bounty armed \u2014 tap or drag to fill a tribe's stores"
+      "hint": "Bounty armed — tap or drag to fill a tribe's stores"
     },
     "restore": {
       "label": "Restore",
@@ -285,7 +176,7 @@
       "faithGain": 3,
       "progress": 0.06,
       "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, repair amount, mood, Faith gain, and progress are placeholders.",
-      "hint": "Restore armed \u2014 tap or drag to mend homes and douse fire"
+      "hint": "Restore armed — tap or drag to mend homes and douse fire"
     },
     "bloom": {
       "label": "Bloom",
@@ -298,7 +189,7 @@
       "mood": 12,
       "progress": 0.06,
       "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, bloom count, bloom cap, mood, and progress are placeholders.",
-      "hint": "Bloom armed \u2014 tap or drag to scatter spirit blooms"
+      "hint": "Bloom armed — tap or drag to scatter spirit blooms"
     },
     "wildfire": {
       "label": "Wildfire",
@@ -307,7 +198,7 @@
       "radius": 9,
       "area": true,
       "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, and radius are placeholders. Duration, spread, damage, and quench values come from data/disasters.json wildfire.",
-      "hint": "Wildfire armed \u2014 tap or drag to set the land alight"
+      "hint": "Wildfire armed — tap or drag to set the land alight"
     },
     "tempest": {
       "label": "Tempest",
@@ -321,363 +212,7 @@
       "faithGain": 3,
       "progress": 0.08,
       "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, smite radius, bolt count, witness mood, Faith gain, and progress are placeholders.",
-      "hint": "Tempest armed \u2014 tap or drag to call down a storm"
-    },
-    "festival": {
-      "label": "Festival",
-      "effect": "festival",
-      "cd": 6,
-      "faithCost": 10,
-      "radius": 18,
-      "area": true,
-      "mood": 16,
-      "faithGain": 3,
-      "progress": 0.08,
-      "fx": "calm",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, and effect amounts are placeholders.",
-      "hint": "Festival armed \u2014 tap or drag to lift spirits and the age"
-    },
-    "oracle": {
-      "label": "Oracle",
-      "effect": "oracle",
-      "cd": 9,
-      "faithCost": 14,
-      "radius": 12,
-      "area": true,
-      "mood": 8,
-      "faithGain": 4,
-      "ideas": 1,
-      "progress": 0.1,
-      "fx": "inspire",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, and effect amounts are placeholders.",
-      "hint": "Oracle armed \u2014 tap or drag to grant ideas and clarity"
-    },
-    "feast": {
-      "label": "Feast",
-      "effect": "feast",
-      "cd": 8,
-      "faithCost": 10,
-      "radius": 14,
-      "area": true,
-      "food": 18,
-      "mood": 12,
-      "progress": 0.06,
-      "fx": "harvest",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, and effect amounts are placeholders.",
-      "hint": "Feast armed \u2014 tap or drag to fill the common granary"
-    },
-    "accord": {
-      "label": "Accord",
-      "effect": "accord",
-      "cd": 7,
-      "faithCost": 10,
-      "radius": 16,
-      "area": true,
-      "morale": 5,
-      "mood": 10,
-      "faithGain": 2,
-      "fx": "bless",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, and effect amounts are placeholders.",
-      "hint": "Accord armed \u2014 tap a settlement to raise its morale"
-    },
-    "benediction": {
-      "label": "Benediction",
-      "effect": "benediction",
-      "cd": 12,
-      "faithCost": 20,
-      "radius": 0,
-      "area": false,
-      "mood": 12,
-      "faithGain": 8,
-      "progress": 0.14,
-      "fx": "bless",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, and effect amounts are placeholders.",
-      "hint": "Benediction armed \u2014 tap to ease the whole isle"
-    },
-    "snow": {
-      "label": "Snow",
-      "effect": "weather",
-      "cd": 10,
-      "faithCost": 10,
-      "radius": 0,
-      "area": false,
-      "weather": "snow",
-      "fx": "rain",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, and weather rates (data/nature.json) are placeholders.",
-      "hint": "Snow armed \u2014 tap to let the snow fall"
-    },
-    "fog": {
-      "label": "Mist",
-      "effect": "weather",
-      "cd": 9,
-      "faithCost": 8,
-      "radius": 0,
-      "area": false,
-      "weather": "fog",
-      "fx": "calm",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, and weather rates (data/nature.json) are placeholders.",
-      "hint": "Mist armed \u2014 tap to wrap the isle in fog"
-    },
-    "storm": {
-      "label": "Storm",
-      "effect": "weather",
-      "cd": 11,
-      "faithCost": 14,
-      "radius": 0,
-      "area": false,
-      "weather": "storm",
-      "fx": "rain",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, and weather rates (data/nature.json) are placeholders.",
-      "hint": "Storm armed \u2014 tap to call a brooding storm"
-    },
-    "sunbreak": {
-      "label": "Sunbreak",
-      "effect": "sunbreak",
-      "cd": 6,
-      "faithCost": 6,
-      "radius": 16,
-      "area": true,
-      "mood": 18,
-      "progress": 0.08,
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, mood, and progress are placeholders.",
-      "hint": "Sunbreak armed \u2014 tap or drag to clear the sky"
-    },
-    "herd": {
-      "label": "Herd",
-      "effect": "wildlife",
-      "cd": 9,
-      "faithCost": 10,
-      "radius": 14,
-      "area": true,
-      "wildlife": "deer",
-      "count": 4,
-      "spread": 6,
-      "lifetime": 90,
-      "mood": 8,
-      "fx": "new_life",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, count, spread, lifetime, mood, and progress are placeholders.",
-      "hint": "Herd armed \u2014 tap or drag to call grazing deer"
-    },
-    "flock": {
-      "label": "Flock",
-      "effect": "wildlife",
-      "cd": 6,
-      "faithCost": 6,
-      "radius": 14,
-      "area": true,
-      "wildlife": "birds",
-      "count": 6,
-      "spread": 8,
-      "lifetime": 60,
-      "mood": 6,
-      "progress": 0.05,
-      "fx": "new_life",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, count, spread, lifetime, mood, and progress are placeholders.",
-      "hint": "Flock armed \u2014 tap or drag to release birds"
-    },
-    "swarm": {
-      "label": "Swarm",
-      "effect": "wildlife",
-      "cd": 9,
-      "faithCost": 14,
-      "radius": 12,
-      "area": true,
-      "wildlife": "locusts",
-      "count": 5,
-      "spread": 6,
-      "lifetime": 25,
-      "foodPerSecond": 0.9,
-      "mood": -10,
-      "fx": "blight",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, count, spread, lifetime, food drain, and mood are placeholders.",
-      "hint": "Swarm armed \u2014 tap or drag to loose locusts on the fields"
-    },
-    "deluge": {
-      "label": "Deluge",
-      "effect": "flood",
-      "cd": 10,
-      "faithCost": 16,
-      "radius": 14,
-      "area": true,
-      "depth": 0.8,
-      "push": 4,
-      "mood": -8,
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, depth, push, and mood are placeholders.",
-      "hint": "Deluge armed \u2014 tap or drag to flood and scatter"
-    },
-    "pestilence": {
-      "label": "Pestilence",
-      "effect": "plague",
-      "cd": 12,
-      "faithCost": 18,
-      "radius": 12,
-      "area": true,
-      "duration": 24,
-      "intensity": 1,
-      "mood": -6,
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, duration, intensity, and mood are placeholders.",
-      "hint": "Pestilence armed \u2014 tap or drag to seed a blight"
-    },
-    "hail": {
-      "label": "Hail",
-      "effect": "crop",
-      "cd": 8,
-      "faithCost": 12,
-      "radius": 16,
-      "area": true,
-      "food": 5,
-      "mood": -10,
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, food loss, and mood are placeholders.",
-      "hint": "Hail armed \u2014 tap or drag to batter the fields"
-    },
-    "sinkhole": {
-      "label": "Sinkhole",
-      "effect": "sinkhole",
-      "cd": 9,
-      "faithCost": 14,
-      "radius": 10,
-      "area": true,
-      "depth": 3,
-      "push": 2.5,
-      "mood": -12,
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, depth, push, and mood are placeholders.",
-      "hint": "Sinkhole armed \u2014 tap or drag to drop the ground"
-    },
-    "tornado": {
-      "label": "Tornado",
-      "effect": "tornado",
-      "cd": 8,
-      "faithCost": 14,
-      "radius": 12,
-      "area": true,
-      "pull": 0.5,
-      "pullMax": 5,
-      "push": 3,
-      "mood": -10,
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, pull, pull max, push, and mood are placeholders.",
-      "hint": "Tornado armed \u2014 tap or drag to whirl mortals"
-    },
-    "paint_meadow": {
-      "label": "Meadow",
-      "effect": "paint",
-      "cd": 5,
-      "faithCost": 6,
-      "radius": 14,
-      "area": true,
-      "surface": "meadow",
-      "biome": true,
-      "mood": 10,
-      "progress": 0.04,
-      "fx": "calm",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, mood, progress, and paint limit are placeholders. Limit lives in data/nature.json.",
-      "hint": "Meadow armed \u2014 paint soft grassland"
-    },
-    "paint_sand": {
-      "label": "Sands",
-      "effect": "paint",
-      "cd": 5,
-      "faithCost": 6,
-      "radius": 12,
-      "area": true,
-      "surface": "sand",
-      "biome": true,
-      "mood": 6,
-      "progress": 0.04,
-      "fx": "calm",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, mood, progress, and paint limit are placeholders. Limit lives in data/nature.json.",
-      "hint": "Sands armed \u2014 paint warm sand"
-    },
-    "paint_ice": {
-      "label": "Frost",
-      "effect": "paint",
-      "cd": 5,
-      "faithCost": 6,
-      "radius": 12,
-      "area": true,
-      "surface": "ice",
-      "biome": true,
-      "mood": 5,
-      "progress": 0.04,
-      "fx": "rain",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, mood, progress, and paint limit are placeholders. Limit lives in data/nature.json.",
-      "hint": "Frost armed \u2014 paint glittering ice"
-    },
-    "paint_forest": {
-      "label": "Forest",
-      "effect": "paint",
-      "cd": 5.5,
-      "faithCost": 8,
-      "radius": 10,
-      "area": true,
-      "surface": "forest",
-      "biome": true,
-      "trees": 4,
-      "treeSpread": 3,
-      "mood": 8,
-      "fx": "harvest",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, tree count, spread, mood, and paint limit are placeholders. Limit lives in data/nature.json.",
-      "hint": "Forest armed \u2014 paint woodland and plant trees"
-    },
-    "paint_rocks": {
-      "label": "Rocks",
-      "effect": "paint",
-      "cd": 6,
-      "faithCost": 8,
-      "radius": 9,
-      "area": true,
-      "surface": "rocks",
-      "biome": false,
-      "blocking": true,
-      "progress": 0.03,
-      "fx": "quake",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, progress, and paint limit are placeholders. Limit lives in data/nature.json.",
-      "hint": "Rocks armed \u2014 paint stony ground that homes avoid"
-    },
-    "paint_water": {
-      "label": "Water",
-      "effect": "paint",
-      "cd": 5,
-      "faithCost": 6,
-      "radius": 12,
-      "area": true,
-      "surface": "water",
-      "biome": false,
-      "blocking": true,
-      "depth": 0.8,
-      "mood": 4,
-      "progress": 0.04,
-      "fx": "rain",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, depth, mood, progress, and paint limit are placeholders. Limit lives in data/nature.json.",
-      "hint": "Water armed \u2014 paint a pool that homes avoid"
-    },
-    "paint_lava": {
-      "label": "Lava",
-      "effect": "paint",
-      "cd": 8,
-      "faithCost": 14,
-      "radius": 8,
-      "area": true,
-      "surface": "lava",
-      "biome": false,
-      "blocking": true,
-      "mood": -6,
-      "fx": "blight",
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, mood, and paint limit are placeholders. Limit and hazard rate live in data/nature.json.",
-      "hint": "Lava armed \u2014 paint burning ground that homes avoid"
-    },
-    "volcano": {
-      "label": "Volcano",
-      "effect": "volcano",
-      "cd": 14,
-      "faithCost": 24,
-      "radius": 12,
-      "area": true,
-      "surface": "lava",
-      "raiseBy": 5,
-      "lavaScale": 0.35,
-      "mood": -8,
-      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, raise, lava scale, and mood are placeholders.",
-      "hint": "Volcano armed \u2014 raise a cone and spill lava"
+      "hint": "Tempest armed — tap or drag to call down a storm"
     }
   }
 }
