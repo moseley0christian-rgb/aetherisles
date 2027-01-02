@@ -581,7 +581,7 @@ try {
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="wrath"]').click()`);
   const wrath = await readPage(cdp);
   const shown = wrath.powers.filter((p) => !p.hidden).map((p) => p.name);
-  if (shown.join(',') !== 'lightning,meteor,quake,blight') fail('Wrath tab showed ' + shown.join(','));
+  if (shown.join(',') !== 'lightning,meteor,quake,blight,wildfire,tempest') fail('Wrath tab showed ' + shown.join(','));
   else console.log('tabs', 'Wrath', shown.join(' '));
   await evaluate(cdp, `document.querySelector('.power[data-power="lightning"]').click()`);
   await frames(cdp, 2);
@@ -607,7 +607,7 @@ try {
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   const miracles = await readPage(cdp);
   const miracleNames = miracles.powers.filter((p) => !p.hidden).map((p) => p.name);
-  if (miracleNames.join(',') !== 'bless,inspire,calm') fail('Miracles tab showed ' + miracleNames.join(','));
+  if (miracleNames.join(',') !== 'bless,inspire,calm,bounty,restore') fail('Miracles tab showed ' + miracleNames.join(','));
 
   await evaluate(cdp, `window.AuraSlice.actions.setTod(0.4)`);
   await frames(cdp, 3);
@@ -637,6 +637,20 @@ try {
   await frames(cdp, 3);
   const backSky = await evaluate(cdp, `({ tod: window.AuraSlice.values.tod(), clock: window.AuraSlice.values.clock(), night: window.AuraSlice.values.night() })`);
   if (backSky.clock !== 'Morning' || !(backSky.night < 0.2)) fail('day did not return when tod did — ' + JSON.stringify(backSky));
+  await evaluate(cdp, `document.querySelector('.power[data-power="bloom"]').click()`);
+  await frames(cdp, 2);
+  await evaluate(cdp, `(() => {
+    const canvas = document.querySelector('#app canvas');
+    const r = canvas.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    canvas.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1 }));
+    canvas.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0 }));
+  })()`);
+  await frames(cdp, 3);
+  const bloomCast = await readPage(cdp);
+  if (!bloomCast.powers.find((p) => p.name === 'bloom' && p.cooling)) fail('bloom cast did not start its cooldown — ' + JSON.stringify(bloomCast.powers));
+  else console.log('cast', 'bloom', (bloomCast.chronLines || []).find((line) => /Spirit blooms open/.test(line)) || '');
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
 
   const advanced = await evaluate(cdp, `(() => {
@@ -769,6 +783,42 @@ try {
   await frames(cdp, 2);
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   await frames(cdp, 2);
+  const wantPowers = {
+    miracles: 'bless,inspire,calm,bounty,restore',
+    nature: 'harvest,rain,new_life,shift_sky,magnet,bloom',
+    wrath: 'lightning,meteor,quake,blight,wildfire,tempest',
+  };
+  const phonePowerRows = async () => evaluate(cdp, `(() => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const want = ${JSON.stringify(Object.keys(wantPowers))};
+    const out = {};
+    for (const cat of want) {
+      document.querySelector('#power-tabs [data-cat="' + cat + '"]').click();
+      out[cat] = Array.from(document.querySelectorAll('#powers .power')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { name: el.dataset.power, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
+      });
+    }
+    document.querySelector('#power-tabs [data-cat="miracles"]').click();
+    return out;
+  })()`);
+  const checkPowers = (rowsByCat, label) => {
+    const bad = [];
+    for (const [cat, names] of Object.entries(wantPowers)) {
+      const rows = rowsByCat[cat] || [];
+      if (rows.map((row) => row.name).join(',') !== names) bad.push(cat + ' showed ' + rows.map((row) => row.name).join(','));
+      else if (rows.some((row) => !row.onScreen)) bad.push(cat + ' cut off ' + rows.filter((row) => !row.onScreen).map((row) => row.name).join(','));
+    }
+    if (bad.length) fail(label + ' power buttons — ' + bad.join(' | '));
+    else console.log(label, 'powers', 'miracles nature wrath on screen');
+  };
+  checkPowers(await phonePowerRows(), 'phone');
+  await evaluate(cdp, `document.querySelector('.power[data-power="bounty"]').click()`);
+  await frames(cdp, 2);
+  const bountyArmed = await evaluate(cdp, `document.getElementById('armed-text') ? document.getElementById('armed-text').textContent : ''`);
+  if (!/Bounty armed/.test(bountyArmed || '')) fail('phone touch did not arm Bounty — ' + bountyArmed);
+  await evaluate(cdp, `document.getElementById('hand-btn').click()`);
+  await frames(cdp, 3);
   await saveShot(cdp, 'phone-portrait-390x844.png');
   console.log('phone', '390×844', 'god', Math.round(portrait.powerH.width) + '×' + Math.round(portrait.powerH.height));
   const focusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
@@ -999,6 +1049,7 @@ try {
   else console.log('landscape land', landLand.map((row) => row.kind).join(' '));
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   await frames(cdp, 2);
+  checkPowers(await phonePowerRows(), 'landscape');
   const landFocusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);
   await evaluate(cdp, `(() => {
     const stick = document.querySelector('.ak-stick');

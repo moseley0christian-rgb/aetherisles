@@ -11,13 +11,18 @@
     "shift_sky",
     "calm",
     "magnet",
-    "blight"
+    "blight",
+    "bounty",
+    "restore",
+    "bloom",
+    "wildfire",
+    "tempest"
   ],
   "baseline": ["bless", "harvest", "meteor", "rain"],
   "categories": [
-    { "id": "miracles", "label": "Miracles", "powers": ["bless", "inspire", "calm"] },
-    { "id": "nature", "label": "Nature", "powers": ["harvest", "rain", "new_life", "shift_sky", "magnet"] },
-    { "id": "wrath", "label": "Wrath", "powers": ["lightning", "meteor", "quake", "blight"] },
+    { "id": "miracles", "label": "Miracles", "powers": ["bless", "inspire", "calm", "bounty", "restore"] },
+    { "id": "nature", "label": "Nature", "powers": ["harvest", "rain", "new_life", "shift_sky", "magnet", "bloom"] },
+    { "id": "wrath", "label": "Wrath", "powers": ["lightning", "meteor", "quake", "blight", "wildfire", "tempest"] },
     { "id": "tools", "label": "Tasks", "powers": [] },
     { "id": "land", "label": "Land", "powers": [] }
   ],
@@ -146,6 +151,68 @@
       "faithDrain": 8,
       "area": true,
       "hint": "Blight armed — tap or drag to drain spirit and faith"
+    },
+    "bounty": {
+      "label": "Bounty",
+      "cd": 7.5,
+      "faithCost": 12,
+      "radius": 16,
+      "area": true,
+      "stock": { "food": 6, "wood": 4, "stone": 3, "wealth": 2 },
+      "morale": 6,
+      "mood": 10,
+      "progress": 0.08,
+      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, stock gift per tribe, morale, mood, and progress are placeholders.",
+      "hint": "Bounty armed — tap or drag to fill a tribe's stores"
+    },
+    "restore": {
+      "label": "Restore",
+      "cd": 8,
+      "faithCost": 14,
+      "radius": 18,
+      "area": true,
+      "repair": 0.65,
+      "mood": 10,
+      "faithGain": 3,
+      "progress": 0.06,
+      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, repair amount, mood, Faith gain, and progress are placeholders.",
+      "hint": "Restore armed — tap or drag to mend homes and douse fire"
+    },
+    "bloom": {
+      "label": "Bloom",
+      "cd": 5.5,
+      "faithCost": 8,
+      "radius": 14,
+      "area": true,
+      "spawnBlooms": 5,
+      "bloomCap": 28,
+      "mood": 12,
+      "progress": 0.06,
+      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, bloom count, bloom cap, mood, and progress are placeholders.",
+      "hint": "Bloom armed — tap or drag to scatter spirit blooms"
+    },
+    "wildfire": {
+      "label": "Wildfire",
+      "cd": 9,
+      "faithCost": 18,
+      "radius": 9,
+      "area": true,
+      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, and radius are placeholders. Duration, spread, damage, and quench values come from data/disasters.json wildfire.",
+      "hint": "Wildfire armed — tap or drag to set the land alight"
+    },
+    "tempest": {
+      "label": "Tempest",
+      "cd": 10,
+      "faithCost": 26,
+      "radius": 16,
+      "area": true,
+      "smiteRadius": 1.7,
+      "bolts": 3,
+      "mood": 10,
+      "faithGain": 3,
+      "progress": 0.08,
+      "_ownerDecision": "[OWNER DECISION] Cooldown, Faith cost, radius, smite radius, bolt count, witness mood, Faith gain, and progress are placeholders.",
+      "hint": "Tempest armed — tap or drag to call down a storm"
     }
   }
 }

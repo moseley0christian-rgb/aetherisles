@@ -117,7 +117,11 @@ export const BRUSH_LIST = powers.brush.order;
  *   phase?: number,
  *   spawnCitizens?: number,
  *   spawnBlooms?: number,
- *   bloomCap?: number
+ *   bloomCap?: number,
+ *   bolts?: number,
+ *   stock?: Record<string, number>,
+ *   morale?: number,
+ *   repair?: number
  * }>>}
  */
 export const POWERS = powers.powers;

@@ -43,6 +43,7 @@ describe('god power table', () => {
     assert.deepEqual(POWER_LIST, [
       'bless', 'harvest', 'meteor', 'rain',
       'lightning', 'inspire', 'new_life', 'quake', 'shift_sky', 'calm', 'magnet', 'blight',
+      'bounty', 'restore', 'bloom', 'wildfire', 'tempest',
     ]);
     assert.equal(POWERS.bless.cd, 4.2);
     assert.equal(POWERS.harvest.cd, 5.5);

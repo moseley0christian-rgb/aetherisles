@@ -1,7 +1,7 @@
 import { CIV_RULES, calmArea, disruptSquads, repairArea } from './civs.js';
 import { BRUSH, ERAS, POWERS } from './constants.js';
 import { applyProgress } from './clock.js';
-import { cureBlight } from './disasters.js';
+import { DISASTER_RULES, cureBlight } from './disasters.js';
 import { CITIZEN_CAP, applyArea, makeCitizen, onEra, pickRole, populationCap, strikeAt } from './citizens.js';
 import { clamp } from './math.js';
 import { rngNext } from './rng.js';
@@ -115,21 +115,81 @@ export function harvestFields(state, x, z, radius) {
 }
 
 /**
+ * Main-island tribes whose home or people lie inside the brush.
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ * @returns {Record<string, any>[]}
+ */
+export function bountyCivs(state, x, z, radius) {
+  const out = [];
+  for (const civ of state.civs || []) {
+    if (civ.location !== 'main-island' || !civ.home) continue;
+    if (Math.hypot(civ.home.x - x, civ.home.z - z) <= radius) {
+      out.push(civ);
+      continue;
+    }
+    const near = (state.citizens || []).some((c) => c.skyIsle < 0 && c.civId === civ.id && Math.hypot(c.x - x, c.z - z) <= radius);
+    if (near) out.push(civ);
+  }
+  return out;
+}
+
+/**
+ * What a Restore cast can mend in reach: damaged works, blights or wildfires
+ * that touch the brush, and main-isle citizens who feel the light.
+ * @param {import('./state.js').SimState} state
+ * @param {number} x
+ * @param {number} z
+ * @param {number} radius
+ */
+export function restoreTargets(state, x, z, radius) {
+  /** @type {Record<string, any>[]} */
+  const structures = [];
+  for (const s of state.structures || []) {
+    if (Math.hypot(s.x - x, s.z - z) > radius) continue;
+    if (s.collapsed || (Number.isFinite(s.integrity) && s.integrity < 1)) structures.push(s);
+  }
+  /** @type {Record<string, any>[]} */
+  const disasters = [];
+  for (const d of state.disasters || []) {
+    if (d.kind !== 'blight' && d.kind !== 'wildfire') continue;
+    if (Math.hypot(d.x - x, d.z - z) <= radius + (d.radius || 0)) disasters.push(d);
+  }
+  /** @type {Record<string, any>[]} */
+  const citizens = [];
+  for (const c of state.citizens || []) {
+    if (c.skyIsle >= 0) continue;
+    if (Math.hypot(c.x - x, c.z - z) <= radius) citizens.push(c);
+  }
+  return { structures, disasters, citizens };
+}
+
+/**
  * @param {import('./state.js').SimState} state
  * @param {string} power
  * @param {number} x
  * @param {number} z
- * @returns {'inactive'|'edge'|'cooldown'|'faith'|'full'|'no-fields'|null}
+ * @returns {'inactive'|'edge'|'cooldown'|'faith'|'full'|'blooms-full'|'no-fields'|'no-tribe'|'nothing'|'disaster-full'|null}
  */
 export function castFailure(state, power, x, z) {
   if (state.phase !== 'playing' || !POWERS[power]) return 'inactive';
+  const def = POWERS[power];
   const lim = radiusAt(Math.atan2(z, x)) - 1.2;
   if (Math.hypot(x, z) > lim) return 'edge';
   if ((state.cooldowns[power] || 0) > 0.02) return 'cooldown';
-  const cost = POWERS[power].faithCost || 0;
+  const cost = def.faithCost || 0;
   if (cost > 0 && state.faith + 1e-6 < cost) return 'faith';
   if (power === 'harvest' && harvestFields(state, x, z, powerRadius('harvest', state.brush)).length === 0) return 'no-fields';
   if (power === 'new_life' && !lifeRoom(state)) return 'full';
+  if (power === 'bloom' && state.blooms.length >= (def.bloomCap || 0)) return 'blooms-full';
+  if (power === 'bounty' && bountyCivs(state, x, z, powerRadius(power, state.brush)).length === 0) return 'no-tribe';
+  if (power === 'restore') {
+    const found = restoreTargets(state, x, z, powerRadius(power, state.brush));
+    if (!found.structures.length && !found.disasters.length && !found.citizens.length) return 'nothing';
+  }
+  if (power === 'wildfire' && (state.disasters || []).length >= DISASTER_RULES.maxActive) return 'disaster-full';
   return null;
 }
 
@@ -409,6 +469,111 @@ export function applyCast(state, power, x, z, events) {
     events.push({ type: 'flash', kind: 'blight' });
     events.push({ type: 'chronicle', text: 'Blight creeps through the brush — ' + n + ' spirits dim' });
     events.push({ type: 'toast', text: 'Blight — spirit and faith drain', tone: 'fire' });
+  } else if (power === 'bounty') {
+    const targets = bountyCivs(state, x, z, radius);
+    const gains = def.stock || {};
+    for (const civ of targets) {
+      for (const key of ['food', 'wood', 'stone', 'wealth']) {
+        const add = Number(gains[key]);
+        if (!Number.isFinite(add) || !add) continue;
+        civ.stock[key] = clamp((civ.stock[key] || 0) + add, 0, CIV_RULES.stockMax);
+      }
+      civ.morale = clamp((civ.morale || 0) + (Number(def.morale) || 0), CIV_RULES.morale.min, CIV_RULES.morale.max);
+    }
+    const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
+    gainProgress(state, def.progress || 0, events);
+    events.push({ type: 'fx', kind: 'bless', x, z, radius });
+    events.push({ type: 'flash', kind: 'bless' });
+    events.push({ type: 'sound', name: 'bless' });
+    events.push({ type: 'chronicle', text: 'Bounty falls on ' + targets.map((civ) => civ.name).join(', ') + ' — ' + n + ' souls and their stores rise' });
+    events.push({ type: 'toast', text: 'Bounty — ' + targets.length + (targets.length === 1 ? ' tribe' : ' tribes') + ' blessed' });
+  } else if (power === 'restore') {
+    const repaired = repairArea(state, x, z, radius, Number(def.repair) || 0);
+    const cured = cureBlight(state, x, z, radius, events);
+    let doused = 0;
+    state.disasters = (state.disasters || []).filter((d) => {
+      if (d.kind !== 'wildfire') return true;
+      if (Math.hypot(d.x - x, d.z - z) > radius + (d.radius || 0)) return true;
+      doused++;
+      events.push({ type: 'fx', kind: 'wildfire-out', x: d.x, z: d.z, radius: d.radius });
+      return false;
+    });
+    const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
+    state.faith = clamp(state.faith + (Number(def.faithGain) || 0), 0, 100);
+    gainProgress(state, def.progress || 0, events);
+    events.push({ type: 'fx', kind: 'bless', x, z, radius });
+    events.push({ type: 'flash', kind: 'bless' });
+    events.push({ type: 'sound', name: 'bless' });
+    const parts = [];
+    if (repaired) parts.push(repaired + ' works mended');
+    if (cured) parts.push('the blight lifted');
+    if (doused) parts.push(doused + ' wildfire' + (doused === 1 ? '' : 's') + ' doused');
+    events.push({ type: 'chronicle', text: 'A restoring light sweeps the land' + (parts.length ? ' — ' + parts.join(', ') : '') + ' — ' + n + ' souls ease' });
+    events.push({ type: 'toast', text: 'Restore — ' + (parts.length ? parts.join(', ') : n + ' souls ease') });
+  } else if (power === 'bloom') {
+    const rng = { s: state.citizenRng | 0 };
+    const made = spawnBlooms(state, rng, x, z, def.spawnBlooms || 0, def.bloomCap || 0, radius);
+    state.citizenRng = rng.s;
+    const n = applyArea(state, x, z, radius, { mood: def.mood || 0 });
+    gainProgress(state, def.progress || 0, events);
+    events.push({ type: 'fx', kind: 'new_life', x, z, radius });
+    events.push({ type: 'flash', kind: 'new_life' });
+    events.push({ type: 'sound', name: 'gather' });
+    events.push({ type: 'chronicle', text: 'Spirit blooms open across the brush — ' + made + ' new blooms, ' + n + ' souls brighten' });
+    events.push({ type: 'toast', text: 'Bloom — ' + made + ' new spirit blooms' });
+  } else if (power === 'wildfire') {
+    const spec = DISASTER_RULES.wildfire;
+    if (!Array.isArray(state.disasters)) state.disasters = [];
+    state.disasters.push({
+      id: state.nextDisasterId++,
+      kind: 'wildfire',
+      x,
+      z,
+      radius,
+      remaining: spec.duration,
+      intensity: spec.intensity,
+      pulse: spec.pulseEvery,
+      kills: 0,
+    });
+    events.push({ type: 'fx', kind: 'wildfire', x, z, radius });
+    events.push({ type: 'flash', kind: 'blight' });
+    events.push({ type: 'sound', name: 'meteor' });
+    events.push({ type: 'chronicle', text: 'The sky darkens — a wildfire takes hold at the brush' });
+    events.push({ type: 'toast', text: 'Wildfire — the land is set alight', tone: 'fire' });
+  } else if (power === 'tempest') {
+    const smiteR = powerSmiteRadius(power, state.brush);
+    const count = Math.max(1, def.bolts || 1);
+    const bolts = [];
+    for (let i = 0; i < count; i++) {
+      const ring = i === 0 ? 0 : radius * 0.58;
+      const angle = i * 2.399963229728653 + 0.7;
+      const q = clampToIsland(x + Math.cos(angle) * ring, z + Math.sin(angle) * ring, 2.5);
+      bolts.push(q);
+    }
+    /** @type {Record<string, any>[]} */
+    const killed = [];
+    for (let i = state.citizens.length - 1; i >= 0; i--) {
+      const c = state.citizens[i];
+      if (c.skyIsle >= 0) continue;
+      if (!bolts.some((b) => Math.hypot(c.x - b.x, c.z - b.z) <= smiteR)) continue;
+      killed.push(c);
+      state.citizens.splice(i, 1);
+    }
+    noteCasualties(state, killed);
+    const witnesses = applyArea(state, x, z, radius, { mood: def.mood || 0 });
+    state.faith = clamp(state.faith + (Number(def.faithGain) || 0), 0, 100);
+    gainProgress(state, def.progress || 0, events);
+    for (const b of bolts) events.push({ type: 'fx', kind: 'lightning', x: b.x, z: b.z, radius });
+    events.push({ type: 'flash', kind: 'lightning' });
+    events.push({ type: 'sound', name: 'meteor' });
+    if (killed.length) {
+      events.push({ type: 'chronicle', text: 'A tempest breaks — ' + bolts.length + ' bolts fall, ' + killed.length + ' lost, among them ' + killed[0].name + '. ' + witnesses + ' witnesses stand in awe.' });
+      events.push({ type: 'toast', text: 'Tempest — ' + killed.length + ' lost to the storm', tone: 'fire' });
+    } else {
+      events.push({ type: 'chronicle', text: 'A tempest breaks — ' + bolts.length + ' bolts strike the open ground' });
+      events.push({ type: 'toast', text: 'Tempest — ' + bolts.length + ' bolts fall', tone: 'fire' });
+    }
+    disruptSquads(state, x, z, radius, 'damage', events);
   }
 }
 

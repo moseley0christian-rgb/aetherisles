@@ -230,6 +230,22 @@ export function applyCommand(state, command, dt = FIXED_DT) {
       events.push({ type: 'toast', text: 'No fields are in reach — tap a field to call a Harvest' });
       return { ok: true, applied: false, state, events };
     }
+    if (fail === 'blooms-full') {
+      events.push({ type: 'toast', text: 'The isle is thick with spirit blooms already' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'no-tribe') {
+      events.push({ type: 'toast', text: 'No tribe is in reach — tap near a settlement' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'nothing') {
+      events.push({ type: 'toast', text: 'Nothing in reach needs restoring' });
+      return { ok: true, applied: false, state, events };
+    }
+    if (fail === 'disaster-full') {
+      events.push({ type: 'toast', text: 'The isle already bears enough disaster' });
+      return { ok: true, applied: false, state, events };
+    }
     if (fail) return { ok: true, applied: false, state, events };
     const next = cloneState(state);
     applyCast(next, cmd.power, cmd.x, cmd.z, events);
