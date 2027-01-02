@@ -205,3 +205,16 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 
 - Live iPhone portrait after PR #51 showed Dig River and Build House, and cut Mine Mountain off a sideways-scrolling Tools row that also held Magnet. The tab is now Tasks, Magnet sits on Nature, and the task buttons wrap so they stay on screen.
 - Added Plant Forest, Clear Land, Dig Well, Build Farm, Build Dock, Build Road, Build Bridge, Build Temple, and Build Wall. Each uses the same point, gather, progress, and world-change loop. Farm opens at Neolithic, dock at Neolithic, road and bridge at Iron, temple at Classical, wall at Medieval. Raise Hill and Flatten wait: terrain height is still the seed function. Every new number is a `[OWNER DECISION]` placeholder in `data/tasks.json`. Save version is `4`.
+
+## 2027-01-02 — PR [#55](https://github.com/moseley0christian-rgb/aetherisles/pull/55) — Terraforming: editable terrain height and Raise Hill, Lower, and Flatten
+
+- `sim/terrain.js`: `groundHeight(x, z, edits)` layers saved `state.terrainEdits` on top of the seed height (flat top inside `inner`, smooth falloff to `radius`); `raise` adds, `lower` cuts down to `floor`, `flatten` lerps toward `height`. New `heightAt` and `slopeAtState` helpers. `sim/citizens.js`, `powers.js`, `interact.js`, `trade.js`, `growth.js`, `layout.js`, `place.js`, and `tasks.js` read the edited height.
+- `data/tasks.json`, `sim/tasks.js`: `raise_hill`, `lower_land`, and `flatten_land` tasks with `[OWNER DECISION]` placeholders. A finished task appends a real terrain edit, resamples citizens inside it, and blocks later sites that overlap. `maxTerrainEdits` caps the list with a `full` refusal.
+- `data/powers.json`, `src/main.js`, `index.html`: a new Land tab holds the three terrain god tools and uses the existing arm, tap, and drag path on desktop and touch.
+- `src/world.js`: the terrain mesh vertices and normals rebuild when `state.terrainEdits` changes; `world.groundHeight` includes the edits, so works, effects, and the aim ring sit on the new ground.
+- `sim/state.js`, `sim/save.js`: `state.terrainEdits` joins the state and the strict save checks; save version `5` rejects version `4` saves.
+- `test/sim/terrain-edit.test.js`: 5 tests for the height function, site gating, each task's real edit, save round trip, and house-pad slope. `tasks.test.js` and `save.test.js` follow the new kind list and save version.
+- `test/browser/smoke.mjs`: expects the Land tab and checks its three buttons on desktop, portrait phone, and landscape phone, plus arming Raise Hill on touch.
+- Docs: `docs/systems/tasks.md`, `world.md`, `simulation.md`, `HANDOFF.md`, `ROADMAP.md`.
+- Tests: full suite `node --test test/sim/*.test.js` on this branch: 190 pass, 0 fail. Browser smoke was not run locally (no Chrome in the sandbox); the page was not viewed.
+- Stacked on PR #53 (`cursor/god-tasks-more-d5d5`), which is stacked on PR #52. Never merge either base branch by itself. Next: art polish on the age landmarks, then more data-driven god powers.
