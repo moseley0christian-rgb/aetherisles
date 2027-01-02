@@ -238,3 +238,20 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `docs/systems/powers.md`: new rows, failure rules, and the section for the five powers.
 - Tests: focused sim run (38 pass, 0 fail) for the power, constants, content, save, and stage2 files. Full `npm test` was started in the background. No Chrome in the sandbox, so `npm run test:browser` and the page view were not run locally; CI runs the browser smoke check.
 - Stacked on PR #56 (`freebuff/landmark-polish`). Next: citizen story view over `state.history`.
+
+## 2027-01-02 — PR [#58](https://github.com/moseley0christian-rgb/aetherisles/pull/58) — Citizen story view over the history ledger
+
+- `sim/history.js`: `formatHistoryEvent` and `recordHistory` keep optional `citizenId` and `civId` tags on chronicle and birth rows; version 5 saves still load because the fields are optional. New `citizenStory(state, citizenId, limit = 30)` returns one citizen's tagged rows from their birth row onward plus the era and milestone rows in their lifetime, oldest first.
+- Tagged sources: births (`sim/citizens.js`, New Life in `sim/powers.js`), possessed deeds (`sim/actions.js`: work, socialize, build, trade, steal, campaign, vote), skyway steps, bloom gathering, altar offerings and sky talk (`sim/interact.js`), old-age and starvation deaths (`sim/life.js`), disaster deaths (`sim/disasters.js`), war clash deaths (`sim/civs.js`), and the lightning, tempest, and meteor lines that name a victim (`sim/powers.js`).
+- Page (`index.html`, `src/style.css`, `src/main.js`): Story button in the citizen card opens a view-only panel listing the newest entry first (`Born`, `Deed`, `New age`, `Milestone`, `World`); opening or closing queues no command. Phone layout included.
+- `test/sim/citizen-story.test.js`: 5 tests. `test/browser/smoke.mjs`: desktop story open/close with work deed check and unchanged sim, plus portrait phone Story button/panel check.
+- Docs: `docs/systems/simulation.md` and `docs/systems/citizens.md`.
+- Tests: 30 pass focused (story, history, actions, save); full `npm test` passed; CI sim passed, browser runs on the PR. No Chrome in the sandbox, so the page was not viewed locally.
+
+## 2027-01-02 — PR [#59](https://github.com/moseley0christian-rgb/aetherisles/pull/59) — Sky visits and active sky-isle life
+
+- New `data/sky.json` and `sim/sky-life.js`: after Iron, one wave per `visits.interval` sends one seeded main-isle AI citizen to walk to the Skyport, stay on an open sky isle for `visits.stay`, wander near its home glade, and return. At most `visits.maxVisitors` away at once; visitors count toward the main-isle birth cap; assuming a visitor cancels the trip; departure, arrival, and return write tagged history rows.
+- Sky residents follow work, leisure, and sleep routines on their own isle: forage adds `residents.forageFood` to their tribe's food stock (clamped to `stockMax`), leisure lifts nearby mood, sleep rests near home. Waits, radii, and mood gains are placeholders in `data/sky.json`.
+- `sim/citizens.js`, `sim/step.js`, `sim/state.js`, `sim/save.js`: main AI steers to the Skyport during visits, sky AI delegates to `stepSkyResident`, `stepSkyVisits` runs before `stepCitizens`; save version `6` adds required `skyVisitWave` and rejects version `5`; `test/sim/save.test.js` updated.
+- `test/sim/sky-life.test.js`: 6 tests. Docs: `docs/systems/trade.md` new section and placeholder table; `docs/systems/citizens.md`; `docs/systems/simulation.md`.
+- Tests: focused 18 pass (sky-life, save, trade); full `npm test` passed (EXIT 0, 0 fail). No Chrome in the sandbox; CI runs the browser smoke check.
