@@ -1,5 +1,6 @@
 import { CARRY_MAX } from './constants.js';
 import { findCitizen, nearestBloom, talk } from './citizens.js';
+import { applyDeed } from './consequences.js';
 import { ALTAR, createLayout, obstaclesFor, resolveObstacles } from './layout.js';
 import { clamp } from './math.js';
 import { gainProgress } from './powers.js';
@@ -148,6 +149,7 @@ export function interact(state, events) {
       events.push({ type: 'flash', kind: 'offer' });
       events.push({ type: 'chronicle', text: c.name + ' offers a spirit bloom at the World Tree — knowledge and faith swell', citizenId: c.id, civId: c.civId });
       events.push({ type: 'toast', text: 'Offering accepted — the age advances' });
+      applyDeed(state, c, 'offering', events);
     } else {
       events.push({ type: 'fx', kind: 'altar-wait', x: ALTAR.x, y: ay, z: ALTAR.z });
       events.push({ type: 'chronicle', text: 'The altar hums softly, waiting for a spirit bloom' });

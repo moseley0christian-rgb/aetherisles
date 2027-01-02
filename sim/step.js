@@ -7,6 +7,7 @@ import { stepCivs } from './civs.js';
 import { stepDisasters } from './disasters.js';
 import { stepSettlement } from './growth.js';
 import { stepInstitutions } from './institutions.js';
+import { stepConsequences } from './consequences.js';
 import { stepLife } from './life.js';
 import { followSkyResidents, stepSkyBlends, stepTrade, syncSkyUnlocks } from './trade.js';
 import { stepTechnology } from './technology.js';
@@ -73,6 +74,7 @@ export function stepSim(state, commands = [], dt = FIXED_DT) {
   stepMeteors(next, dt, events);
   stepCivs(next, dt, events);
   stepInstitutions(next, events, dt);
+  stepConsequences(next, dt);
   stepDisasters(next, dt, events);
   stepSettlement(next, dt, events);
   stepTrade(next, dt, events);

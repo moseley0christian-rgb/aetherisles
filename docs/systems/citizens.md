@@ -121,7 +121,7 @@ AI steps toward `tx, tz` at `speed` (or `0.8 · speed` while sleeping). A trip l
 
 ## Citizen story
 
-While watching or possessing a citizen, the **Story** button on their card opens a view-only panel built by `citizenStory` in `sim/history.js` from `state.history`. The panel lists the newest entries first with the day and a plain label (`Born`, `Deed`, `New age`, `Milestone`, or `World`). The story is read from the ledger only: it adds no commands, no save fields, and no rules. Opening or closing the panel leaves the sim unchanged. See [Simulation](simulation.md).
+While watching or possessing a citizen, the **Story** button on their card opens a view-only panel built by `citizenStory` in `sim/history.js` from `state.history`. The panel lists the newest entries first with the day and a plain label (`Born`, `Deed`, `New age`, `Milestone`, or `World`). Its header also shows the citizen's current standing (`reputationOf` in `sim/consequences.js`). The story itself is read from the ledger only: it adds no commands, no save fields, and no rules. Opening or closing the panel leaves the sim unchanged. See [Simulation](simulation.md) and [Consequences](consequences.md).
 
 ## Later
 

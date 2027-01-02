@@ -1,0 +1,43 @@
+{
+  "_comment": "Reputation, laws, and election reactions to possessed-citizen deeds. The rules live in sim/consequences.js. Every number is a temporary placeholder until playtesting.",
+  "reputation": {
+    "start": 50,
+    "min": 0,
+    "max": 100,
+    "deeds": {
+      "work": 0,
+      "socialize": 1,
+      "build": 5,
+      "trade": 3,
+      "steal": -8,
+      "campaign": 2,
+      "vote": 2,
+      "offering": 4
+    },
+    "campaignPerRep": 20,
+    "campaignBonusMin": -2,
+    "campaignBonusMax": 2,
+    "votePerRep": 25,
+    "voteWeightMin": 1,
+    "_ownerDecision": "[OWNER DECISION] Starting reputation, reputation bounds, reputation gained or lost per possessed deed, campaign support bonus per reputation step, and vote weight per reputation step. Temporary placeholders for playtesting."
+  },
+  "laws": {
+    "respectedAt": 70,
+    "disgracedAt": 30,
+    "rows": [
+      {
+        "id": "civic_charter",
+        "label": "Civic Charter",
+        "trigger": "respected",
+        "bonus": { "channel": "mood", "amount": 0.01 }
+      },
+      {
+        "id": "harsh_codes",
+        "label": "Harsh Codes",
+        "trigger": "disgraced",
+        "bonus": { "channel": "mood", "amount": -0.02 }
+      }
+    ],
+    "_ownerDecision": "[OWNER DECISION] Reputation lines that make a tribe's civic body pass a law, and each law's per-second mood bonus or penalty. Temporary placeholders for playtesting."
+  }
+}

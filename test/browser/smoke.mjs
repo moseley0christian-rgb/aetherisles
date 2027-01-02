@@ -459,6 +459,7 @@ try {
   })()`);
   if (story.hidden || !story.inside || story.expanded !== 'true') fail('desktop citizen story did not open — ' + JSON.stringify(story));
   if (story.title !== worked.card) fail('story title was ' + story.title + ', wanted ' + worked.card);
+  if (!/Standing \d+/.test(story.sub)) fail('story header did not show standing — ' + story.sub);
   if (!story.lines.some((line) => /takes up today's calling/.test(line))) fail('story did not list the work deed — ' + JSON.stringify(story.lines));
   await evaluate(cdp, `document.getElementById('story-close').click()`);
   await frames(cdp, 3);
