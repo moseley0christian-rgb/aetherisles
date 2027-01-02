@@ -12,7 +12,7 @@ import {
   skyPadWorld,
   skySurfaceAt,
 } from './sky.js';
-import { clampToIsland, groundHeight } from './terrain.js';
+import { clampToIsland, heightAt } from './terrain.js';
 import { airshipsUnlocked, canTravelToIsle } from './trade.js';
 import { isleIsOpen } from './sky.js';
 
@@ -47,7 +47,7 @@ export function travelTo(state, toIsle, events, opts = {}) {
     const r = resolveObstacles(q.x, q.z, 0.55, obstaclesFor(state.eraIndex));
     c.x = r.x;
     c.z = r.z;
-    c.y = groundHeight(c.x, c.z);
+    c.y = heightAt(state, c.x, c.z);
     c.lastX = c.x;
     c.lastZ = c.z;
     c.tx = c.x;
@@ -137,7 +137,7 @@ export function interact(state, events) {
     return true;
   }
   if (Math.hypot(c.x - ALTAR.x, c.z - ALTAR.z) <= 3.8) {
-    const ay = groundHeight(ALTAR.x, ALTAR.z);
+    const ay = heightAt(state, ALTAR.x, ALTAR.z);
     if (state.carried > 0) {
       state.carried--;
       state.faith = clamp(state.faith + 8, 0, 100);

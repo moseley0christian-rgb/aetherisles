@@ -24,7 +24,7 @@ import { distToRiver } from './river.js';
 import { prefersRoad, roadAim, roadSpeedScale } from './routes.js';
 import { isleIsOpen, poseOn, skyClampToIsland, skySurfaceAt } from './sky.js';
 import { techHousingBonus, techMoodBonus } from './technology.js';
-import { PLAZA, clampToIsland, groundHeight } from './terrain.js';
+import { PLAZA, clampToIsland, heightAt } from './terrain.js';
 
 const TAU = Math.PI * 2;
 
@@ -124,7 +124,7 @@ export function makeCitizen(state, rng, opts = {}) {
     skyIsle: -1,
     x: pos.x,
     z: pos.z,
-    y: groundHeight(pos.x, pos.z),
+    y: heightAt(state, pos.x, pos.z),
     heading: rngNext(rng) * TAU,
     targetHeading: 0,
     phase: rngNext(rng) * 10,
@@ -171,7 +171,7 @@ export function spawnPopulation(state, rng, count = 18) {
       const p = resolveObstacles(c.x, c.z, 0.55, obstaclesFor(0));
       c.x = p.x;
       c.z = p.z;
-      c.y = groundHeight(c.x, c.z);
+      c.y = heightAt(state, c.x, c.z);
       c.lastX = c.x;
       c.lastZ = c.z;
     }
@@ -488,7 +488,7 @@ function updateAI(state, rng, c, dt, phase) {
     const q = clampToIsland(p.x, p.z, 2.4);
     c.x = q.x;
     c.z = q.z;
-    c.y = groundHeight(c.x, c.z);
+    c.y = heightAt(state, c.x, c.z);
     c.targetHeading = Math.atan2(dx, dz);
     c.status = c.going;
     c.wait = 0;
@@ -515,7 +515,7 @@ function sendHome(state, c) {
   c.skyIsle = -1;
   c.x = q.x;
   c.z = q.z;
-  c.y = groundHeight(c.x, c.z);
+  c.y = heightAt(state, c.x, c.z);
   c.lastX = c.x;
   c.lastZ = c.z;
   c.tx = c.x;
@@ -533,7 +533,7 @@ export function setPlayer(state, c, on) {
   c.state = on ? 'player' : 'ai';
   if (on) {
     c.skyIsle = -1;
-    c.y = groundHeight(c.x, c.z);
+    c.y = heightAt(state, c.x, c.z);
   } else {
     if (c.skyIsle >= 0) sendHome(state, c);
     c.routine = '';
@@ -570,7 +570,7 @@ export function movePlayer(state, c, dirX, dirZ, dt, speed = MOVE_SPEED) {
     const q = clampToIsland(p.x, p.z, 2.2);
     c.x = q.x;
     c.z = q.z;
-    c.y = groundHeight(c.x, c.z);
+    c.y = heightAt(state, c.x, c.z);
   }
   c.lastX = c.x;
   c.lastZ = c.z;

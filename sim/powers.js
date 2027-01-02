@@ -5,7 +5,7 @@ import { cureBlight } from './disasters.js';
 import { CITIZEN_CAP, applyArea, makeCitizen, onEra, pickRole, populationCap, strikeAt } from './citizens.js';
 import { clamp } from './math.js';
 import { rngNext } from './rng.js';
-import { clampToIsland, groundHeight, radiusAt } from './terrain.js';
+import { clampToIsland, heightAt, radiusAt } from './terrain.js';
 import { syncSkyUnlocks } from './trade.js';
 
 /** Flight time copied from the effect rock (`dur: 0.58`). */
@@ -175,7 +175,7 @@ function scatterCitizens(state, x, z, radius, push, mood) {
     const q = clampToIsland(c.x + (dx / dist) * strength, c.z + (dz / dist) * strength, 2.5);
     c.x = q.x;
     c.z = q.z;
-    c.y = groundHeight(q.x, q.z);
+    c.y = heightAt(state, q.x, q.z);
     c.tx = q.x;
     c.tz = q.z;
     c.mood = clamp(c.mood + mood, 5, 100);
@@ -205,7 +205,7 @@ function pullCitizens(state, x, z, radius, pull, pullMax) {
     const q = clampToIsland(c.x + (dx / dist) * step, c.z + (dz / dist) * step, 2.5);
     c.x = q.x;
     c.z = q.z;
-    c.y = groundHeight(q.x, q.z);
+    c.y = heightAt(state, q.x, q.z);
     c.tx = q.x;
     c.tz = q.z;
     count++;
@@ -235,7 +235,7 @@ function spawnBlooms(state, rng, x, z, count, cap, radius) {
       id: nextId++,
       x: q.x,
       z: q.z,
-      y: groundHeight(q.x, q.z),
+      y: heightAt(state, q.x, q.z),
       active: true,
       timer: 0,
     });

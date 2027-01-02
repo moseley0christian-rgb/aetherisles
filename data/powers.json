@@ -18,7 +18,8 @@
     { "id": "miracles", "label": "Miracles", "powers": ["bless", "inspire", "calm"] },
     { "id": "nature", "label": "Nature", "powers": ["harvest", "rain", "new_life", "shift_sky", "magnet"] },
     { "id": "wrath", "label": "Wrath", "powers": ["lightning", "meteor", "quake", "blight"] },
-    { "id": "tools", "label": "Tasks", "powers": [] }
+    { "id": "tools", "label": "Tasks", "powers": [] },
+    { "id": "land", "label": "Land", "powers": [] }
   ],
   "brush": {
     "order": ["S", "M", "L"],

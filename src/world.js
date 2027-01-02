@@ -255,15 +255,34 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   moon.renderOrder = -9; moon.frustumCulled = false;
   scene.add(moon);
   const TERRAIN_SEG = 128, TERRAIN_RINGS = 32;
+  // Saved god-shaped terrain edits from sim state. The terrain mesh, picking,
+  // and every view placement read heightHere so raised hills and hollows match.
+  let terrainEdits = [];
+  let terrainKey = '';
+  let terrainMesh = null;
+  const terrainVerts = [];
+  const heightHere = (x, z) => groundHeight(x, z, terrainEdits);
   function terrainVertexY(i, s) {
     const t = i / TERRAIN_RINGS;
     const th = (s / TERRAIN_SEG) * TAU;
     const r = radiusAt(th) * t;
     const x = Math.cos(th) * r, z = Math.sin(th) * r;
-    let y = groundHeight(x, z) - (i === TERRAIN_RINGS ? 0.22 : 0);
+    let y = heightHere(x, z) - (i === TERRAIN_RINGS ? 0.22 : 0);
     const river = nearestVisualRiver(x, z);
     y -= riverCut(river.dist, river.halfW);
     return { x, y, z };
+  }
+  function refreshTerrainMesh() {
+    if (!terrainMesh) return;
+    const attr = terrainMesh.geometry.getAttribute('position');
+    const arr = attr.array;
+    for (let i = 0; i < terrainVerts.length; i++) {
+      const v = terrainVerts[i];
+      const river = nearestVisualRiver(v.x, v.z);
+      arr[i * 3 + 1] = heightHere(v.x, v.z) - v.rim - riverCut(river.dist, river.halfW);
+    }
+    attr.needsUpdate = true;
+    terrainMesh.geometry.computeVertexNormals();
   }
   function terrainMeshY(x, z) {
     const r = Math.hypot(x, z);
@@ -290,7 +309,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       return u * p.y + v * q.y + w * s.y;
     };
     const y = hit(a, b, c);
-    return y == null ? (hit(b, d, c) ?? groundHeight(x, z)) : y;
+    return y == null ? (hit(b, d, c) ?? heightHere(x, z)) : y;
   }
   // ---------------------------------------------------------------- terrain
   {
@@ -303,16 +322,17 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
         const R = radiusAt(th);
         const r = R * t;
         const x = Math.cos(th) * r, z = Math.sin(th) * r;
-        let y = groundHeight(x, z) - (i === RINGS ? 0.22 : 0);
+        let y = heightHere(x, z) - (i === RINGS ? 0.22 : 0);
         const river = nearestVisualRiver(x, z);
         y -= riverCut(river.dist, river.halfW);
         pos.push(x, y, z);
+        terrainVerts.push({ x, z, rim: i === RINGS ? 0.22 : 0 });
         uv.push(x / 7.2, z / 7.2);
         const v = 0.96 + 0.10 * Math.sin(x * 0.31 + z * 0.17) + 0.07 * Math.cos(z * 0.4 - x * 0.13) + 0.05 * Math.sin(x * 0.09 - z * 0.11);
         const rimMix = sstep(0.82, 1.0, t);
         const bank = 1 - sstep(3.2, 18, distToRiver(x, z));
-        const hx = groundHeight(x + 1.1, z) - groundHeight(x - 1.1, z);
-        const hz = groundHeight(x, z + 1.1) - groundHeight(x, z - 1.1);
+        const hx = heightHere(x + 1.1, z) - heightHere(x - 1.1, z);
+        const hz = heightHere(x, z + 1.1) - heightHere(x, z - 1.1);
         const slope = Math.min(1, Math.hypot(hx, hz) * 0.55);
         const moss = 0.12 * Math.sin(x * 0.17 + z * 0.13);
         const dirt = 0.5 + 0.5 * Math.sin(x * 0.07 + z * 0.05);
@@ -336,6 +356,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     const terrain = new THREE.Mesh(g, groundMat);
     terrain.receiveShadow = true;
     scene.add(terrain);
+    terrainMesh = terrain;
   }
   // Underside floating rock mass
   {
@@ -1591,6 +1612,14 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   const env = { night: 0, golden: 0, elev: 1, sunDir: new THREE.Vector3(0, 1, 0), skyBlend: 0 };
   let skyOpen = false, skyBlend = 0;
   function update(dt, elapsed, st) {
+    const edits = st.terrainEdits || [];
+    let editKey = String(edits.length);
+    for (let i = 0; i < edits.length; i++) editKey += '|' + edits[i].id + ':' + edits[i].kind;
+    if (editKey !== terrainKey) {
+      terrainKey = editKey;
+      terrainEdits = edits;
+      refreshTerrainMesh();
+    }
     const tod = ((st.tod % 1) + 1) % 1;
     const a = (tod - 0.25) * TAU;
     const elev = Math.sin(a);
@@ -1657,7 +1686,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
     cloudMat.opacity = 0.32 - night * 0.12;
     waterMat.uniforms.uTime.value = elapsed; waterMat.uniforms.uNight.value = bio;
     wfMat.uniforms.uTime.value = elapsed; wfMat.uniforms.uNight.value = bio;
-    altarCrystal.position.y = groundHeight(altar.x, altar.z) + 2.55 + Math.sin(elapsed * 1.5) * 0.18;
+    altarCrystal.position.y = heightHere(altar.x, altar.z) + 2.55 + Math.sin(elapsed * 1.5) * 0.18;
     altarCrystal.rotation.y = elapsed * 0.6;
     if (st.blooms) {
       for (let i = 0; i < blooms.length; i++) {
@@ -1685,10 +1714,11 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
       const r = def && def.siteRadius ? def.siteRadius : 4;
       const frac = task.work > 0 ? Math.max(0.02, Math.min(1, task.progress / task.work)) : 0.02;
       pin.group.visible = true;
-      pin.group.position.set(task.x, groundHeight(task.x, task.z) + 0.22, task.z);
+      pin.group.position.set(task.x, heightHere(task.x, task.z) + 0.22, task.z);
       pin.ring.scale.setScalar(r);
       pin.fill.scale.setScalar(r * frac);
-      const col = task.kind === 'build_house' ? 0xffd88a : task.kind === 'mine_mountain' ? 0xd8c7a8 : 0x8fdfff;
+      const cat = def && def.category;
+      const col = cat === 'land' ? 0xb6e28a : task.kind === 'build_house' ? 0xffd88a : task.kind === 'mine_mountain' ? 0xd8c7a8 : 0x8fdfff;
       pin.ring.material.color.setHex(col);
       pin.fill.material.color.setHex(col);
     }
@@ -1782,7 +1812,7 @@ export function createWorld({ scene, renderer, phone = false, quality = null, ar
   return {
     scene, sun, hemi, env, groundTex, canopyTex,
     treePos, plaza, altar, bridge, lowerY, PLAZA_H, TREE_H,
-    groundHeight, radiusAt, clampToIsland, resolveObstacles, distToRiver,
+    groundHeight: heightHere, radiusAt, clampToIsland, resolveObstacles, distToRiver,
     obstacles, buildings, fields, blooms, islands, workSpots, trees: treePlaced,
       sites, siteList, siteGroups, siteSpots,
     refreshEra, setBloomActive, setSkyOpen, update,

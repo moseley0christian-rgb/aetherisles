@@ -57,18 +57,25 @@ Finished tasks become `status: 'done'`, release their workers (the workers retur
 | `build_bridge` | One bridge appended to `state.bridges` at the nearest river sample. |
 | `build_temple` | One temple on `state.temples`. Each finished temple adds the placeholder faith per second. |
 | `build_wall` | One wall on `state.walls` with a length and rotation. |
+| `raise_hill` | One `raise` terrain edit on `state.terrainEdits`. Inside `editInner` the ground rises by `raiseBy`; it eases back to the seed height at `editRadius`. Citizens standing within the radius resample their `y`. |
+| `lower_land` | One `lower` terrain edit on `state.terrainEdits`. Inside `editInner` the ground sinks by `lowerBy`, never below `floorHeight`; it eases back at `editRadius`. |
+| `flatten_land` | One `flatten` terrain edit on `state.terrainEdits`. It stores the ground height at the tapped site when the task finishes and levels the flat top toward that height by `flattenBlend`. |
 
-The seeded river polyline in `sim/river.js` is untouched. Channels are new records, so houses, fields, and forest spots placed by the seed layout do not move.
+The seeded river polyline in `sim/river.js` is untouched. Channels are new records, so houses, fields, and forest spots placed by the seed layout do not move. Terrain edits stack on top of the seed height function and are saved in order; they never rewrite the seed itself.
+
+## Terrain tasks
+
+`raise_hill`, `lower_land`, and `flatten_land` use the same command, workers, gathering, and work meter as every other task. Their site test keeps the whole `editRadius` circle inside the isle rim margin and clear of the plaza, the World Tree, the altar, houses (seeded and grown), sites, fields, farms, forest spots, tree structures, rivers, canals, mines, wells, docks, temples, walls, bridges, roads, and earlier terrain edits. A new edit must also stay `editGap` away from an earlier edit and `taskClearance` away from another active task. When `state.terrainEdits` already holds `maxTerrainEdits` records, the command is refused with `full`.
 
 ## State and save
 
-`state.tasks`, `state.canals`, `state.mines`, `state.plantedForests`, `state.clearedLand`, `state.wells`, `state.farms`, `state.docks`, `state.temples`, `state.walls`, and `state.nextTaskId` are part of the JSON state. The strict save shape check requires those arrays and the finite counter. Save version `4` rejects version `3` saves with a clear error. A saved task resumes its progress, workers, and materials.
+`state.tasks`, `state.canals`, `state.mines`, `state.plantedForests`, `state.clearedLand`, `state.wells`, `state.farms`, `state.docks`, `state.temples`, `state.walls`, `state.terrainEdits`, and `state.nextTaskId` are part of the JSON state. The strict save shape check requires those arrays and the finite counter. Save version `5` rejects version `4` saves with a clear error. A saved task resumes its progress, workers, and materials; saved terrain edits keep their shape on reload.
 
 ## Page
 
-- The Tasks tab of the power bar lists one button per task. Unlocked tasks show the placeholder cost. A task stays off the tab until its age arrives. On a phone the buttons wrap, so Mine Mountain and the later tasks stay on screen without a sideways swipe. Magnet moved to the Nature tab. Clicking an unlocked task arms it in the view. The ground ring shows the task's `siteRadius`. A tap or drag on the ground queues one `task` command. Right click, the Camera button, any god power, or assuming a life clears the task arming.
+- The Tasks tab of the power bar lists one button per task. Unlocked tasks show the placeholder cost. A task stays off the tab until its age arrives. On a phone the buttons wrap, so Mine Mountain and the later tasks stay on screen without a sideways swipe. Magnet moved to the Nature tab. The Land tab holds the three terrain god tools — Raise Hill, Lower, and Flatten — with the same arm, tap, and drag controls, so they work with touch. Clicking an unlocked task arms it in the view. The ground ring shows the task's `siteRadius`. A tap or drag on the ground queues one `task` command. Right click, the Camera button, any god power, or assuming a life clears the task arming.
 - `#task-strip` inside the power bar shows one chip per active task: label, progress bar, and `gathering` or a percent. It is hidden when no task is active.
-- In the world, each active task draws a ring at its site with an inner disc that grows with progress. A finished channel draws as water from `sim/canals.js` points. A finished house is an ordinary grown house.
+- In the world, each active task draws a ring at its site with an inner disc that grows with progress. A finished channel draws as water from `sim/canals.js` points. A finished house is an ordinary grown house. A finished terrain edit rebuilds the main-isle terrain mesh, and citizens, the aim ring, works, and effects read the edited height.
 
 ## Placeholders
 
@@ -78,6 +85,7 @@ Every value below is in `data/tasks.json` and is `[OWNER DECISION]`.
 | --- | --- |
 | `maxActive` | 3 |
 | `maxFinished` | 12 |
+| `maxTerrainEdits` | 32 |
 | `workerReach` | 2.6 |
 | `gatherVariance` | 0.4 |
 | `dig_river.workers` / `workRate` / `work` | 3 / 1.5 / 30 |
@@ -93,7 +101,18 @@ Every value below is in `data/tasks.json` and is `[OWNER DECISION]`.
 | `mine_mountain.workers` / `workRate` / `work` | 3 / 1.5 / 24 |
 | `mine_mountain.yieldPerWork` / `cost` / `gatherRate` | 1 / free / 0.8 |
 | `mine_mountain.taskClearance` / `pitClearance` | 5 / 6 |
+| `raise_hill.workers` / `workRate` / `work` | 3 / 1.5 / 20 |
+| `raise_hill.cost` / `gatherRate` | food 4, stone 2 / 0.8 |
+| `raise_hill.editRadius` / `editInner` / `raiseBy` | 10 / 4 / 5 |
+| `lower_land.workers` / `workRate` / `work` | 3 / 1.5 / 20 |
+| `lower_land.cost` / `gatherRate` | food 4 / 0.8 |
+| `lower_land.editRadius` / `editInner` / `lowerBy` / `floorHeight` | 10 / 4 / 4 / 0.5 |
+| `flatten_land.workers` / `workRate` / `work` | 3 / 1.5 / 22 |
+| `flatten_land.cost` / `gatherRate` | food 4 / 0.8 |
+| `flatten_land.editRadius` / `editInner` / `flattenBlend` | 10 / 4 / 1 |
+| terrain site `taskClearance` / `rimMargin` / `siteClearance` / `treeClearance` | 18 / 2 / 3 / 2 |
+| terrain site `riverClearance` / `canalGap` / `roadClearance` / `editGap` | 2 / 2 / 2 / 1 |
 
-The later tasks use the same placeholder pattern. Their workers, work, costs, yields, radii, and clearances are the values in `data/tasks.json`. Raise Hill and Flatten are not in this list: terrain height is still the seed function.
+The later tasks use the same placeholder pattern. Their workers, work, costs, yields, radii, and clearances are the values in `data/tasks.json`. The three terrain tasks share the same keys and add `editRadius`, `editInner`, `raiseBy`, `lowerBy`, `floorHeight`, and `flattenBlend`.
 
 The stock ceiling is the existing `stockMax` (`80`) in `data/civs.json`. The food cap is the prototype `120` in `sim/clock.js`. House-pad canal clearance reuses the existing `riverClearance` (`6.6`) in `data/buildings.json`. See also [Powers](powers.md), [Simulation](simulation.md), and [Buildings](building.md).

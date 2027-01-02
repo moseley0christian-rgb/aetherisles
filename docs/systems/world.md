@@ -12,6 +12,7 @@ The main isle is a height field around the origin.
 - `radiusAt(theta)` = `layoutRadiusAt(theta) · 1.5`. Walking, growth, and the drawn coast use the wider isle.
 - `rawHeight` is a radial dome plus two hills: base `1.45 + 2.1·clamp(1 − r/108, 0, 1)^1.15`, plus `sin(x·0.052+0.7)·cos(z·0.046−0.4)` and `0.52·sin((x+z)·0.082+1.3)`.
 - `groundHeight` flattens toward the plaza height inside a smooth step from radius 7 to 11.5, and toward the ancestor-tree height (weight `0.92`) inside a smooth step from 8 to 12.5. Toward the rim, from `0.86·radiusAt` to `1.02·radiusAt`, height lerps toward `0.55` with weight `rim · 0.8`.
+- `groundHeight(x, z, edits)` then applies the saved god-shaped terrain edits from `state.terrainEdits`, oldest first. Each edit has a center `x, z`, a `radius`, and a flat top `inner`. The weight is 1 inside `inner` and eases to 0 at `radius`. `raise` adds `amount`; `lower` cuts by `amount` but not below `floor`; `flatten` lerps toward `height` by `blend`. `heightAt(state, x, z)` and `slopeAtState(state, x, z)` read the same edits. The Raise Hill, Lower, and Flatten tasks in [Tasks](tasks.md) add them, and the strict save shape check requires `terrainEdits`. The view rebuilds the main-isle terrain mesh when the edit list changes.
 - `clampToIsland(x, z, margin = 1.5)` pulls a point back inside `max(4, radiusAt − margin)`.
 
 Fixed landmarks:

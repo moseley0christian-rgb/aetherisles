@@ -94,7 +94,7 @@ import { cloneState } from './state.js';
 /**
  * @typedef {Object} TaskCommand
  * @property {'task'} type
- * @property {'dig_river'|'build_house'|'mine_mountain'} kind Task kind from `data/tasks.json`.
+ * @property {string} kind Task kind from `data/tasks.json`.
  * @property {number} x
  * @property {number} z
  */

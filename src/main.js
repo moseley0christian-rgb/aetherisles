@@ -110,7 +110,7 @@ const ui = {
 };
 const powerEls = {};
 const categoryOf = {};
-const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff };
+const CATEGORY_COLOR = { miracles: 0xffd98a, nature: 0xb6ff8a, wrath: 0xff9a5c, tools: 0x8fdfff, land: 0xb6e28a };
 let activeCategory = POWER_CATEGORIES[0] ? POWER_CATEGORIES[0].id : 'miracles';
 const POWER_KEYS = { bless: '1', harvest: '2', meteor: '3', rain: '4' };
 /** View-only god task armed by the Tasks buttons; a tap queues one `task` command. */
@@ -788,7 +788,7 @@ function updateAimRing() {
   if (armedTask) {
     const def = TASK_RULES.tasks[armedTask];
     aimRing.scale.setScalar(def && def.siteRadius ? def.siteRadius : 4);
-    aimRing.material.color.setHex(0x8fdfff);
+    aimRing.material.color.setHex(CATEGORY_COLOR[(def && def.category) || 'tools'] || 0x8fdfff);
   } else {
     const radius = powerRadius(sim.armedPower, sim.brush);
     aimRing.scale.setScalar(radius > 0 ? radius : 2.2);
@@ -1141,6 +1141,7 @@ function presentWorld(frameDt) {
     civs: sim.civs,
     tasks: sim.tasks,
     canals: sim.canals,
+    terrainEdits: sim.terrainEdits,
   });
   citizens.render(sim.elapsed, sim.citizens, selectedCitizen());
   civView.present(sim, sim.elapsed);
@@ -1292,6 +1293,7 @@ AS.expose('pickupCasts', () => fx.counts.pickup);
 AS.expose('particlesAlive', () => fx.particlesAlive);
 AS.expose('activeRings', () => fx.activeRings);
 AS.expose('rainTime', () => sim.rainTime);
+AS.expose('terrainEdits', () => (sim.terrainEdits || []).length);
 AS.expose('islandCount', () => world.islands.length);
 AS.expose('drawCalls', () => (renderer.info ? renderer.info.render.calls : 0));
 AS.expose('triangles', () => (renderer.info ? renderer.info.render.triangles : 0));

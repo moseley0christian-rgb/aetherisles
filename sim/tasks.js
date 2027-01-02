@@ -16,7 +16,7 @@ import { ALTAR, buildingSiteOk, createLayout, obstaclesFor, resolveObstacles } f
 import { BUILDING_RULES, bridgeAtIndex, linkAnchors, nearestRoadPoint } from './routes.js';
 import { distToRiver, nearestRiverSample } from './river.js';
 import { rngNext } from './rng.js';
-import { PLAZA, TREE_POS, clampToIsland, groundHeight, radiusAt } from './terrain.js';
+import { PLAZA, TREE_POS, clampToIsland, groundHeight, heightAt, radiusAt } from './terrain.js';
 
 const TAU = Math.PI * 2;
 /** Prototype global food cap from `sim/clock.js`. */
@@ -124,6 +124,62 @@ function dockSiteOk(state, x, z) {
 }
 
 /**
+ * True for the three terrain-height tasks. Their finished task appends a
+ * terrain edit to `state.terrainEdits`.
+ * @param {string} kind
+ */
+export function isTerrainTask(kind) {
+  return kind === 'raise_hill' || kind === 'lower_land' || kind === 'flatten_land';
+}
+
+/**
+ * Site test for a terrain task. The whole edit circle must stay inside the
+ * isle and clear of homes, works, trees, roads, water, and earlier edits, so
+ * the raised or lowered land never sinks a standing mesh.
+ * @param {SimState} state
+ * @param {string} kind
+ * @param {number} x
+ * @param {number} z
+ */
+function terrainSiteOk(state, kind, x, z) {
+  const def = taskDef(kind);
+  const R = def.editRadius;
+  const pad = def.siteClearance || 0;
+  if (Math.hypot(x, z) + R > radiusAt(Math.atan2(z, x)) - (def.rimMargin || 0)) return false;
+  if (distToRiver(x, z) < R + (def.riverClearance || 0)) return false;
+  if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < R + pad) return false;
+  if (Math.hypot(x - TREE_POS.x, z - TREE_POS.z) < R + pad) return false;
+  if (Math.hypot(x - ALTAR.x, z - ALTAR.z) < R + pad) return false;
+  const layout = createLayout();
+  for (const b of layout.buildings) if (Math.hypot(b.x - x, b.z - z) < R + pad) return false;
+  for (const b of state.grownBuildings || []) if (Math.hypot(b.x - x, b.z - z) < R + pad) return false;
+  for (const s of layout.sites) if (Math.hypot(s.x - x, s.z - z) - s.r < R + pad) return false;
+  for (const f of layout.fields) if (Math.hypot(f.x - x, f.z - z) < R + pad) return false;
+  for (const f of state.farms || []) if (Math.hypot(f.x - x, f.z - z) < R + pad) return false;
+  for (const t of layout.forestSpots) if (Math.hypot(t.x - x, t.z - z) < R + (def.treeClearance || 0)) return false;
+  for (const grove of state.plantedForests || []) {
+    for (const t of grove.trees || []) if (Math.hypot(t.x - x, t.z - z) < R + (def.treeClearance || 0)) return false;
+  }
+  for (const s of state.structures || []) {
+    if (s.kind !== 'tree' || s.collapsed) continue;
+    if (Math.hypot(s.x - x, s.z - z) < R + (def.treeClearance || 0)) return false;
+  }
+  for (const canal of state.canals || []) if (distToCanal(x, z, canal) < R + (canal.halfWidth || 0) + (def.canalGap || 0)) return false;
+  for (const list of [state.mines, state.wells, state.docks, state.temples, state.walls, state.bridges]) {
+    for (const row of list || []) if (Math.hypot(row.x - x, row.z - z) < R + pad) return false;
+  }
+  for (const road of state.roads || []) {
+    for (const p of road.points || []) {
+      if (Math.hypot(p.x - x, p.z - z) < R + (def.roadClearance || 0)) return false;
+    }
+  }
+  for (const e of state.terrainEdits || []) {
+    if (Math.hypot(e.x - x, e.z - z) < e.radius + R + (def.editGap || 0)) return false;
+  }
+  return true;
+}
+
+/**
  * @param {SimState} state
  * @param {number} x
  * @param {number} z
@@ -217,6 +273,10 @@ export function taskFailure(state, kind, x, z) {
     if (Math.hypot(task.x - x, task.z - z) < def.taskClearance) return 'spot';
   }
   if (kind === 'dig_river') return canalSiteOk(state, kind, x, z) ? null : 'spot';
+  if (isTerrainTask(kind)) {
+    if ((state.terrainEdits || []).length >= TASK_RULES.maxTerrainEdits) return 'full';
+    return terrainSiteOk(state, kind, x, z) ? null : 'spot';
+  }
   if (kind === 'clear_land') return treeNear(state, x, z, def.clearRadius || 7) ? null : 'spot';
   if (kind === 'build_dock') return dockSiteOk(state, x, z) ? null : 'spot';
   if (kind === 'build_bridge') return bridgeSiteOk(state, x, z) ? null : 'spot';
@@ -237,6 +297,7 @@ export function taskFailure(state, kind, x, z) {
 export function taskFailText(reason, kind) {
   const def = taskDef(kind);
   if (reason === 'busy') return 'The people already carry as many god tasks as they can hold';
+  if (reason === 'full') return 'The land already holds as many god-shaped hills as it can';
   if (reason === 'edge') return "The task site lies beyond the isle's edge";
   if (reason === 'age' && def) {
     const era = ERAS[def.minEra || 0];
@@ -376,8 +437,9 @@ function assignWorkers(state, task, def) {
  * @param {Record<string, any>} c
  * @param {number} dt
  * @param {{ x: number, z: number, r: number }[]} obstacles
+ * @param {readonly any[]} [edits]
  */
-function moveWorker(task, def, c, dt, obstacles) {
+function moveWorker(task, def, c, dt, obstacles, edits) {
   c.tx = task.x;
   c.tz = task.z;
   const dx = task.x - c.x;
@@ -392,7 +454,7 @@ function moveWorker(task, def, c, dt, obstacles) {
     const q = clampToIsland(p.x, p.z, 2.4);
     c.x = q.x;
     c.z = q.z;
-    c.y = groundHeight(c.x, c.z);
+    c.y = groundHeight(c.x, c.z, edits);
     c.targetHeading = Math.atan2(dx, dz);
     let diff = c.targetHeading - c.heading;
     while (diff > Math.PI) diff -= TAU;
@@ -539,6 +601,20 @@ function taskHousePad(state, task, def) {
 }
 
 /**
+ * The terrain edit a finished terrain task leaves in `state.terrainEdits`.
+ * Flatten reads the current height at the site, so it levels to the tapped ground.
+ * @param {SimState} state
+ * @param {TaskRecord} task
+ * @param {object} def
+ */
+function terrainEditFor(state, task, def) {
+  const base = { id: task.id, taskId: task.id, x: task.x, z: task.z, radius: def.editRadius, inner: def.editInner || 0, civId: task.civId };
+  if (task.kind === 'raise_hill') return { ...base, kind: 'raise', amount: def.raiseBy || 0 };
+  if (task.kind === 'lower_land') return { ...base, kind: 'lower', amount: def.lowerBy || 0, floor: def.floorHeight || 0 };
+  return { ...base, kind: 'flatten', height: groundHeight(task.x, task.z, state.terrainEdits), blend: def.flattenBlend == null ? 1 : def.flattenBlend };
+}
+
+/**
  * @param {SimState} state
  * @param {TaskRecord} task
  * @param {object} def
@@ -663,6 +739,15 @@ function finishTask(state, task, def, civ, events) {
       civId: task.civId,
     });
     task.result = { wallId: task.id };
+  } else if (isTerrainTask(task.kind)) {
+    const edit = terrainEditFor(state, task, def);
+    if (!Array.isArray(state.terrainEdits)) state.terrainEdits = [];
+    state.terrainEdits.push(edit);
+    for (const c of state.citizens) {
+      if (c.skyIsle >= 0) continue;
+      if (Math.hypot(c.x - edit.x, c.z - edit.z) <= edit.radius) c.y = heightAt(state, c.x, c.z);
+    }
+    task.result = { terrainEditId: edit.id };
   }
   const who = civ ? civ.name : 'The people';
   events.push({ type: 'chronicle', text: who + ' ' + def.doneLine });
@@ -721,7 +806,7 @@ export function stepTasks(state, dt, events) {
     for (const id of task.workers) {
       const c = findCitizenRef(state, id);
       if (!c) continue;
-      if (moveWorker(task, def, c, dt, obstacles)) onsite++;
+      if (moveWorker(task, def, c, dt, obstacles, state.terrainEdits)) onsite++;
     }
     if (onsite === 0) continue;
     if (task.status === 'gathering') gather(state, task, def, civ, onsite, dt, events);

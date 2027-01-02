@@ -9,7 +9,7 @@ import {
   skyLocalToWorld,
   skySurfaceAt,
 } from './sky.js';
-import { clampToIsland, groundHeight } from './terrain.js';
+import { clampToIsland, heightAt } from './terrain.js';
 
 /**
  * @param {import('./state.js').SimState} state
@@ -42,7 +42,7 @@ export function placeNear(state, id, x, z, dist) {
   }
   c.x = pick.x;
   c.z = pick.z;
-  c.y = groundHeight(c.x, c.z);
+  c.y = heightAt(next, c.x, c.z);
   c.lastX = c.x;
   c.lastZ = c.z;
   c.tx = c.x;
@@ -64,7 +64,7 @@ export function placeAtSkyport(state, id) {
   const r = resolveObstacles(q.x, q.z, 0.55, obstaclesFor(next.eraIndex));
   c.x = r.x;
   c.z = r.z;
-  c.y = groundHeight(c.x, c.z);
+  c.y = heightAt(next, c.x, c.z);
   c.lastX = c.x;
   c.lastZ = c.z;
   c.tx = c.x;

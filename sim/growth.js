@@ -4,7 +4,7 @@ import { wedgeOwner } from './civs.js';
 import { BUILDING_RULES, channelTouch, detourRoadAroundHouses, houseRoadClearance, linkAnchors, nearestRoadPoint } from './routes.js';
 import { rngNext } from './rng.js';
 import { ISLAND_DEFS, isleIsOpen, poseOn, skyClampToIsland, skyLocalToWorld, skySurfaceAt, skyWorldToLocal } from './sky.js';
-import { clampToIsland, groundHeight } from './terrain.js';
+import { clampToIsland, heightAt } from './terrain.js';
 
 export { buildingSiteOk };
 
@@ -34,6 +34,7 @@ function worldOf(state) {
     bridges: state.bridges || layout.bridges,
     roads: state.roads || layout.roads,
     canals: state.canals || [],
+    terrainEdits: state.terrainEdits || [],
   };
 }
 
@@ -163,7 +164,7 @@ export function raiseHouseAt(state, x, z, civ, rng) {
     id: 'grown-' + layoutIndex,
     x: pad.x,
     z: pad.z,
-    y: groundHeight(pad.x, pad.z),
+    y: heightAt(state, pad.x, pad.z),
     rot: Math.atan2(civ.home.x - pad.x, civ.home.z - pad.z),
     variant,
     tint,
@@ -276,7 +277,7 @@ export function tryGrow(state, civ, rng, events, opts = {}) {
     id: 'grown-' + layoutIndex,
     x: pad.x,
     z: pad.z,
-    y: civ.location === 'sky-isle' ? pad.y : groundHeight(pad.x, pad.z),
+    y: civ.location === 'sky-isle' ? pad.y : heightAt(state, pad.x, pad.z),
     rot: Math.atan2(civ.home.x - pad.x, civ.home.z - pad.z),
     variant,
     tint,

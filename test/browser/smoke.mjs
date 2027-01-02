@@ -516,7 +516,7 @@ try {
   else console.log('speed controls', controls.speeds.map((row) => row.text).join(' '));
   if ((controls.brushes || []).join(',') !== 'S,M,L') fail('brush controls were ' + JSON.stringify(controls.brushes));
   const tabNames = (controls.tabs || []).map((row) => row.text).join(',');
-  if (tabNames !== 'Miracles,Nature,Wrath,Tasks') fail('power tabs were ' + tabNames);
+  if (tabNames !== 'Miracles,Nature,Wrath,Tasks,Land') fail('power tabs were ' + tabNames);
   if (controls.lightning !== '16') fail('lightning faith cost label was ' + controls.lightning);
   if (controls.display === 'none') fail('power bar is hidden on the desktop layout');
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="tools"]').click()`);
@@ -530,6 +530,13 @@ try {
   if (shownTasks.map((row) => row.kind).join(',') !== stoneTasks.join(',')) fail('Tasks tab buttons were ' + JSON.stringify(taskButtons));
   else if (!hiddenLater.includes('build_farm') || !hiddenLater.includes('build_wall')) fail('later Tasks stayed visible in Stone — ' + JSON.stringify(hiddenLater));
   else console.log('task buttons', shownTasks.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="land"]').click()`);
+  const landButtons = await evaluate(cdp, `Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+    const r = el.getBoundingClientRect();
+    return { kind: el.dataset.task, box: r.width > 2 && r.height > 2 };
+  })`);
+  if (landButtons.map((row) => row.kind).join(',') !== 'raise_hill,lower_land,flatten_land' || landButtons.some((row) => !row.box)) fail('Land tab buttons were ' + JSON.stringify(landButtons));
+  else console.log('land buttons', landButtons.map((row) => row.kind).join(' '));
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
 
   async function simNow() {
@@ -742,6 +749,24 @@ try {
   const phoneNeed = ['dig_river', 'build_house', 'mine_mountain', 'plant_forest', 'clear_land', 'dig_well'];
   if (!phoneTasks.paneOnScreen || !phoneTasks.buttons.length || phoneNeed.some((kind) => !phoneTasks.buttons.some((row) => row.kind === kind && row.onScreen)) || phoneTasks.buttons.some((row) => !row.across)) fail('phone Tasks buttons are cut off — ' + JSON.stringify(phoneTasks));
   else console.log('phone tasks', phoneTasks.buttons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="land"]').click()`);
+  await frames(cdp, 2);
+  const phoneLand = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    return Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { kind: el.dataset.task, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
+    });
+  })()`);
+  if (phoneLand.map((row) => row.kind).join(',') !== 'raise_hill,lower_land,flatten_land' || phoneLand.some((row) => !row.onScreen)) fail('phone Land tab buttons are cut off — ' + JSON.stringify(phoneLand));
+  else console.log('phone land', phoneLand.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('.task-arm[data-task="raise_hill"]').click()`);
+  await frames(cdp, 2);
+  const landArmed = await evaluate(cdp, `document.getElementById('armed-text') ? document.getElementById('armed-text').textContent : ''`);
+  if (!/Raise Hill armed/.test(landArmed || '')) fail('phone touch did not arm Raise Hill — ' + landArmed);
+  await evaluate(cdp, `document.querySelector('.task-arm[data-task="raise_hill"]').click()`);
+  await frames(cdp, 2);
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   await frames(cdp, 2);
   await saveShot(cdp, 'phone-portrait-390x844.png');
@@ -956,6 +981,18 @@ try {
   })()`);
   if (!landTasks.paneOnScreen || !landTasks.buttons.length || phoneNeed.some((kind) => !landTasks.buttons.some((row) => row.kind === kind && row.onScreen)) || landTasks.buttons.some((row) => !row.across)) fail('landscape Tasks buttons are cut off — ' + JSON.stringify(landTasks));
   else console.log('landscape tasks', landTasks.buttons.map((row) => row.kind).join(' '));
+  await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="land"]').click()`);
+  await frames(cdp, 2);
+  const landLand = await evaluate(cdp, `(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    return Array.from(document.querySelectorAll('#powers .task-arm')).filter((el) => !el.classList.contains('is-hidden')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { kind: el.dataset.task, onScreen: r.left >= -1 && r.right <= vw + 1 && r.top >= -1 && r.bottom <= vh + 1 && r.width > 2 && r.height > 2 };
+    });
+  })()`);
+  if (landLand.map((row) => row.kind).join(',') !== 'raise_hill,lower_land,flatten_land' || landLand.some((row) => !row.onScreen)) fail('landscape Land tab buttons are cut off — ' + JSON.stringify(landLand));
+  else console.log('landscape land', landLand.map((row) => row.kind).join(' '));
   await evaluate(cdp, `document.querySelector('#power-tabs [data-cat="miracles"]').click()`);
   await frames(cdp, 2);
   const landFocusBefore = await evaluate(cdp, `window.AuraSlice.values.godFocus()`);

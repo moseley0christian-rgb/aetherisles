@@ -72,6 +72,7 @@ describe('god task commands', () => {
   it('validates the task shape and lists three kinds', () => {
     assert.deepEqual([...TASK_LIST], [
       'dig_river', 'build_house', 'mine_mountain',
+      'raise_hill', 'lower_land', 'flatten_land',
       'plant_forest', 'clear_land', 'dig_well',
       'build_farm', 'build_dock',
       'build_road', 'build_bridge',

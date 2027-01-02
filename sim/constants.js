@@ -129,6 +129,7 @@ export const POWERS = powers.powers;
  *   order: string[],
  *   maxActive: number,
  *   maxFinished: number,
+ *   maxTerrainEdits: number,
  *   workerReach: number,
  *   gatherVariance: number,
  *   tasks: Record<string, {
@@ -159,7 +160,19 @@ export const POWERS = powers.powers;
  *     foodPerSecond?: number,
  *     padSearchRings?: number,
  *     padSearchStep?: number,
- *     pitClearance?: number
+ *     pitClearance?: number,
+ *     editRadius?: number,
+ *     editInner?: number,
+ *     raiseBy?: number,
+ *     lowerBy?: number,
+ *     floorHeight?: number,
+ *     flattenBlend?: number,
+ *     siteClearance?: number,
+ *     treeClearance?: number,
+ *     roadClearance?: number,
+ *     editGap?: number,
+ *     rimMargin?: number,
+ *     blockedText?: string
  *   }>
  * }>}
  */

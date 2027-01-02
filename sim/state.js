@@ -97,6 +97,7 @@ import { createRng } from './rng.js';
  * @property {object[]} docks Docks raised by the Build Dock task.
  * @property {object[]} temples Temples raised by the Build Temple task.
  * @property {object[]} walls Walls raised by the Build Wall task.
+ * @property {object[]} terrainEdits God-shaped terrain edits applied to terrain height on top of the seed, oldest first.
  */
 
 /**
@@ -154,6 +155,7 @@ export function createInitialState(seed = CITIZEN_SEED) {
     docks: [],
     temples: [],
     walls: [],
+    terrainEdits: [],
   };
   const rng = createRng(seed);
   spawnPopulation(state, rng, 18);
