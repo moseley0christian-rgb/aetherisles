@@ -264,3 +264,14 @@ Work done in Freebuff sessions. Newest entries go at the bottom. Each entry name
 - `src/main.js`: Story panel header shows `Standing` and refreshes with it; `test/browser/smoke.mjs` checks the header shows `Standing` on desktop.
 - Docs: new `docs/systems/consequences.md`; updated `docs/systems/actions.md`, `docs/systems/institutions.md`, `docs/systems/simulation.md`, `docs/systems/citizens.md`, `docs/systems/README.md`.
 - Tests: new `test/sim/consequences.test.js` (7 tests). Focused run 31 pass, 0 fail; full `npm test` passed (217 pass, 0 fail, EXIT 0). No Chrome in the sandbox; CI runs the browser smoke check.
+
+## 2027-01-02 — PR [#61](https://github.com/moseley0christian-rgb/aetherisles/pull/61) — Headless bug-hunt fixes and save migration
+
+- Headless probes: full hands-off runs for seeds 7 and 11 reach Future (era 10) at step 90001 (1500 s sim) with no NaN, no out-of-bounds main-isle citizens, and no `bandViolations` flags after the fixes; seeded chaos runs (every power, task, possession action, save/load) on seeds 7 and 3 finished with 0 problems.
+- `sim/tasks.js`: `mine_mountain` now completes on a full stone stock (progress follows the work meter; excess stone is not counted; `mine.remaining` becomes 0; crew released). Task workers whose direct line is blocked by a house try both sides and pick the reachable point closest to the site, so far sites are reachable.
+- `sim/citizens.js`: `setPlayer` sends a possessed sky-isle resident or visitor home with `sendHome` and parks them near the plaza instead of leaving them off the main isle.
+- `sim/trade.js`: `settleTrade` limits the buyer's purchase to its remaining room under `stockMax`, clamps returned cargo and coin, and never pushes either side over the ceiling.
+- `sim/consequences.js`: `recallHolder` recalls a disgraced holder from every civic body they hold in the tribe, emitting one event per seat.
+- `sim/save.js`: `OLDEST_SAVE_VERSION = 1` and `migrateSaveState(state, version)` upgrade version 1–5 saves to version 6 (drop removed shrine fields, fill missing cooldowns, history, institutions, tech, persona fields, and later task/work/terrain/sky-visit arrays). `loadState` migrates older saves before validation; unknown versions still throw. New ADR `docs/decisions/0010-save-migration.md` replaces the reject-old-saves rule from ADR 0009. `SAVE_VERSION` stays 6.
+- Tests: added regression tests in `test/sim/tasks.test.js`, `sky-life.test.js`, `trade.test.js`, `consequences.test.js`, and `save.test.js`. Focused run 44 pass, 0 fail. Full `npm test` 223 pass, 0 fail.
+- Docs: `docs/HANDOFF.md`, `docs/ROADMAP.md`, `docs/systems/simulation.md`, `tasks.md`, `trade.md`, `citizens.md`, `consequences.md`, and `docs/decisions/0010-save-migration.md`. No page change. No Chrome in the sandbox, so `npm run test:browser` and the page were not run locally; CI runs the browser check.
