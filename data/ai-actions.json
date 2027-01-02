@@ -1,0 +1,15 @@
+{
+  "_comment": "Optional AI choices among the shared citizen actions. Each check rolls a hash of the world seed, the citizen id, a salt, and the step count, so no RNG stream moves and the pick stays quiet (empty event list). AI citizens with a calling mapped to a trade in data/careers.json may take it up during a work routine choice. A socialize pick becomes Befriend with befriendChance. When their tribe's food falls below crime.foodBelow, a citizen with one of crime.traits may commit theft or burglary, trying burglary first.",
+  "_ownerDecision": "[OWNER DECISION] AI vocation chance, befriend chance, crime food threshold, crime traits, and theft and burglary chances are placeholders.",
+  "vocationChance": 0.02,
+  "befriendChance": 0.35,
+  "crime": {
+    "foodBelow": 4,
+    "traits": [
+      "bold",
+      "crafty"
+    ],
+    "theftChance": 0.2,
+    "burglaryChance": 0.12
+  }
+}

@@ -2,5 +2,12 @@
   "_comment": "Bounded world history ledger. sim/history.js copies notable sim events into state.history each step. `record` lists the event types that become history rows.",
   "capacity": 200,
   "capacity_ownerDecision": "[OWNER DECISION] Number of history entries kept on the state. Placeholder so a save and a phone stay small.",
-  "record": ["chronicle", "era", "birth", "milestone"]
+  "record": [
+    "chronicle",
+    "era",
+    "birth",
+    "milestone"
+  ],
+  "causeWindow": 240,
+  "causeWindow_ownerDecision": "[OWNER DECISION] How many seconds after a possessed citizen's trade, theft, or burglary that deed still counts as the cause of a later war, peace, or pact in the same pair of tribes. Placeholder."
 }

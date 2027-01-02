@@ -6,6 +6,7 @@
 import civTable from '../data/civs.json' with { type: 'json' };
 import disasterTable from '../data/disasters.json' with { type: 'json' };
 import { CITIZEN_CAP } from './citizens.js';
+import { HISTORY_RULES } from './history.js';
 import { createLayout } from './layout.js';
 import { clamp } from './math.js';
 import { attachPersonas, linkFamily } from './persona.js';
@@ -20,6 +21,16 @@ export const CIV_RULES = civTable;
 
 const TAU = Math.PI * 2;
 const STANCES = new Set(['neutral', 'trade', 'allied', 'war']);
+
+/** Deed kinds a player made against another tribe, worded for a path line. */
+const PATH_DEED_WORDS = {
+  trade: 'trade',
+  steal: 'theft',
+  theft: 'theft',
+  theft_seen: 'theft',
+  burglary: 'burglary',
+  burglary_seen: 'burglary',
+};
 
 /**
  * @param {number} a
@@ -453,12 +464,55 @@ function shiftLargestClaim(civ, delta) {
 }
 
 /**
+ * The player deed still fresh enough to count as the cause of a path turn
+ * between the two tribes of a relation, or null. It stays fresh for
+ * `HISTORY_RULES.causeWindow` seconds.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} rel
+ * @returns {{ name: string, kind: string, word: string, citizenId: number, civId: string }|null}
+ */
+export function pathCauseFor(state, rel) {
+  if (!rel || !Number.isFinite(rel.deedElapsed) || typeof rel.deedKind !== 'string' || !rel.deedName) return null;
+  const span = Number(HISTORY_RULES.causeWindow) || 0;
+  if (!(span > 0) || state.elapsed - rel.deedElapsed > span) return null;
+  return {
+    name: rel.deedName,
+    kind: rel.deedKind,
+    word: PATH_DEED_WORDS[rel.deedKind] || rel.deedKind,
+    citizenId: Number.isInteger(rel.deedCitizenId) ? rel.deedCitizenId : 0,
+    civId: typeof rel.deedCivId === 'string' ? rel.deedCivId : '',
+  };
+}
+
+/**
+ * Push a chronicle event for a turn in a tribe's path. When a fresh player
+ * deed is on the relation, the line names it, gets the actor's `citizenId`
+ * and `civId` tags, and carries `path: true` so it joins that tribe's
+ * stories in the history ledger.
+ * @param {import('./state.js').SimState} state
+ * @param {Record<string, any>} rel
+ * @param {object[]} events
+ * @param {{ type: 'chronicle', text: string }} ev
+ */
+function pushPath(state, rel, events, ev) {
+  const cause = pathCauseFor(state, rel);
+  if (cause) {
+    ev.text += ' \u2014 after ' + cause.name + '\u2019s ' + cause.word;
+    if (cause.citizenId) ev.citizenId = cause.citizenId;
+    if (cause.civId) ev.civId = cause.civId;
+    ev.path = true;
+  }
+  events.push(ev);
+}
+
+/**
  * @param {import('./state.js').SimState} state
  * @param {object} rel
  * @param {object[]} events
  * @param {string} text
+ * @param {boolean} [useCause] Attach a fresh player deed cause when present.
  */
-function endWar(state, rel, events, text) {
+function endWar(state, rel, events, text, useCause = false) {
   if (rel.stance !== 'war') return;
   if (rel.score < CIV_RULES.truceScore) rel.score = CIV_RULES.truceScore;
   rel.stance = stanceFromScore(rel.score, 'neutral');
@@ -469,10 +523,12 @@ function endWar(state, rel, events, text) {
   state.squads = state.squads.filter((s) => !pairMatches(s, rel) || (s.kind !== 'war' && s.kind !== 'skirmish'));
   const a = civById(state, rel.a);
   const b = civById(state, rel.b);
-  events.push({
+  const ev = {
     type: 'chronicle',
     text: text || (a && b ? a.name + ' and ' + b.name + ' step back from the fight' : 'A war goes quiet'),
-  });
+  };
+  if (useCause) pushPath(state, rel, events, ev);
+  else events.push(ev);
 }
 
 /**
@@ -540,7 +596,7 @@ function startWar(state, rel, events) {
     spawnSquad(state, a, b, 'war', members);
     spawnSquad(state, b, a, 'war', members);
   }
-  events.push({
+  pushPath(state, rel, events, {
     type: 'chronicle',
     text: a.name + ' and ' + b.name + ' go to war. Militia take the field',
   });
@@ -711,7 +767,7 @@ function diplomacyTick(state, rng, events) {
 
     if (rel.stance === 'war') {
       if (rel.score >= CIV_RULES.warAt + CIV_RULES.truceGap) {
-        endWar(state, rel, events, a.name + ' and ' + b.name + ' make a bitter peace');
+        endWar(state, rel, events, a.name + ' and ' + b.name + ' make a bitter peace', true);
       } else if (!hasWarSquad(state, rel) && rel.warLeft > 0) {
         const sameLand = a.location === 'main-island' && b.location === 'main-island';
         if (sameLand) {
@@ -727,9 +783,9 @@ function diplomacyTick(state, rng, events) {
       if (next !== rel.stance && next !== 'war') {
         const prev = rel.stance;
         rel.stance = next;
-        if (next === 'allied') events.push({ type: 'chronicle', text: a.name + ' and ' + b.name + ' swear an alliance' });
-        else if (next === 'trade') events.push({ type: 'chronicle', text: a.name + ' and ' + b.name + ' open trade' });
-        else if (prev === 'trade' || prev === 'allied') events.push({ type: 'chronicle', text: a.name + ' and ' + b.name + ' let their pact lapse' });
+        if (next === 'allied') pushPath(state, rel, events, { type: 'chronicle', text: a.name + ' and ' + b.name + ' swear an alliance' });
+        else if (next === 'trade') pushPath(state, rel, events, { type: 'chronicle', text: a.name + ' and ' + b.name + ' open trade' });
+        else if (prev === 'trade' || prev === 'allied') pushPath(state, rel, events, { type: 'chronicle', text: a.name + ' and ' + b.name + ' let their pact lapse' });
       }
     }
 

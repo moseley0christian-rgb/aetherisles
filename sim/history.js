@@ -20,6 +20,7 @@ export const HISTORY_RULES = historyTable;
  * @property {string} text
  * @property {number} [citizenId]
  * @property {string} [civId]
+ * @property {boolean} [path] True when the row records a turn in a tribe's path (war, peace, or a pact) tied to a deed.
  */
 
 /**
@@ -39,18 +40,18 @@ function actorTags(ev) {
  * Turn one sim event into a history row body, or `null` when the event is
  * not a notable act. A `chronicle` event flagged `toast` is a HUD hint, not
  * history, so it is skipped. Chronicle and birth rows keep the event's
- * optional `citizenId` and `civId` tags when present.
+ * optional `citizenId` and `civId` tags when present. A chronicle event
+ * flagged `path: true` marks a turn in a tribe's path and keeps that flag.
  * @param {unknown} ev
- * @returns {{ kind: string, text: string, citizenId?: number, civId?: string }|null}
+ * @returns {{ kind: string, text: string, citizenId?: number, civId?: string, path?: boolean }|null}
  */
 export function formatHistoryEvent(ev) {
   if (!ev || typeof ev !== 'object') return null;
   const row = /** @type {Record<string, any>} */ (ev);
   if (row.type === 'chronicle') {
     if (row.toast === true) return null;
-    return typeof row.text === 'string' && row.text
-      ? { kind: 'chronicle', text: row.text, ...actorTags(row) }
-      : null;
+    if (!(typeof row.text === 'string' && row.text)) return null;
+    return { kind: 'chronicle', text: row.text, ...actorTags(row), ...(row.path === true ? { path: true } : {}) };
   }
   if (row.type === 'era') {
     return { kind: 'era', text: row.name + ' begins — ' + row.sub };
@@ -96,12 +97,15 @@ export function recordHistory(state, events) {
 /**
  * Read a citizen's story from the world history ledger. The story holds
  * their own tagged rows (birth, deeds, fate) from their birth row onward,
- * plus the `era` and `milestone` rows that fall in their lifetime. Rows are
- * oldest first, trimmed to the newest `limit`.
+ * the `era` and `milestone` rows in their lifetime, and `path` rows that
+ * name their tribe as the one whose path turned. Rows are oldest first,
+ * trimmed to the newest `limit`. A path row caused by the citizen's own deed
+ * is both `personal` and `path`; a path row for another member of the tribe
+ * is `path` only.
  * @param {import('./state.js').SimState} state
  * @param {number} citizenId
  * @param {number} [limit]
- * @returns {{ citizenId: number, name: string, role: string, civId: string|null, bornSeq: number|null, rows: Array<{ seq: number, day: number, elapsed: number, kind: string, text: string, personal: boolean }> }}
+ * @returns {{ citizenId: number, name: string, role: string, civId: string|null, bornSeq: number|null, rows: Array<{ seq: number, day: number, elapsed: number, kind: string, text: string, personal: boolean, path?: boolean }> }}
  */
 export function citizenStory(state, citizenId, limit = 30) {
   const id = Number.isInteger(citizenId) ? citizenId : 0;
@@ -114,15 +118,19 @@ export function citizenStory(state, citizenId, limit = 30) {
     if (row.seq < bornSeq) continue;
     const personal = row.citizenId === id;
     const era = row.kind === 'era' || row.kind === 'milestone';
-    if (!personal && !era) continue;
-    rows.push({
+    const path = row.path === true && !!citizen && !!citizen.civId && row.civId === citizen.civId;
+    if (!personal && !era && !path) continue;
+    /** @type {{ seq: number, day: number, elapsed: number, kind: string, text: string, personal: boolean, path?: boolean }} */
+    const out = {
       seq: row.seq,
       day: row.day,
       elapsed: row.elapsed,
       kind: row.kind,
       text: row.text,
       personal,
-    });
+    };
+    if (row.path === true) out.path = true;
+    rows.push(out);
   }
   const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : rows.length;
   return {

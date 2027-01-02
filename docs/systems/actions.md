@@ -99,7 +99,16 @@ The owner kept `G` and `R` on 31 Dec 2026. The five new letters are `[OWNER DECI
 ## What is not here yet
 
 - The AI work, sleep, and leisure phases all go through `performAction` today. `sleep` and `leisure` are quiet catalog actions: no chronicle line and no page control. The work phase can also take a trait-nudged quiet `socialize` pick.
-- The AI routine still picks only `work`, `sleep`, `leisure`, and the trait-nudged `socialize`. It does not choose `build`, `trade`, `steal`, `campaign`, `vote`, `vocation`, `befriend`, `theft`, or `burglary` on its own yet; the player and the shared doorway reach them, and AI citizens work any career they are given through the same `work` action.
+- The AI routine picks `work`, `sleep`, `leisure`, the trait-nudged `socialize`/`befriend` break, a trade through `vocation` for a calling mapped in `data/careers.json`, and `theft` or `burglary` when the tribe's food is low (see below). It does not choose `build`, `trade`, `steal`, `campaign`, or `vote` on its own yet; the player and the shared doorway reach them, and AI citizens work any career they are given through the same `work` action.
+
+### AI citizens and the shared actions
+
+`data/ai-actions.json` holds the `[OWNER DECISION]` placeholder chances for the AI routine. Each check rolls a hash of the world seed, citizen id, salt, and step count (`aiRoll` in `sim/citizens.js`), so no RNG stream moves, and every AI pick passes an empty event list so the chronicle stays quiet.
+
+- **Vocation**: at a work routine choice, an AI citizen with no trade whose calling appears in a career row's `roles` list may take up that trade through `performAction('vocation', ..., { career })` with `vocationChance`. The work action then runs the same career loop and job yield as for the player.
+- **Befriend**: when the trait-nudged socialize roll succeeds, `befriendChance` turns the pick into `befriend`; if it does not apply, the pick falls back to `socialize`. Bonds and friendships follow `data/relationships.json` for AI and player alike.
+- **Theft and burglary**: when the citizen's tribe food is below `crime.foodBelow` and the citizen has one of `crime.traits`, a work routine choice may try `burglary` (`burglaryChance`) and then `theft` (`theftChance`) through the shared action. Real stock moves, the pair relation takes the hit, and nearby witnesses lose mood and remember it; `applyDeed` still changes reputation only for the possessed citizen. The citizen goes on to the normal work routine after the crime.
+- Every AI check is skipped for the possessed citizen (`state === 'player'`). With all placeholder chances at `0`, the AI behaves exactly as before.
 - Possession works at every age (owner decision, 31 Dec 2026). A possessed citizen waits for the player, and the camera keeps the close follow orbit (owner decisions, 31 Dec 2026).
 - AI work adds no chronicle line (owner decision, 31 Dec 2026).
 - The numbers above stay placeholders until the owner sets them.

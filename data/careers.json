@@ -1,12 +1,91 @@
 {
-  "_comment": "Shared trades for citizens with a work loop. Every work action (AI or possessed, through sim/actions.js performAction('work')) adds one shift to citizen.careerProgress; at workNeeded shifts the trade pays its job yield once and the loop resets. The active trade lives in citizen.career, progress in citizen.careerProgress, and finished jobs in citizen.careerJobs. The Vocation action picks a trade.",
-  "_ownerDecision": "[OWNER DECISION] Career work requirements and job yields are placeholders until the owner sets the economy.",
+  "_comment": "Shared trades for citizens with a work loop. Every work action (AI or possessed, through sim/actions.js performAction('work')) adds one shift to citizen.careerProgress; at workNeeded shifts the trade pays its job yield once and the loop resets. The active trade lives in citizen.career, progress in citizen.careerProgress, and finished jobs in citizen.careerJobs. The Vocation action picks a trade. Each trade lists the callings that let an AI citizen adopt it.",
+  "_ownerDecision": "[OWNER DECISION] Career work requirements, job yields, and the calling-to-trade role lists are placeholders until the owner sets the economy.",
   "workNeeded": 3,
   "careers": [
-    { "id": "carpenter", "label": "Carpenter", "channel": "wood", "amount": 2, "mood": 2 },
-    { "id": "farmer", "label": "Farmer", "channel": "food", "amount": 2, "mood": 1 },
-    { "id": "trader", "label": "Trader", "channel": "wealth", "amount": 2, "mood": 2 },
-    { "id": "guard", "label": "Guard", "channel": "morale", "amount": 2, "mood": 2 },
-    { "id": "priest", "label": "Priest", "channel": "faith", "amount": 1.5, "mood": 2 }
+    {
+      "id": "carpenter",
+      "label": "Carpenter",
+      "channel": "wood",
+      "amount": 2,
+      "mood": 2,
+      "roles": [
+        "Woodcutter",
+        "Builder",
+        "Mason",
+        "Carpenter",
+        "Architect",
+        "Engineer",
+        "Artisan",
+        "Liftwright",
+        "Starwright",
+        "Miner"
+      ]
+    },
+    {
+      "id": "farmer",
+      "label": "Farmer",
+      "channel": "food",
+      "amount": 2,
+      "mood": 1,
+      "roles": [
+        "Forager",
+        "Hunter",
+        "Farmer",
+        "Fisher",
+        "Herder",
+        "Skyfarmer",
+        "Herbalist"
+      ]
+    },
+    {
+      "id": "trader",
+      "label": "Trader",
+      "channel": "wealth",
+      "amount": 2,
+      "mood": 2,
+      "roles": [
+        "Trader",
+        "Merchant",
+        "Baker",
+        "Porter",
+        "Potter",
+        "Weaver",
+        "Smith",
+        "Scientist"
+      ]
+    },
+    {
+      "id": "guard",
+      "label": "Guard",
+      "channel": "morale",
+      "amount": 2,
+      "mood": 2,
+      "roles": [
+        "Soldier",
+        "Navigator",
+        "Sailor",
+        "Dockhand",
+        "Skyrider"
+      ]
+    },
+    {
+      "id": "priest",
+      "label": "Priest",
+      "channel": "faith",
+      "amount": 1.5,
+      "mood": 2,
+      "roles": [
+        "Priest",
+        "Mystic",
+        "Healer",
+        "Storyteller",
+        "Scholar",
+        "Skywatcher",
+        "Scribe",
+        "Painter",
+        "Astronomer"
+      ]
+    }
   ]
 }
