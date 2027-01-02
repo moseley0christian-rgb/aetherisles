@@ -10,8 +10,8 @@ import { prepareCitizen } from './persona.js';
 /** Envelope marker on every save string. */
 export const SAVE_FORMAT = 'aetherisles-save';
 
-/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. Version 3 added god tasks. Version 4 added the later god-task works. Version 5 added saved terrain edits. Version 6 added the sky-visit wave marker. Older versions 1..5 are upgraded by `migrateSaveState`. */
-export const SAVE_VERSION = 6;
+/** Envelope version. Bump when a save shape change needs a migration. Version 2 removed the sky shrines. Version 3 added god tasks. Version 4 added the later god-task works. Version 5 added saved terrain edits. Version 6 added the sky-visit wave marker. Version 7 added weather and wildlife. Older versions 1..6 are upgraded by `migrateSaveState`. */
+export const SAVE_VERSION = 7;
 
 /** Oldest save version that still loads through migration. */
 export const OLDEST_SAVE_VERSION = 1;
@@ -56,6 +56,8 @@ const FINITE_KEYS = [
   'coloniesFounded',
   'tradeVoyages',
   'nextTaskId',
+  'nextWildlifeId',
+  'wildlifeRng',
 ];
 
 const ARRAY_KEYS = [
@@ -85,6 +87,7 @@ const ARRAY_KEYS = [
   'temples',
   'walls',
   'terrainEdits',
+  'wildlife',
   'eraMilestones',
   'skyIslesOpen',
   'skyIsleBlend',
@@ -121,6 +124,9 @@ export function validateSaveState(state) {
   }
   if (!Array.isArray(row.tech.wonders)) return 'tech.wonders must be an array';
   if (typeof row.skyOpen !== 'boolean') return 'skyOpen must be a boolean';
+  if (!row.weather || typeof row.weather !== 'object' || Array.isArray(row.weather)) return 'weather must be an object';
+  if (typeof row.weather.kind !== 'string') return 'weather.kind must be a string';
+  if (typeof row.weather.time !== 'number' || !Number.isFinite(row.weather.time)) return 'weather.time must be a finite number';
   if (!row.cooldowns || typeof row.cooldowns !== 'object' || Array.isArray(row.cooldowns)) return 'cooldowns must be an object';
   for (const name of POWER_LIST) {
     const cd = row.cooldowns[name];
@@ -193,6 +199,13 @@ export function migrateSaveState(state, version) {
   if (version < 6) {
     // Version 6 added the sky-visit wave marker.
     fillMissing(state, 'skyVisitWave', 0);
+  }
+  if (version < 7) {
+    // Version 7 added weather and wildlife.
+    fillMissing(state, 'weather', () => ({ kind: '', time: 0 }));
+    fillMissing(state, 'wildlife', () => []);
+    fillMissing(state, 'nextWildlifeId', 1);
+    fillMissing(state, 'wildlifeRng', () => ((Number(state.seed) || 0) + 7919) | 0);
   }
   return state;
 }
